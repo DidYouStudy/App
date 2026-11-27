@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  *
  * @property username Name to greet the user with, or null when none is known; the screen then shows
  *   the translated default name.
- * @property profilePictureUrl URL of the user's profile picture, if any.
+ * @property profilePictureUrl URL of the picture the user uploaded, or null without one.
  * @property isLoading Whether the profile is still loading.
  * @property isUploadingPicture Whether a newly picked profile picture is being prepared, uploaded
  *   and saved.
@@ -59,10 +59,11 @@ data class SettingsUiState(
 /**
  * Manages Settings screen state by observing the authenticated user and fetching their profile.
  *
- * Exposes profile information (resolving custom Firestore profile values with Google Auth fallback
- * defaults) and actions like signing out and changing the profile picture. [connectivityObserver]
- * drives [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing
- * is observed and the screen never shows the offline banner.
+ * Exposes profile information and actions like signing out and changing the profile picture. The
+ * username falls back to Google Auth values when the profile has none; the picture is only the one
+ * saved in the profile, never the Google account photo. [connectivityObserver] drives
+ * [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing is
+ * observed and the screen never shows the offline banner.
  *
  * @param authRepository source of the signed-in user.
  * @param profileRepository reads the profile and saves the new picture URL in it.
@@ -111,8 +112,8 @@ class SettingsViewModel(
                   ?: userAccount.displayName?.takeIf { it.isNotBlank() }
                   ?: userAccount.email?.substringBefore("@")
 
-          val photoUrl =
-              profile?.profilePictureUrl?.takeIf { it.isNotBlank() } ?: userAccount.photoUrl
+          // Only an uploaded picture is shown, so the user sees what classmates see.
+          val pictureUrl = profile?.profilePictureUrl?.takeIf { it.isNotBlank() }
 
           // Another account replacing the shown one does not inherit its picture upload: that
           // upload's result is discarded when it arrives (see onPictureSelected), so the indicator
@@ -125,7 +126,7 @@ class SettingsViewModel(
           _uiState.update {
             it.copy(
                 username = username,
-                profilePictureUrl = photoUrl,
+                profilePictureUrl = pictureUrl,
                 isLoading = false,
                 isUploadingPicture = it.isUploadingPicture && !accountReplaced,
                 error = null,
