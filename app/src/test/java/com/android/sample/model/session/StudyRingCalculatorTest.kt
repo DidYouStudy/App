@@ -292,6 +292,36 @@ class StudyRingCalculatorTest {
     assertEquals(Duration.ofMinutes(20), suggestedBreak(minutes = 120))
   }
 
+  /** R3: a session no longer than one focus period has no break. */
+  @Test
+  fun suggestedBreakTimeIsZeroForShortSessions() {
+    assertEquals(Duration.ZERO, suggestedBreak(minutes = 45))
+    assertEquals(Duration.ZERO, suggestedBreak(minutes = 30))
+  }
+
+  /** R5: zero or negative settings or session length give no break instead of throwing. */
+  @Test
+  fun suggestedBreakTimeIsZeroForInvalidSettings() {
+    val hour = Duration.ofMinutes(60)
+    assertEquals(Duration.ZERO, StudyRingCalculator.suggestedBreakTime(hour, Duration.ZERO, length))
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, Duration.ZERO),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, Duration.ofMinutes(-45), length),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, Duration.ofMinutes(-10)),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(Duration.ZERO, frequency, length),
+    )
+  }
+
   // Suggested break time for a session of [minutes] with the 45/10 settings of this class.
   private fun suggestedBreak(minutes: Long): Duration =
       StudyRingCalculator.suggestedBreakTime(Duration.ofMinutes(minutes), frequency, length)
