@@ -19,10 +19,10 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
+import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
-import com.android.sample.model.profile.UsernameLookup
-import com.android.sample.model.profile.lookupUsername
+import com.android.sample.model.profile.lookupDisplayProfile
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -187,13 +187,13 @@ class EventDetailsViewModel(
             .orderedMemberIds()
             .map { userId ->
               async {
-                val lookup = profileRepository.lookupUsername(userId)
+                val lookup = profileRepository.lookupDisplayProfile(userId)
                 EventMember(
                     userId = userId,
-                    username = (lookup as? UsernameLookup.Found)?.username,
+                    username = (lookup as? DisplayProfileLookup.Found)?.username,
                     isHost = userId == session.createdBy,
                     isCurrentUser = userId == ownerId,
-                    isUnavailable = lookup is UsernameLookup.Unavailable,
+                    isUnavailable = lookup is DisplayProfileLookup.Unavailable,
                 )
               }
             }
