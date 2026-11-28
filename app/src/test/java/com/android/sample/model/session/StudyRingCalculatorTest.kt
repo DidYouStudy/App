@@ -322,6 +322,21 @@ class StudyRingCalculatorTest {
     )
   }
 
+  /** Huge break preferences (any Int minutes) neither overflow nor throw. */
+  @Test
+  fun suggestedBreakTimeHandlesHugePreferences() {
+    val hour = Duration.ofMinutes(60)
+    val huge = Duration.ofMinutes(Int.MAX_VALUE.toLong())
+
+    // 45 min study, then the break runs until the end of the session.
+    assertEquals(
+        Duration.ofMinutes(15),
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, huge),
+    )
+    // The first study segment never ends, so there is no break.
+    assertEquals(Duration.ZERO, StudyRingCalculator.suggestedBreakTime(hour, huge, length))
+  }
+
   /**
    * The suggested break time equals the BREAK segments [StudyRingCalculator.compute] draws, for
    * every session length from 1 to 240 minutes, including breaks as long as the focus period.
