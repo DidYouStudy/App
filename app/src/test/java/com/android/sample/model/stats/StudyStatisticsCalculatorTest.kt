@@ -278,10 +278,10 @@ class StudyStatisticsCalculatorTest {
     assertEquals(listOf("start", "cross"), stats.map { it.eventId })
   }
 
-  /** S12: subjects match ignoring case; the session keeps the event's spelling. */
+  /** S12: subjects match ignoring case and spaces; the session keeps the event's spelling. */
   @Test
   fun sessionStatsMatchesSubjectsIgnoringCase() {
-    val lower = event("l", "analysis i", EventType.COURSE, "2026-11-23T09:00", "2026-11-23T10:00")
+    val lower = event("l", " analysis i ", EventType.COURSE, "2026-11-23T09:00", "2026-11-23T10:00")
 
     val stats =
         StudyStatisticsCalculator.sessionStats(
@@ -290,7 +290,7 @@ class StudyStatisticsCalculatorTest {
             afterWeek,
         )
 
-    assertEquals(listOf("analysis i"), stats.map { it.subject })
+    assertEquals(listOf(" analysis i "), stats.map { it.subject })
   }
 
   /** S14: sessions are ordered by start, then by event ID. */
@@ -632,10 +632,10 @@ class StudyStatisticsCalculatorTest {
     assertEquals(listOf("Analysis"), summaries.map { it.subject })
   }
 
-  /** U4: sessions are grouped ignoring case, under the spelling of the tracking decision. */
+  /** U4: sessions are grouped ignoring case and spaces, under the decision's spelling. */
   @Test
   fun subjectSummariesUseTheDecisionSpelling() {
-    val lower = event("l", "analysis i", EventType.COURSE, "2026-11-23T09:00", "2026-11-23T10:00")
+    val lower = event("l", " analysis i ", EventType.COURSE, "2026-11-23T09:00", "2026-11-23T10:00")
 
     val summary =
         StudyStatisticsCalculator.subjectSummaries(

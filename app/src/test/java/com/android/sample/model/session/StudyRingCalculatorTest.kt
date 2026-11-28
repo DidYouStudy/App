@@ -322,6 +322,41 @@ class StudyRingCalculatorTest {
     )
   }
 
+  /**
+   * The suggested break time equals the BREAK segments [StudyRingCalculator.compute] draws, for
+   * every session length from 1 to 240 minutes, including breaks as long as the focus period.
+   */
+  @Test
+  fun suggestedBreakTimeMatchesTheBreaksTheRingDraws() {
+    for ((focus, pause) in listOf(30L to 5L, 45L to 20L)) {
+      for (minutes in 1L..240L) {
+        val sessionEnd = start.plus(Duration.ofMinutes(minutes))
+        assertEquals(
+            "$focus/$pause, $minutes min",
+            drawnBreakTime(sessionEnd, Duration.ofMinutes(focus), Duration.ofMinutes(pause)),
+            StudyRingCalculator.suggestedBreakTime(
+                Duration.ofMinutes(minutes),
+                Duration.ofMinutes(focus),
+                Duration.ofMinutes(pause),
+            ),
+        )
+      }
+    }
+  }
+
+  // Walks the ring from segment to segment and adds up the BREAK segments up to [sessionEnd].
+  private fun drawnBreakTime(sessionEnd: Instant, focus: Duration, pause: Duration): Duration {
+    var total = Duration.ZERO
+    var now = start
+    while (now.isBefore(sessionEnd)) {
+      val state = StudyRingCalculator.compute(start, sessionEnd, now, focus, pause)
+      if (state.mode == RingMode.BREAK)
+          total = total.plus(Duration.between(now, state.segmentEndsAt))
+      now = state.segmentEndsAt
+    }
+    return total
+  }
+
   // Suggested break time for a session of [minutes] with the 45/10 settings of this class.
   private fun suggestedBreak(minutes: Long): Duration =
       StudyRingCalculator.suggestedBreakTime(Duration.ofMinutes(minutes), frequency, length)
