@@ -113,7 +113,8 @@ object StudyRingCalculator {
     if (breakFrequency <= Duration.ZERO || breakLength <= Duration.ZERO) return Duration.ZERO
     if (planned <= breakFrequency) return Duration.ZERO
 
-    // Events are capped at 24 hours, well within the ~292-year range of Long nanoseconds.
+    // Break preferences can be any Int minutes, and Int.MAX_VALUE overflows toNanos().
+    // The early return and minOf bound both by planned, which is capped at 24 hours.
     val plannedNanos = planned.toNanos()
     val studyNanos = breakFrequency.toNanos()
     val breakNanos = minOf(breakLength, planned).toNanos()

@@ -75,7 +75,7 @@ object StudyStatisticsCalculator {
         .sortedWith(compareBy<SessionFocusStat> { it.startsAt }.thenBy { it.eventId })
   }
 
-  /** Returns the statistics of the week containing [week], as seen at [now]. */
+  /** Returns weekly statistics as seen at [now]. [week] may be any date in that week. */
   fun weeklyStats(input: StatsInput, week: LocalDate, now: Instant, zoneId: ZoneId): WeeklyStats {
     val range = weekRange(week, zoneId)
     val sessions = sessionStats(input, range, now)
@@ -106,7 +106,8 @@ object StudyStatisticsCalculator {
   /**
    * Returns one summary per tracked subject for the week containing [week], including subjects
    * without sessions, in the order of
-   * [com.android.sample.model.subject.SubjectDecisions.trackedSubjects].
+   * [com.android.sample.model.subject.SubjectDecisions.trackedSubjects]. [week] may be any date in
+   * that week.
    */
   fun subjectSummaries(
       input: StatsInput,
