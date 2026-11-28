@@ -4,7 +4,9 @@ package com.android.sample.ui.sessioncomment
 
 import android.content.res.Configuration.UI_MODE_NIGHT_NO
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,15 +30,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
@@ -49,6 +61,7 @@ import com.android.sample.ui.theme.Spacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 /** Test tags for the Session comment screen. */
 object SessionCommentScreenTestTags {
@@ -93,6 +106,19 @@ fun SessionCommentScreen(
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
+  val leave = { if (state.hasUnsavedChanges) showDiscardDialog = true else onNavigateBack() }
+  BackHandler(onBack = leave)
+
+  val snackbarHostState = remember { SnackbarHostState() }
+  val unavailableMessage = stringResource(R.string.session_comment_dictation_unavailable)
+  val scope = rememberCoroutineScope()
+  val dictate =
+      rememberDictationLauncher(
+          onText = viewModel::onDictationResult,
+          onUnavailable = { scope.launch { snackbarHostState.showSnackbar(unavailableMessage) } },
+      )
+
   LaunchedEffect(eventId) { viewModel.load(eventId) }
   LaunchedEffect(state.isSaved) {
     if (state.isSaved) {
@@ -104,12 +130,17 @@ fun SessionCommentScreen(
   SessionCommentStateless(
       state = state,
       zone = zone,
+      showDiscardDialog = showDiscardDialog,
+      snackbarHostState = snackbarHostState,
       onDraftChange = viewModel::onDraftChange,
-      // A-S2: Launch the speech recognizer.
-      onDictate = {},
+      onDictate = dictate,
       onSave = viewModel::save,
-      // A-S2: Confirm before discarding an unsaved draft.
-      onBack = onNavigateBack,
+      onBack = leave,
+      onDiscardConfirm = {
+        showDiscardDialog = false
+        onNavigateBack()
+      },
+      onDiscardDismiss = { showDiscardDialog = false },
   )
 }
 
@@ -166,59 +197,135 @@ internal fun SessionCommentStateless(
                 .fillMaxSize()
                 .padding(horizontal = Dimens.screenHorizontalPadding),
     ) {
-      Column(
-          modifier =
-              Modifier.weight(1f)
-                  .fillMaxWidth()
-                  .verticalScroll(rememberScrollState())
-                  .padding(top = Dimens.contentTopSpacing),
-          verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing),
+      Box(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          contentAlignment = Alignment.Center,
       ) {
-        SessionCommentContext(state, zone)
-        SessionCommentFocusCard(state.focusedSeconds, state.plannedSeconds)
-        Text(
-            text = stringResource(R.string.session_comment_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = state.draft,
-            onValueChange = onDraftChange,
-            modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FIELD),
-            label = { Text(stringResource(R.string.session_comment_field_label)) },
-            minLines = 6,
-            enabled = !state.isSaving,
-            shape = RoundedCornerShape(Dimens.cornerMedium),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          FilledTonalButton(
-              onClick = onDictate,
-              modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
-          ) {
-            Icon(imageVector = Icons.Default.Mic, contentDescription = null)
-            Text(
-                text = stringResource(R.string.session_comment_dictate),
-                modifier = Modifier.padding(start = Spacing.extraSmall),
-            )
-          }
-          Text(
-              text =
-                  stringResource(
-                      R.string.session_comment_counter,
-                      state.draft.length,
-                      StudyLogLimits.COMMENT,
-                  ),
-              modifier = Modifier.testTag(SessionCommentScreenTestTags.COUNTER),
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+        when {
+          state.isLoading ->
+              CircularProgressIndicator(
+                  modifier = Modifier.testTag(SessionCommentScreenTestTags.LOADING),
+              )
+          state.loadError != null ->
+              Text(
+                  text =
+                      stringResource(
+                          if (state.loadError == SessionCommentError.NO_SIGNED_IN_USER) {
+                            R.string.session_comment_error_signed_out
+                          } else {
+                            R.string.session_comment_error_load
+                          }
+                      ),
+                  modifier = Modifier.testTag(SessionCommentScreenTestTags.LOAD_ERROR),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.error,
+              )
+          else -> SessionCommentEditor(state, zone, onDraftChange, onDictate)
         }
       }
       SessionCommentActions(state, onSave, onBack)
+    }
+  }
+  if (showDiscardDialog) {
+    AlertDialog(
+        onDismissRequest = onDiscardDismiss,
+        modifier = Modifier.testTag(SessionCommentScreenTestTags.DISCARD_DIALOG),
+        title = { Text(stringResource(R.string.session_comment_discard_title)) },
+        text = { Text(stringResource(R.string.session_comment_discard_text)) },
+        confirmButton = {
+          TextButton(
+              onClick = onDiscardConfirm,
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.DISCARD_CONFIRM),
+          ) {
+            Text(stringResource(R.string.session_comment_discard_confirm))
+          }
+        },
+        dismissButton = {
+          TextButton(
+              onClick = onDiscardDismiss,
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.DISCARD_KEEP_EDITING),
+          ) {
+            Text(stringResource(R.string.session_comment_discard_keep))
+          }
+        },
+    )
+  }
+}
+
+/** Shows the scrollable comment editor after the session loads. */
+@Composable
+private fun SessionCommentEditor(
+    state: SessionCommentUiState,
+    zone: ZoneId,
+    onDraftChange: (String) -> Unit,
+    onDictate: () -> Unit,
+) {
+  Column(
+      modifier =
+          Modifier.fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(top = Dimens.contentTopSpacing),
+      verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing),
+  ) {
+    SessionCommentContext(state, zone)
+    SessionCommentFocusCard(state.focusedSeconds, state.plannedSeconds)
+    Text(
+        text = stringResource(R.string.session_comment_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    OutlinedTextField(
+        value = state.draft,
+        onValueChange = onDraftChange,
+        modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FIELD),
+        label = { Text(stringResource(R.string.session_comment_field_label)) },
+        minLines = 6,
+        enabled = !state.isSaving,
+        shape = RoundedCornerShape(Dimens.cornerMedium),
+        isError = state.saveError != null,
+        supportingText =
+            if (state.saveError != null) {
+              {
+                Text(
+                    text = stringResource(R.string.session_comment_error_save),
+                    modifier =
+                        Modifier.testTag(SessionCommentScreenTestTags.SAVE_ERROR).semantics(
+                            mergeDescendants = true
+                        ) {
+                          liveRegion = LiveRegionMode.Polite
+                        },
+                )
+              }
+            } else {
+              null
+            },
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FilledTonalButton(
+          onClick = onDictate,
+          modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
+      ) {
+        Icon(imageVector = Icons.Default.Mic, contentDescription = null)
+        Text(
+            text = stringResource(R.string.session_comment_dictate),
+            modifier = Modifier.padding(start = Spacing.extraSmall),
+        )
+      }
+      Text(
+          text =
+              stringResource(
+                  R.string.session_comment_counter,
+                  state.draft.length,
+                  StudyLogLimits.COMMENT,
+              ),
+          modifier = Modifier.testTag(SessionCommentScreenTestTags.COUNTER),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }
