@@ -1,11 +1,54 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.ui.sessioncomment
 
+import android.content.res.Configuration.UI_MODE_NIGHT_NO
+import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.sample.R
+import com.android.sample.model.studylog.StudyLogLimits
+import com.android.sample.ui.eventplanning.EVENT_DATE_PATTERN
+import com.android.sample.ui.eventplanning.EVENT_TIME_PATTERN
+import com.android.sample.ui.sharedComponents.PillActionButton
+import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
+import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.Dimens
+import com.android.sample.ui.theme.Spacing
+import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** Test tags for the Session comment screen. */
 object SessionCommentScreenTestTags {
@@ -49,7 +92,25 @@ fun SessionCommentScreen(
     viewModel: SessionCommentViewModel = sessionCommentViewModel(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
-  TODO("Slice A-S1")
+  val state by viewModel.uiState.collectAsStateWithLifecycle()
+  LaunchedEffect(eventId) { viewModel.load(eventId) }
+  LaunchedEffect(state.isSaved) {
+    if (state.isSaved) {
+      viewModel.onSavedHandled()
+      onSaved()
+    }
+  }
+
+  SessionCommentStateless(
+      state = state,
+      zone = zone,
+      onDraftChange = viewModel::onDraftChange,
+      // A-S2: Launch the speech recognizer.
+      onDictate = {},
+      onSave = viewModel::save,
+      // A-S2: Confirm before discarding an unsaved draft.
+      onBack = onNavigateBack,
+  )
 }
 
 /**
@@ -80,5 +141,221 @@ internal fun SessionCommentStateless(
     onDiscardConfirm: () -> Unit = {},
     onDiscardDismiss: () -> Unit = {},
 ) {
-  TODO("Slice A-S1")
+  Scaffold(
+      modifier = modifier.testTag(SessionCommentScreenTestTags.SCREEN),
+      containerColor = MaterialTheme.colorScheme.background,
+      snackbarHost = {
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.testTag(SessionCommentScreenTestTags.SNACKBAR),
+        )
+      },
+      topBar = {
+        SecondaryMediumTopAppBar(
+            title = stringResource(R.string.session_comment_title),
+            onBackClick = onBack,
+            backButtonDescription = stringResource(R.string.session_comment_back_description),
+            backButtonTestTag = SessionCommentScreenTestTags.BACK_BUTTON,
+            titleTestTag = SessionCommentScreenTestTags.TITLE,
+        )
+      },
+  ) { padding ->
+    Column(
+        modifier =
+            Modifier.padding(padding)
+                .fillMaxSize()
+                .padding(horizontal = Dimens.screenHorizontalPadding),
+    ) {
+      Column(
+          modifier =
+              Modifier.weight(1f)
+                  .fillMaxWidth()
+                  .verticalScroll(rememberScrollState())
+                  .padding(top = Dimens.contentTopSpacing),
+          verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing),
+      ) {
+        SessionCommentContext(state, zone)
+        SessionCommentFocusCard(state.focusedSeconds, state.plannedSeconds)
+        Text(
+            text = stringResource(R.string.session_comment_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = state.draft,
+            onValueChange = onDraftChange,
+            modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FIELD),
+            label = { Text(stringResource(R.string.session_comment_field_label)) },
+            minLines = 6,
+            enabled = !state.isSaving,
+            shape = RoundedCornerShape(Dimens.cornerMedium),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+          FilledTonalButton(
+              onClick = onDictate,
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
+          ) {
+            Icon(imageVector = Icons.Default.Mic, contentDescription = null)
+            Text(
+                text = stringResource(R.string.session_comment_dictate),
+                modifier = Modifier.padding(start = Spacing.extraSmall),
+            )
+          }
+          Text(
+              text =
+                  stringResource(
+                      R.string.session_comment_counter,
+                      state.draft.length,
+                      StudyLogLimits.COMMENT,
+                  ),
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.COUNTER),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+      SessionCommentActions(state, onSave, onBack)
+    }
+  }
+}
+
+/** Shows the session subject and planned times once the event details are available. */
+@Composable
+private fun SessionCommentContext(state: SessionCommentUiState, zone: ZoneId) {
+  val start = state.startsAt ?: return
+  val end = state.endsAt ?: return
+  val locale = LocalConfiguration.current.locales[0]
+  val dateFormatter = DateTimeFormatter.ofPattern(EVENT_DATE_PATTERN, locale).withZone(zone)
+  val timeFormatter = DateTimeFormatter.ofPattern(EVENT_TIME_PATTERN, locale).withZone(zone)
+  Text(
+      text =
+          stringResource(
+              R.string.session_comment_context,
+              state.subject ?: stringResource(R.string.session_comment_subject_fallback),
+              dateFormatter.format(start),
+              timeFormatter.format(start),
+              timeFormatter.format(end),
+          ),
+      modifier = Modifier.testTag(SessionCommentScreenTestTags.CONTEXT_LINE),
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+  )
+}
+
+/** Shows the focus and planned durations or the message for a missing focus record. */
+@Composable
+private fun SessionCommentFocusCard(focusedSeconds: Long?, plannedSeconds: Long) {
+  Card(
+      modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FOCUS_CARD),
+      shape = RoundedCornerShape(Dimens.cornerLarge),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+  ) {
+    Row(
+        modifier = Modifier.padding(Spacing.large),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+          imageVector = Icons.Outlined.Timer,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+      )
+      if (focusedSeconds == null) {
+        Text(
+            text = stringResource(R.string.session_comment_no_focus),
+            modifier = Modifier.testTag(SessionCommentScreenTestTags.NO_FOCUS_TIME),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      } else {
+        Column {
+          Text(
+              text =
+                  stringResource(R.string.session_comment_focused, focusDuration(focusedSeconds)),
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.FOCUS_TIME),
+              style = MaterialTheme.typography.titleLarge,
+          )
+          Text(
+              text =
+                  stringResource(R.string.session_comment_planned, focusDuration(plannedSeconds)),
+              modifier = Modifier.testTag(SessionCommentScreenTestTags.PLANNED_TIME),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+  }
+}
+
+/** Formats a duration using localized hour and minute labels. */
+@Composable
+private fun focusDuration(seconds: Long): String {
+  val (hours, minutes) = focusDurationParts(seconds)
+  return if (hours > 0) {
+    stringResource(R.string.session_comment_duration_hours_minutes, hours, minutes)
+  } else {
+    stringResource(R.string.session_comment_duration_minutes, minutes)
+  }
+}
+
+/** Keeps the Save and Cancel actions available outside the scrollable content. */
+@Composable
+private fun SessionCommentActions(
+    state: SessionCommentUiState,
+    onSave: () -> Unit,
+    onBack: () -> Unit,
+) {
+  Column(
+      modifier =
+          Modifier.padding(top = Dimens.actionsTopPadding, bottom = Dimens.actionsBottomPadding),
+      verticalArrangement = Arrangement.spacedBy(Dimens.actionButtonSpacing),
+  ) {
+    PillActionButton(
+        onClick = onSave,
+        enabled = state.canSave,
+        isInProgress = state.isSaving,
+        label = stringResource(R.string.session_comment_save),
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        buttonTag = SessionCommentScreenTestTags.SAVE_BUTTON,
+        progressTag = SessionCommentScreenTestTags.SAVE_BUTTON + "Progress",
+    )
+    PillActionButton(
+        onClick = onBack,
+        enabled = true,
+        isInProgress = false,
+        label = stringResource(R.string.session_comment_cancel),
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        buttonTag = SessionCommentScreenTestTags.CANCEL_BUTTON,
+        progressTag = SessionCommentScreenTestTags.CANCEL_BUTTON + "Progress",
+    )
+  }
+}
+
+/** Previews the loaded comment editor in both themes. */
+@Preview(name = "Session comment light", showBackground = true, uiMode = UI_MODE_NIGHT_NO)
+@Preview(name = "Session comment dark", showBackground = true, uiMode = UI_MODE_NIGHT_YES)
+@Composable
+internal fun SessionCommentPreview() {
+  DidYouStudyTheme(dynamicColor = false) {
+    SessionCommentStateless(
+        state =
+            SessionCommentUiState(
+                isLoading = false,
+                subject = "Algebra",
+                startsAt = Instant.parse("2026-11-02T09:15:00Z"),
+                endsAt = Instant.parse("2026-11-02T11:00:00Z"),
+                focusedSeconds = 4800,
+                plannedSeconds = 6300,
+                draft = "Focused well for the first hour. The exercises took longer than planned.",
+            ),
+        zone = ZoneId.of("Europe/Berlin"),
+    )
+  }
 }

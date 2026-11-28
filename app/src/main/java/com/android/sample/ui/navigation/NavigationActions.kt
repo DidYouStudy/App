@@ -59,7 +59,7 @@ sealed class Screen(
    * Session comment editor for one personal event, opened from Event details or after a session.
    */
   data class SessionComment(val eventId: String) :
-      Screen(route = TODO("Slice A-S1"), name = "SessionComment") {
+      Screen(route = "$PATH/${Uri.encode(eventId)}", name = "SessionComment") {
     companion object {
       private const val PATH = "session_comment"
       const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}"

@@ -1,16 +1,34 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.ui.sessioncomment
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
+import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.event.applyTextLimit
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.studylog.StudyLogTarget
+import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** Failure categories shown on the Session comment screen. */
 enum class SessionCommentError {
@@ -56,11 +74,11 @@ data class SessionCommentUiState(
 ) {
   /** True when the trimmed draft differs from the trimmed saved comment. */
   val hasUnsavedChanges: Boolean
-    get() = TODO("Slice A-S1")
+    get() = draft.trim() != savedComment.trim()
 
   /** True when the screen is loaded, not saving, and the draft has unsaved changes. */
   val canSave: Boolean
-    get() = TODO("Slice A-S1")
+    get() = !isLoading && loadError == null && !isSaving && hasUnsavedChanges
 }
 
 /**
@@ -80,32 +98,128 @@ class SessionCommentViewModel(
   private val _uiState = MutableStateFlow(SessionCommentUiState())
   /** Current state of the Session comment screen. */
   val uiState: StateFlow<SessionCommentUiState> = _uiState.asStateFlow()
+  private var selectedEventId: String? = null
+  private var loadJob: Job? = null
+  private var saveJob: Job? = null
+  private var loadedEvent: Pair<String, PersonalEvent>? = null
 
   /**
    * Loads the event with [eventId] and starts observing its study log. Repeated calls are ignored.
    */
   fun load(eventId: String) {
-    TODO("Slice A-S1")
+    if (selectedEventId == eventId) return
+    selectedEventId = eventId
+    loadJob?.cancel()
+    saveJob?.cancel()
+    loadedEvent = null
+    _uiState.value = SessionCommentUiState()
+
+    loadJob = viewModelScope.launch {
+      try {
+        val ownerId = authRepository.currentUser.first()?.uid
+        ensureActive()
+        if (ownerId == null) {
+          _uiState.update {
+            it.copy(isLoading = false, loadError = SessionCommentError.NO_SIGNED_IN_USER)
+          }
+          return@launch
+        }
+        val event = eventsRepository.getEvent(ownerId, eventId).getOrThrow()
+        ensureActive()
+        val details = event.details
+        loadedEvent = ownerId to event
+        _uiState.update {
+          it.copy(
+              subject = details.subject,
+              startsAt = details.startsAt,
+              endsAt = details.endsAt,
+              plannedSeconds = Duration.between(details.startsAt, details.endsAt).seconds,
+          )
+        }
+
+        var isFirstLog = true
+        studyLogRepository.observeLog(ownerId, eventId).collect { result ->
+          ensureActive()
+          result.fold(
+              onSuccess = { log ->
+                val focusedSeconds =
+                    log?.takeIf { it.intervals.any { interval -> interval.endedAt != null } }
+                        ?.studiedSeconds
+                val savedComment = log?.comment.orEmpty()
+                _uiState.update {
+                  it.copy(
+                      focusedSeconds = focusedSeconds,
+                      savedComment = savedComment,
+                      draft = if (isFirstLog) savedComment else it.draft,
+                      isLoading = false,
+                  )
+                }
+                isFirstLog = false
+              },
+              onFailure = { failure ->
+                if (failure is CancellationException) throw failure
+                _uiState.update {
+                  it.copy(isLoading = false, loadError = SessionCommentError.LOAD_FAILED)
+                }
+              },
+          )
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        ensureActive()
+        _uiState.update { it.copy(isLoading = false, loadError = SessionCommentError.LOAD_FAILED) }
+      }
+    }
   }
 
   /** Replaces the draft with [text], capped at the comment limit, and clears a save error. */
   fun onDraftChange(text: String) {
-    TODO("Slice A-S1")
+    _uiState.update {
+      it.copy(draft = applyTextLimit(it.draft, text, StudyLogLimits.COMMENT), saveError = null)
+    }
   }
 
   /** Appends the recognized [spoken] text to the draft, capped at the comment limit. */
   fun onDictationResult(spoken: String) {
-    TODO("Slice A-S1")
+    _uiState.update {
+      it.copy(draft = appendDictation(it.draft, spoken, StudyLogLimits.COMMENT), saveError = null)
+    }
   }
 
   /** Saves the trimmed draft, or clears the comment when it is blank. Ignored unless canSave. */
   fun save() {
-    TODO("Slice A-S1")
+    val state = _uiState.value
+    if (!state.canSave) return
+    val (ownerId, event) = loadedEvent ?: return
+    val comment = state.draft.trim()
+    _uiState.update { it.copy(isSaving = true, saveError = null) }
+    saveJob = viewModelScope.launch {
+      try {
+        val details = event.details
+        val target =
+            StudyLogTarget(
+                event.id,
+                details.type,
+                details.subject,
+                details.startsAt,
+                details.endsAt,
+            )
+        studyLogRepository.saveComment(ownerId, target, comment.ifBlank { null }).getOrThrow()
+        ensureActive()
+        _uiState.update { it.copy(isSaving = false, isSaved = true, savedComment = comment) }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        ensureActive()
+        _uiState.update { it.copy(isSaving = false, saveError = SessionCommentError.SAVE_FAILED) }
+      }
+    }
   }
 
   /** Acknowledges a successful save so navigation happens only once. */
   fun onSavedHandled() {
-    TODO("Slice A-S1")
+    _uiState.update { it.copy(isSaved = false) }
   }
 }
 
@@ -117,12 +231,22 @@ class SessionCommentViewModelFactory(
 ) : ViewModelProvider.Factory {
   /** Creates a [SessionCommentViewModel] and rejects unrelated ViewModel types. */
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
-    TODO("Slice A-S2")
+    require(modelClass == SessionCommentViewModel::class.java) {
+      "Unsupported ViewModel: ${modelClass.name}"
+    }
+    @Suppress("UNCHECKED_CAST")
+    return SessionCommentViewModel(authRepository, eventsRepository, studyLogRepository) as T
   }
 }
 
 /** Returns the [SessionCommentViewModel] of the current owner, backed by the app's repositories. */
 @Composable
-fun sessionCommentViewModel(): SessionCommentViewModel {
-  TODO("Slice A-S1")
-}
+fun sessionCommentViewModel(): SessionCommentViewModel =
+    viewModel(
+        factory =
+            SessionCommentViewModelFactory(
+                AuthRepositoryProvider.getRepository(LocalContext.current),
+                EventsRepositoryProvider.getRepository(),
+                StudyLogRepositoryProvider.getRepository(),
+            )
+    )
