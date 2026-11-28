@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.model.session
 
 import java.time.Duration
@@ -108,5 +109,17 @@ object StudyRingCalculator {
       planned: Duration,
       breakFrequency: Duration,
       breakLength: Duration,
-  ): Duration = TODO("#76")
+  ): Duration {
+    if (breakFrequency <= Duration.ZERO || breakLength <= Duration.ZERO) return Duration.ZERO
+    if (planned <= breakFrequency) return Duration.ZERO
+
+    // Events are capped at 24 hours, well within the ~292-year range of Long nanoseconds.
+    val plannedNanos = planned.toNanos()
+    val studyNanos = breakFrequency.toNanos()
+    val breakNanos = minOf(breakLength, planned).toNanos()
+    val cycleNanos = studyNanos + breakNanos
+    val fullCycles = plannedNanos / cycleNanos
+    val remainder = plannedNanos % cycleNanos
+    return Duration.ofNanos(fullCycles * breakNanos + maxOf(0L, remainder - studyNanos))
+  }
 }
