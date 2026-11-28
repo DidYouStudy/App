@@ -38,6 +38,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -444,5 +445,42 @@ class SessionCommentViewModelTest {
 
     assertEquals("Mine", viewModel.uiState.value.draft)
     verifyBlocking(eventsRepository, times(1)) { getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID) }
+  }
+
+  // A38 (mutation: isLoading)
+  @Test
+  fun load_whileTheEventIsStillLoading_isLoadingAndCannotSave() = runTest {
+    val pending = CompletableDeferred<Result<PersonalEvent>>()
+    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID)) doSuspendableAnswer
+        {
+          pending.await()
+        }
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    assertTrue(viewModel.uiState.value.isLoading)
+    assertFalse(viewModel.uiState.value.canSave)
+
+    pending.complete(Result.success(event))
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  // A39 (mutation: job cancel and reset on another event)
+  @Test
+  fun load_anotherEvent_resetsStateAndIgnoresThePreviousLog() = runTest {
+    val other = samplePersonalEvent(id = "event-2", subject = "Physics")
+    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, "event-2"))
+        .thenReturn(Result.success(other))
+    storeComment("First")
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("Draft for first")
+
+    viewModel.load("event-2")
+    storeComment("First, edited elsewhere")
+
+    val state = viewModel.uiState.value
+    assertEquals("Physics", state.subject)
+    assertEquals("", state.savedComment)
+    assertEquals("", state.draft)
   }
 }
