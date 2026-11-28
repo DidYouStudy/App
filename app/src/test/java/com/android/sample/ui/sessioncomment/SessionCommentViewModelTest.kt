@@ -3,9 +3,14 @@ package com.android.sample.ui.sessioncomment
 
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.EventsError
+import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogError
+import com.android.sample.model.studylog.StudyLogException
+import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.ui.eventplanning.SAMPLE_END
 import com.android.sample.ui.eventplanning.SAMPLE_EVENT_ID
@@ -13,10 +18,12 @@ import com.android.sample.ui.eventplanning.SAMPLE_OWNER_ID
 import com.android.sample.ui.eventplanning.SAMPLE_START
 import com.android.sample.ui.eventplanning.samplePersonalEvent
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -29,7 +36,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
 
 /**
@@ -76,8 +88,35 @@ class SessionCommentViewModelTest {
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel() =
-      SessionCommentViewModel(authRepository, eventsRepository, studyLogRepository)
+  private fun createViewModel(logs: StudyLogRepository = studyLogRepository) =
+      SessionCommentViewModel(authRepository, eventsRepository, logs)
+
+  /** Study log repository whose saves fail with [StudyLogError.STORAGE_FAILURE]. */
+  private class FailingSaveRepository(delegate: StudyLogRepository) :
+      StudyLogRepository by delegate {
+    override suspend fun saveComment(
+        ownerId: String,
+        target: StudyLogTarget,
+        comment: String?,
+    ): Result<Unit> = Result.failure(StudyLogException(StudyLogError.STORAGE_FAILURE))
+  }
+
+  /** Study log repository whose saves wait for [gate] and count calls. */
+  private class GatedSaveRepository(private val delegate: StudyLogRepository) :
+      StudyLogRepository by delegate {
+    val gate = CompletableDeferred<Unit>()
+    var calls = 0
+
+    override suspend fun saveComment(
+        ownerId: String,
+        target: StudyLogTarget,
+        comment: String?,
+    ): Result<Unit> {
+      calls++
+      gate.await()
+      return delegate.saveComment(ownerId, target, comment)
+    }
+  }
 
   /** Creates a loaded ViewModel for the sample event. */
   private fun loadedViewModel(): SessionCommentViewModel =
@@ -199,5 +238,211 @@ class SessionCommentViewModelTest {
     viewModel.onDictationResult("hello")
 
     assertEquals("hello", viewModel.uiState.value.draft)
+  }
+
+  // A3
+  @Test
+  fun load_onlyAnOpenInterval_showsNoFocusTime() = runTest {
+    studyLogRepository
+        .startInterval(SAMPLE_OWNER_ID, target, Instant.parse("2026-11-02T09:20:00Z"))
+        .getOrThrow()
+
+    assertNull(loadedViewModel().uiState.value.focusedSeconds)
+  }
+
+  // A7
+  @Test
+  fun save_blankDraft_clearsTheStoredComment() = runTest {
+    storeComment("Good")
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("   ")
+
+    viewModel.save()
+
+    assertTrue(viewModel.uiState.value.isSaved)
+    assertNull(storedComment())
+    assertEquals("", viewModel.uiState.value.savedComment)
+  }
+
+  // A8
+  @Test
+  fun save_trimsSurroundingWhitespace() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("  Hi  ")
+
+    viewModel.save()
+
+    assertEquals("Hi", storedComment())
+    assertEquals("Hi", viewModel.uiState.value.savedComment)
+  }
+
+  // A11
+  @Test
+  fun onDictationResult_nearTheLimit_capsAt500Characters() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("a".repeat(495))
+
+    viewModel.onDictationResult("abcdefghij")
+
+    assertEquals("a".repeat(495) + " abcd", viewModel.uiState.value.draft)
+  }
+
+  // A12
+  @Test
+  fun onDictationResult_blank_leavesTheDraftUnchanged() = runTest {
+    storeComment("Felt ok")
+    val viewModel = loadedViewModel()
+
+    viewModel.onDictationResult("   ")
+
+    assertEquals("Felt ok", viewModel.uiState.value.draft)
+  }
+
+  // A13
+  @Test
+  fun draftEqualToSavedCommentIgnoringSpaces_hasNoUnsavedChanges() = runTest {
+    storeComment("Good")
+    val viewModel = loadedViewModel()
+
+    viewModel.onDraftChange(" Good ")
+
+    assertFalse(viewModel.uiState.value.hasUnsavedChanges)
+    assertFalse(viewModel.uiState.value.canSave)
+  }
+
+  // A13
+  @Test
+  fun freshlyLoaded_cannotSave() = runTest {
+    storeComment("Good")
+
+    assertFalse(loadedViewModel().uiState.value.canSave)
+  }
+
+  // A14
+  @Test
+  fun load_signedOut_reportsNoUserAndReadsNothing() = runTest {
+    currentUser.value = null
+
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(SessionCommentError.NO_SIGNED_IN_USER, state.loadError)
+    assertFalse(state.canSave)
+    verifyBlocking(eventsRepository, never()) { getEvent(any(), any()) }
+  }
+
+  // A15
+  @Test
+  fun load_eventReadFails_reportsLoadFailedAndBlocksSaving() = runTest {
+    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
+        .thenReturn(Result.failure(EventsException(EventsError.STORAGE_FAILURE)))
+
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
+    assertFalse(state.canSave)
+  }
+
+  // A16
+  @Test
+  fun load_logObserveFails_reportsLoadFailedAndNeverSaves() = runTest {
+    val logs: StudyLogRepository = mock()
+    whenever(logs.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
+        .thenReturn(flowOf(Result.failure(StudyLogException(StudyLogError.STORAGE_FAILURE))))
+    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
+
+    viewModel.onDraftChange("New")
+    viewModel.save()
+
+    val state = viewModel.uiState.value
+    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
+    assertFalse(state.canSave)
+    verifyBlocking(logs, never()) { saveComment(any(), any(), anyOrNull()) }
+  }
+
+  // A17
+  @Test
+  fun save_fails_keepsTheDraftAndAllowsRetry() = runTest {
+    val viewModel =
+        createViewModel(FailingSaveRepository(studyLogRepository)).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("New")
+
+    viewModel.save()
+
+    val state = viewModel.uiState.value
+    assertEquals(SessionCommentError.SAVE_FAILED, state.saveError)
+    assertEquals("New", state.draft)
+    assertFalse(state.isSaving)
+    assertFalse(state.isSaved)
+    assertTrue(state.canSave)
+  }
+
+  // A18
+  @Test
+  fun save_whileAnotherSaveRuns_callsTheRepositoryOnce() = runTest {
+    val logs = GatedSaveRepository(studyLogRepository)
+    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("New")
+
+    viewModel.save()
+    assertTrue(viewModel.uiState.value.isSaving)
+    assertFalse(viewModel.uiState.value.canSave)
+    viewModel.save()
+    logs.gate.complete(Unit)
+
+    assertEquals(1, logs.calls)
+    assertTrue(viewModel.uiState.value.isSaved)
+  }
+
+  // A19
+  @Test
+  fun onDraftChange_afterAFailedSave_clearsTheSaveError() = runTest {
+    val viewModel =
+        createViewModel(FailingSaveRepository(studyLogRepository)).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("New")
+    viewModel.save()
+
+    viewModel.onDraftChange("New!")
+
+    assertNull(viewModel.uiState.value.saveError)
+  }
+
+  // A20
+  @Test
+  fun logChangesElsewhere_updatesSavedCommentButKeepsTheDraft() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("Mine")
+
+    storeComment("Other")
+
+    assertEquals("Mine", viewModel.uiState.value.draft)
+    assertEquals("Other", viewModel.uiState.value.savedComment)
+  }
+
+  // A20 (focus time stays live)
+  @Test
+  fun intervalRecordedAfterLoad_updatesTheFocusTime() = runTest {
+    val viewModel = loadedViewModel()
+
+    recordInterval("2026-11-02T09:20:00Z", "2026-11-02T09:50:00Z")
+
+    assertEquals(1800L, viewModel.uiState.value.focusedSeconds)
+  }
+
+  // A21
+  @Test
+  fun load_sameEventTwice_readsTheEventOnce() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("Mine")
+
+    viewModel.load(SAMPLE_EVENT_ID)
+
+    assertEquals("Mine", viewModel.uiState.value.draft)
+    verifyBlocking(eventsRepository, times(1)) { getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID) }
   }
 }

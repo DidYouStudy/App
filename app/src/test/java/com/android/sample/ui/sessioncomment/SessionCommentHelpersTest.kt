@@ -28,4 +28,31 @@ class SessionCommentHelpersTest {
     assertEquals("Felt ok then tired", appendDictation("Felt ok", "then tired", 500))
     assertEquals("hello", appendDictation("", "hello", 500))
   }
+
+  // A12 at the helper level
+  @Test
+  fun appendDictation_blankSpokenText_returnsTheDraft() {
+    assertEquals("Felt ok", appendDictation("Felt ok", "  ", 500))
+  }
+
+  @Test
+  fun appendDictation_trimsBothSidesBeforeJoining() {
+    assertEquals("Felt ok then", appendDictation("Felt ok  ", "  then ", 500))
+  }
+
+  // A23
+  @Test
+  fun appendDictation_cutInsideAnEmoji_dropsTheDanglingHalf() {
+    val result = appendDictation("a".repeat(498), "\uD83D\uDE00\uD83D\uDE00", 500)
+
+    assertEquals("a".repeat(498) + " ", result)
+  }
+
+  // A23 (a whole emoji that fits is kept)
+  @Test
+  fun appendDictation_emojiThatFits_isKeptWhole() {
+    val result = appendDictation("a".repeat(497), "\uD83D\uDE00\uD83D\uDE00", 500)
+
+    assertEquals("a".repeat(497) + " \uD83D\uDE00", result)
+  }
 }

@@ -1,13 +1,21 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sessioncomment
 
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventsRepository
@@ -47,7 +55,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h891dp")
 @RunWith(AndroidJUnit4::class)
 class SessionCommentScreenTest {
-  @get:Rule val composeTestRule = createComposeRule()
+  @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   private val testDispatcher = UnconfinedTestDispatcher()
   private val zone = ZoneId.of("Europe/Berlin")
@@ -87,10 +95,16 @@ class SessionCommentScreenTest {
           draft = "Good",
       )
 
-  /** Shows the stateful screen; navigation callbacks record their names in [events]. */
-  private fun setStatefulContent(events: MutableList<String> = mutableListOf()) {
+  /**
+   * Shows the stateful screen; navigation callbacks record their names in [events]. With a
+   * [restorationTester], the content is set through it so a state restore can be emulated.
+   */
+  private fun setStatefulContent(
+      events: MutableList<String> = mutableListOf(),
+      restorationTester: StateRestorationTester? = null,
+  ) {
     val viewModel = SessionCommentViewModel(authRepository, eventsRepository, studyLogRepository)
-    composeTestRule.setContent {
+    val content: @androidx.compose.runtime.Composable () -> Unit = {
       SessionCommentScreen(
           eventId = SAMPLE_EVENT_ID,
           onNavigateBack = { events += "back" },
@@ -99,6 +113,20 @@ class SessionCommentScreenTest {
           zone = zone,
       )
     }
+    if (restorationTester != null) restorationTester.setContent(content)
+    else composeTestRule.setContent(content)
+    settle()
+  }
+
+  private fun string(id: Int, vararg args: Any) = composeTestRule.activity.getString(id, *args)
+
+  private fun typeAndSettle(text: String) {
+    node(SessionCommentScreenTestTags.FIELD).performTextInput(text)
+    settle()
+  }
+
+  private fun click(tag: String) {
+    node(tag).performClick()
     settle()
   }
 
@@ -149,5 +177,221 @@ class SessionCommentScreenTest {
       studyLogRepository.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID).first().getOrThrow()
     }
     assertEquals("New", stored?.comment)
+  }
+
+  // A25
+  @Test
+  fun noRecordedFocus_showsTheNoFocusMessageOnly() {
+    composeTestRule.setContent {
+      SessionCommentStateless(state = loadedState().copy(focusedSeconds = null), zone = zone)
+    }
+
+    node(SessionCommentScreenTestTags.NO_FOCUS_TIME)
+        .assertTextEquals(string(R.string.session_comment_no_focus))
+    node(SessionCommentScreenTestTags.FOCUS_TIME).assertDoesNotExist()
+    node(SessionCommentScreenTestTags.PLANNED_TIME).assertDoesNotExist()
+  }
+
+  // A22 at screen level: under one hour shows minutes only
+  @Test
+  fun shortSession_showsMinutesOnly() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state = loadedState().copy(focusedSeconds = 2700, plannedSeconds = 3600),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.FOCUS_TIME).assertTextEquals("45m focused")
+    node(SessionCommentScreenTestTags.PLANNED_TIME).assertTextEquals("of 1h 0m planned")
+  }
+
+  // A27
+  @Test
+  fun saveButton_followsCanSave() {
+    val state = mutableStateOf(loadedState())
+    composeTestRule.setContent { SessionCommentStateless(state = state.value, zone = zone) }
+
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsNotEnabled()
+    state.value = loadedState().copy(draft = "New")
+    composeTestRule.waitForIdle()
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsEnabled()
+  }
+
+  // A28
+  @Test
+  fun saveError_showsTheMessageAndKeepsTheDraft() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state = loadedState().copy(draft = "New", saveError = SessionCommentError.SAVE_FAILED),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.SAVE_ERROR)
+        .assertTextEquals(string(R.string.session_comment_error_save))
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("New")
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsEnabled()
+  }
+
+  // A29
+  @Test
+  fun loadFailed_showsTheErrorWithoutFieldAndDisablesSave() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state =
+              SessionCommentUiState(isLoading = false, loadError = SessionCommentError.LOAD_FAILED),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.LOAD_ERROR)
+        .assertTextEquals(string(R.string.session_comment_error_load))
+    node(SessionCommentScreenTestTags.FIELD).assertDoesNotExist()
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A29
+  @Test
+  fun signedOut_showsTheSignInMessage() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state =
+              SessionCommentUiState(
+                  isLoading = false,
+                  loadError = SessionCommentError.NO_SIGNED_IN_USER,
+              ),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.LOAD_ERROR)
+        .assertTextEquals(string(R.string.session_comment_error_signed_out))
+  }
+
+  // A29 (loading)
+  @Test
+  fun loading_showsTheIndicatorWithoutField() {
+    composeTestRule.setContent {
+      SessionCommentStateless(state = SessionCommentUiState(), zone = zone)
+    }
+
+    node(SessionCommentScreenTestTags.LOADING).assertIsDisplayed()
+    node(SessionCommentScreenTestTags.FIELD).assertDoesNotExist()
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A30
+  @Test
+  fun cancelWithChanges_asksFirst_keepEditingStays_discardLeaves() {
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+    typeAndSettle("New")
+
+    click(SessionCommentScreenTestTags.CANCEL_BUTTON)
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertIsDisplayed()
+    click(SessionCommentScreenTestTags.DISCARD_KEEP_EDITING)
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertDoesNotExist()
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("New")
+    assertEquals(emptyList<String>(), events)
+
+    click(SessionCommentScreenTestTags.CANCEL_BUTTON)
+    click(SessionCommentScreenTestTags.DISCARD_CONFIRM)
+
+    assertEquals(listOf("back"), events)
+  }
+
+  // A30 (back arrow behaves like Cancel)
+  @Test
+  fun backArrowWithChanges_asksFirst() {
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+    typeAndSettle("New")
+
+    click(SessionCommentScreenTestTags.BACK_BUTTON)
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertIsDisplayed()
+    assertEquals(emptyList<String>(), events)
+  }
+
+  // A31
+  @Test
+  fun cancelWithoutChanges_leavesDirectly() {
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+
+    click(SessionCommentScreenTestTags.CANCEL_BUTTON)
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertDoesNotExist()
+    assertEquals(listOf("back"), events)
+  }
+
+  // A32
+  @Test
+  fun systemBackWithChanges_asksFirst() {
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+    typeAndSettle("New")
+
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+    settle()
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertIsDisplayed()
+    assertEquals(emptyList<String>(), events)
+  }
+
+  // A32 (no changes: system back leaves)
+  @Test
+  fun systemBackWithoutChanges_leaves() {
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+    settle()
+
+    assertEquals(listOf("back"), events)
+  }
+
+  // A34
+  @Test
+  fun dictateWithoutSpeechApp_showsUnavailableSnackbar() {
+    setStatefulContent()
+    composeTestRule.mainClock.autoAdvance = false
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).performClick()
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+
+    composeTestRule
+        .onNodeWithText(string(R.string.session_comment_dictation_unavailable))
+        .assertIsDisplayed()
+  }
+
+  // A36
+  @Test
+  fun discardDialogAndDraft_surviveStateRestoration() {
+    val restorationTester = StateRestorationTester(composeTestRule)
+    setStatefulContent(restorationTester = restorationTester)
+    typeAndSettle("New")
+    click(SessionCommentScreenTestTags.CANCEL_BUTTON)
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    settle()
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertIsDisplayed()
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("New")
+  }
+
+  // Preview stays renderable (guards: previews must be rendered by a test)
+  @Test
+  fun preview_renders() {
+    composeTestRule.setContent { SessionCommentPreview() }
+
+    node(SessionCommentScreenTestTags.SCREEN).assertIsDisplayed()
+    node(SessionCommentScreenTestTags.FOCUS_TIME).assertTextEquals("1h 20m focused")
   }
 }
