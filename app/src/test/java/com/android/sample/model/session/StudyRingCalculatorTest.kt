@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.session
 
 import java.time.Duration
@@ -270,6 +271,30 @@ class StudyRingCalculatorTest {
       StudyRingCalculator.compute(start, start.minusSeconds(1), start, frequency, length)
     }
   }
+
+  /** R1: a 60 minute session holds one full 10 minute break (45 study, 10 break, 5 study). */
+  @Test
+  fun suggestedBreakTimeCountsOneFullBreak() {
+    assertEquals(Duration.ofMinutes(10), suggestedBreak(minutes = 60))
+  }
+
+  /** R2: a break cut off by the session end only counts the part that fits. */
+  @Test
+  fun suggestedBreakTimeCountsTruncatedBreak() {
+    assertEquals(Duration.ofMinutes(5), suggestedBreak(minutes = 50))
+  }
+
+  /** R4: longer sessions repeat the study/break cycle. */
+  @Test
+  fun suggestedBreakTimeRepeatsTheCycle() {
+    assertEquals(Duration.ofMinutes(10), suggestedBreak(minutes = 100))
+    assertEquals(Duration.ofMinutes(20), suggestedBreak(minutes = 110))
+    assertEquals(Duration.ofMinutes(20), suggestedBreak(minutes = 120))
+  }
+
+  // Suggested break time for a session of [minutes] with the 45/10 settings of this class.
+  private fun suggestedBreak(minutes: Long): Duration =
+      StudyRingCalculator.suggestedBreakTime(Duration.ofMinutes(minutes), frequency, length)
 
   private fun assertState(
       now: Instant,

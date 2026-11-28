@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.session
 
 import java.time.Duration
@@ -91,4 +92,21 @@ object StudyRingCalculator {
       }
     }
   }
+
+  /**
+   * Returns the total break time the ring schedule suggests in a session lasting [planned].
+   *
+   * The schedule is the one [compute] draws: study for [breakFrequency], break for [breakLength],
+   * repeat, with the last segment cut off at the session end. With 45/10 a 45 minute session has no
+   * break, 50 minutes has 5, 60 minutes has 10 and 110 minutes has 20.
+   *
+   * Unlike [compute], this never throws: it returns [Duration.ZERO] when [planned],
+   * [breakFrequency] or [breakLength] is zero or negative, so statistics keep working with invalid
+   * preferences.
+   */
+  fun suggestedBreakTime(
+      planned: Duration,
+      breakFrequency: Duration,
+      breakLength: Duration,
+  ): Duration = TODO("#76")
 }
