@@ -1,6 +1,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.navigation
 
@@ -51,6 +52,17 @@ sealed class Screen(
     companion object {
       private const val PATH = "edit_event"
       const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}?$EVENT_KIND_ARGUMENT={$EVENT_KIND_ARGUMENT}"
+    }
+  }
+
+  /**
+   * Session comment editor for one personal event, opened from Event details or after a session.
+   */
+  data class SessionComment(val eventId: String) :
+      Screen(route = TODO("Slice A-S1"), name = "SessionComment") {
+    companion object {
+      private const val PATH = "session_comment"
+      const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}"
     }
   }
 
