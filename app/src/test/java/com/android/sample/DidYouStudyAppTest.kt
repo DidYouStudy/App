@@ -1,11 +1,16 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Code
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
@@ -30,6 +35,7 @@ import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.auth.SignInScreenTestTags
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
+import com.android.sample.ui.profile.ProfileButtonTestTags
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,11 +54,13 @@ class DidYouStudyAppTest {
 
   @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+  private val profileRepository = FakeProfileRepository()
+
   @Before
   fun setUp() {
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
-    ProfileRepositoryProvider.setRepository(FakeProfileRepository())
+    ProfileRepositoryProvider.setRepository(profileRepository)
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
@@ -180,6 +188,55 @@ class DidYouStudyAppTest {
     composeRule.onNodeWithTag(SignInScreenTestTags.SCREEN).assertIsDisplayed()
   }
 
+  /** The signed-in user's initial shows in the Dashboard's profile button. */
+  @Test
+  fun didYouStudyApp_profileButtonShowsTheSignedInUser() {
+    profileRepository.username = "Ann"
+    showDashboardOfReturningUser()
+
+    waitForProfileButtonInitial("A")
+  }
+
+  /** A username changed while a screen is open shows once the user moves to another screen. */
+  @Test
+  fun didYouStudyApp_profileButtonShowsTheNewUsernameAfterNavigating() {
+    profileRepository.username = "Ann"
+    showDashboardOfReturningUser()
+    waitForProfileButtonInitial("A")
+
+    profileRepository.username = "Ben"
+    composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+
+    waitForProfileButtonInitial("B")
+  }
+
+  /** Shows the app on the Dashboard for a user who has completed onboarding. */
+  private fun showDashboardOfReturningUser() {
+    val user = UserAccount("returning-user", null, null, null)
+    val auth = FakeAuthRepository(user)
+    val preferences = DeferredPreferencesRepository()
+    val onboardingStore = FakeOnboardingStore(mapOf(user.uid to true))
+    AuthRepositoryProvider.setRepository(auth)
+    PreferencesRepositoryProvider.setRepository(preferences)
+    OnboardingStoreProvider.setStore(onboardingStore)
+    val viewModel = AppViewModel(auth, preferences, onboardingStore)
+
+    composeRule.setContent { DidYouStudyApp(applicationViewModel = viewModel) }
+  }
+
+  /** Waits until the profile button shows the initial [letter]. */
+  private fun waitForProfileButtonInitial(letter: String) {
+    composeRule.waitUntil {
+      composeRule
+          .onAllNodes(
+              hasText(letter) and hasAnyAncestor(hasTestTag(ProfileButtonTestTags.PROFILE_BUTTON)),
+              useUnmergedTree = true,
+          )
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+  }
+
   /** In-memory [OnboardingStore] fake for controlling onboarding flags in tests. */
   private class FakeOnboardingStore(
       initialState: Map<String, Boolean> = emptyMap(),
@@ -227,9 +284,13 @@ class DidYouStudyAppTest {
         Result.success(Unit)
   }
 
-  /** Fake [ProfileRepository] providing empty profile results. */
+  /** Fake [ProfileRepository] whose profiles have [username], or no profile while it is null. */
   private class FakeProfileRepository : ProfileRepository {
-    override suspend fun getProfile(userId: String): Result<UserProfile?> = Result.success(null)
+    /** Username of every profile read from now on; null means the user has no profile. */
+    @Volatile var username: String? = null
+
+    override suspend fun getProfile(userId: String): Result<UserProfile?> =
+        Result.success(username?.let { UserProfile(uid = userId, username = it) })
 
     override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))

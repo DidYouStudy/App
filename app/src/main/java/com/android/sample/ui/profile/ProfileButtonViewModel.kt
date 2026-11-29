@@ -1,12 +1,17 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.profile
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
+import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
+import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.lookupDisplayProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,4 +110,22 @@ class ProfileButtonViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     return ProfileButtonViewModel(authRepository, profileRepository) as T
   }
+}
+
+/**
+ * Returns the [ProfileButtonViewModel] of the current ViewModel owner, backed by the app's shared
+ * repositories. Called outside the navigation graph, it lives as long as the Activity, so every
+ * screen's profile button shows the same state.
+ */
+@Composable
+fun profileButtonViewModel(): ProfileButtonViewModel {
+  // The application context lives as long as the process, so the ViewModel never holds an Activity.
+  val context = LocalContext.current.applicationContext
+  return viewModel(
+      factory =
+          ProfileButtonViewModelFactory(
+              authRepository = AuthRepositoryProvider.getRepository(context),
+              profileRepository = ProfileRepositoryProvider.getRepository(),
+          )
+  )
 }

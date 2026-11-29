@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
@@ -54,6 +56,8 @@ import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.eventKindArgument
 import com.android.sample.ui.preferences.PreferencesScreen
 import com.android.sample.ui.preferences.rememberScheduleImportLauncher
+import com.android.sample.ui.profile.LocalProfileButtonState
+import com.android.sample.ui.profile.profileButtonViewModel
 import com.android.sample.ui.settings.SettingsScreen
 import com.android.sample.ui.sharedComponents.rememberNotImplementedToast
 import com.android.sample.ui.theme.DidYouStudyTheme
@@ -78,11 +82,21 @@ class MainActivity : ComponentActivity() {
   }
 }
 
+/**
+ * The app's root: a loading indicator until the start screen is known, then the navigation graph,
+ * with what the top bars' profile button shows of the signed-in user.
+ *
+ * @param applicationViewModel decides the start screen and which screens may be opened.
+ */
 @Composable
 fun DidYouStudyApp(
     applicationViewModel: AppViewModel = appViewModel(),
 ) {
   val appState by applicationViewModel.uiState.collectAsStateWithLifecycle()
+  // Outside the navigation graph, so one instance serves every screen's profile button. Obtained
+  // before the loading indicator below, so the profile already loads while the start screen is
+  // decided.
+  val profileButtonViewModel = profileButtonViewModel()
 
   var initialDestination by remember {
     mutableStateOf(applicationViewModel.resolveStartDestination(appState))
@@ -113,236 +127,244 @@ fun DidYouStudyApp(
     }
   }
 
-  NavHost(
-      navController = navController,
-      startDestination = start.name,
-  ) {
-    navigation(
-        startDestination = Screen.Auth.route,
-        route = Screen.Auth.name,
-    ) {
-      composable(Screen.Auth.route) {
-        SignInRoute(
-            onSignedIn = {
-              applicationViewModel.onSignedIn { destination ->
-                navigationActions.navigateIfAllowed(
-                    destination,
-                    applicationViewModel::canNavigateTo,
-                    completedFlow = Screen.Auth,
-                )
-              }
-            },
-            getIdToken = AuthRepositoryProvider::requestGoogleIdToken,
-        )
-      }
-    }
+  // Read the profile again on each screen change, so a username or picture changed in Settings
+  // shows on the profile button as soon as the user goes back.
+  val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+  LaunchedEffect(currentRoute) { profileButtonViewModel.refresh() }
 
-    navigation(
-        startDestination = Screen.Preferences.route,
-        route = Screen.Preferences.name,
+  val profileButtonState by profileButtonViewModel.uiState.collectAsStateWithLifecycle()
+  CompositionLocalProvider(LocalProfileButtonState provides profileButtonState) {
+    NavHost(
+        navController = navController,
+        startDestination = start.name,
     ) {
-      composable(Screen.Preferences.route) {
-        // A returning user opened this from Settings: edit mode with back navigation.
-        // Onboarding has no previous back stack entry. Fixed for the lifetime of this entry.
-        val isEditing = remember { navController.previousBackStackEntry != null }
-        PreferencesScreen(
-            onImportClick = rememberScheduleImportLauncher(),
-            // Study-location import is not built yet.
-            onAddLocationClick = rememberNotImplementedToast(),
-            onSaved = {
-              if (isEditing) {
-                // Only handle the save while its Preferences entry is current. goBack() separately
-                // protects Dashboard from being removed.
-                if (navigationActions.currentRoute() == Screen.Preferences.route) {
-                  navigationActions.goBack()
+      navigation(
+          startDestination = Screen.Auth.route,
+          route = Screen.Auth.name,
+      ) {
+        composable(Screen.Auth.route) {
+          SignInRoute(
+              onSignedIn = {
+                applicationViewModel.onSignedIn { destination ->
+                  navigationActions.navigateIfAllowed(
+                      destination,
+                      applicationViewModel::canNavigateTo,
+                      completedFlow = Screen.Auth,
+                  )
                 }
-              } else {
-                applicationViewModel.onPreferencesSaved()
-                navigationActions.navigateIfAllowed(
-                    Screen.Dashboard,
-                    applicationViewModel::canNavigateTo,
-                    completedFlow = Screen.Preferences,
-                )
-              }
-            },
-            onBack = if (isEditing) navigationActions::goBack else null,
-        )
-      }
-    }
-
-    navigation(
-        startDestination = Screen.Dashboard.route,
-        route = Screen.Dashboard.name,
-    ) {
-      composable(Screen.Dashboard.route) { entry ->
-        DashboardScreen(
-            navigationActions = navigationActions,
-            onEventClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.AddEvent,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-            onGroupSessionClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.AddGroupSession,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-            onEventCardClick = { eventId ->
-              navController.runIfCurrentEntry(entry) {
-                navigationActions.navigateIfAllowed(
-                    Screen.EventDetails(eventId),
-                    applicationViewModel::canNavigateTo,
-                )
-              }
-            },
-        )
-      }
-    }
-
-    navigation(
-        startDestination = Screen.Calendar.route,
-        route = Screen.Calendar.name,
-    ) {
-      composable(Screen.Calendar.route) { entry ->
-        CalendarRoute(
-            navigationActions = navigationActions,
-            onAddEventClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.AddEvent,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-            onEventClick = { eventId, kind ->
-              navController.runIfCurrentEntry(entry) {
-                navigationActions.navigateIfAllowed(
-                    Screen.EventDetails(eventId, kind),
-                    applicationViewModel::canNavigateTo,
-                )
-              }
-            },
-            onAddGroupSessionClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.AddGroupSession,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-        )
-      }
-    }
-
-    navigation(
-        startDestination = Screen.AddEvent.route,
-        route = Screen.AddEvent.name,
-    ) {
-      val renderAddEvent: @Composable (EventKind, String) -> Unit = { initialKind, routePrefix ->
-        AddEventScreen(
-            initialKind = initialKind,
-            onBackClick = {
-              if (navigationActions.currentRoute().startsWith(routePrefix)) {
-                navigationActions.goBack()
-              }
-            },
-            onEventSaved = {
-              if (navigationActions.currentRoute().startsWith(routePrefix)) {
-                navigationActions.goBack()
-              }
-            },
-        )
-      }
-
-      composable(Screen.AddEvent.route) {
-        renderAddEvent(EventKind.PERSONAL, Screen.AddEvent.route)
-      }
-
-      composable(Screen.AddGroupSession.route) {
-        renderAddEvent(EventKind.GROUP_SESSION, Screen.AddGroupSession.route)
-      }
-
-      editEventDestination(navController, navigationActions)
-    }
-
-    composable(
-        Screen.EventDetails.ROUTE,
-        arguments =
-            listOf(
-                navArgument(Screen.EVENT_ID_ARGUMENT) { type = NavType.StringType },
-                navArgument(Screen.EVENT_KIND_ARGUMENT) {
-                  type = NavType.StringType
-                  defaultValue = EventKind.PERSONAL.name
-                },
-            ),
-    ) { entry ->
-      val eventId = entry.arguments?.getString(Screen.EVENT_ID_ARGUMENT) ?: return@composable
-      val kind = eventKindArgument(entry.arguments?.getString(Screen.EVENT_KIND_ARGUMENT))
-      val viewModel = eventDetailsViewModel()
-      val eventEdited by
-          entry.savedStateHandle
-              .getStateFlow(EVENT_EDITED_RESULT, false)
-              .collectAsStateWithLifecycle()
-      LaunchedEffect(eventEdited) {
-        if (eventEdited) {
-          viewModel.loadEvent(eventId, kind, refresh = true)
-          entry.savedStateHandle[EVENT_EDITED_RESULT] = false
+              },
+              getIdToken = AuthRepositoryProvider::requestGoogleIdToken,
+          )
         }
       }
-      EventDetailsScreen(
-          eventId = eventId,
-          kind = kind,
-          viewModel = viewModel,
-          onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
-          onEdit = { selectedEventId, selectedKind ->
-            navController.runIfCurrentEntry(entry) {
-              navigationActions.navigateIfAllowed(
-                  Screen.EditEvent(selectedEventId, selectedKind),
-                  applicationViewModel::canNavigateTo,
-              )
-            }
-          },
-      )
-    }
 
-    navigation(
-        startDestination = Screen.GroupSession.route,
-        route = Screen.GroupSession.name,
-    ) {
-      composable(Screen.GroupSession.route) {
-        GroupSessionScreen(
-            navigationActions = navigationActions,
-            onAddSessionClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.AddGroupSession,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-            onEditSessionClick = { sessionId ->
-              navigationActions.navigateIfAllowed(
-                  Screen.EditEvent(sessionId, EventKind.GROUP_SESSION),
-                  applicationViewModel::canNavigateTo,
-              )
+      navigation(
+          startDestination = Screen.Preferences.route,
+          route = Screen.Preferences.name,
+      ) {
+        composable(Screen.Preferences.route) {
+          // A returning user opened this from Settings: edit mode with back navigation.
+          // Onboarding has no previous back stack entry. Fixed for the lifetime of this entry.
+          val isEditing = remember { navController.previousBackStackEntry != null }
+          PreferencesScreen(
+              onImportClick = rememberScheduleImportLauncher(),
+              // Study-location import is not built yet.
+              onAddLocationClick = rememberNotImplementedToast(),
+              onSaved = {
+                if (isEditing) {
+                  // Only handle the save while its Preferences entry is current. goBack()
+                  // separately protects Dashboard from being removed.
+                  if (navigationActions.currentRoute() == Screen.Preferences.route) {
+                    navigationActions.goBack()
+                  }
+                } else {
+                  applicationViewModel.onPreferencesSaved()
+                  navigationActions.navigateIfAllowed(
+                      Screen.Dashboard,
+                      applicationViewModel::canNavigateTo,
+                      completedFlow = Screen.Preferences,
+                  )
+                }
+              },
+              onBack = if (isEditing) navigationActions::goBack else null,
+          )
+        }
+      }
+
+      navigation(
+          startDestination = Screen.Dashboard.route,
+          route = Screen.Dashboard.name,
+      ) {
+        composable(Screen.Dashboard.route) { entry ->
+          DashboardScreen(
+              navigationActions = navigationActions,
+              onEventClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.AddEvent,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+              onGroupSessionClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.AddGroupSession,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+              onEventCardClick = { eventId ->
+                navController.runIfCurrentEntry(entry) {
+                  navigationActions.navigateIfAllowed(
+                      Screen.EventDetails(eventId),
+                      applicationViewModel::canNavigateTo,
+                  )
+                }
+              },
+          )
+        }
+      }
+
+      navigation(
+          startDestination = Screen.Calendar.route,
+          route = Screen.Calendar.name,
+      ) {
+        composable(Screen.Calendar.route) { entry ->
+          CalendarRoute(
+              navigationActions = navigationActions,
+              onAddEventClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.AddEvent,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+              onEventClick = { eventId, kind ->
+                navController.runIfCurrentEntry(entry) {
+                  navigationActions.navigateIfAllowed(
+                      Screen.EventDetails(eventId, kind),
+                      applicationViewModel::canNavigateTo,
+                  )
+                }
+              },
+              onAddGroupSessionClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.AddGroupSession,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+          )
+        }
+      }
+
+      navigation(
+          startDestination = Screen.AddEvent.route,
+          route = Screen.AddEvent.name,
+      ) {
+        val renderAddEvent: @Composable (EventKind, String) -> Unit = { initialKind, routePrefix ->
+          AddEventScreen(
+              initialKind = initialKind,
+              onBackClick = {
+                if (navigationActions.currentRoute().startsWith(routePrefix)) {
+                  navigationActions.goBack()
+                }
+              },
+              onEventSaved = {
+                if (navigationActions.currentRoute().startsWith(routePrefix)) {
+                  navigationActions.goBack()
+                }
+              },
+          )
+        }
+
+        composable(Screen.AddEvent.route) {
+          renderAddEvent(EventKind.PERSONAL, Screen.AddEvent.route)
+        }
+
+        composable(Screen.AddGroupSession.route) {
+          renderAddEvent(EventKind.GROUP_SESSION, Screen.AddGroupSession.route)
+        }
+
+        editEventDestination(navController, navigationActions)
+      }
+
+      composable(
+          Screen.EventDetails.ROUTE,
+          arguments =
+              listOf(
+                  navArgument(Screen.EVENT_ID_ARGUMENT) { type = NavType.StringType },
+                  navArgument(Screen.EVENT_KIND_ARGUMENT) {
+                    type = NavType.StringType
+                    defaultValue = EventKind.PERSONAL.name
+                  },
+              ),
+      ) { entry ->
+        val eventId = entry.arguments?.getString(Screen.EVENT_ID_ARGUMENT) ?: return@composable
+        val kind = eventKindArgument(entry.arguments?.getString(Screen.EVENT_KIND_ARGUMENT))
+        val viewModel = eventDetailsViewModel()
+        val eventEdited by
+            entry.savedStateHandle
+                .getStateFlow(EVENT_EDITED_RESULT, false)
+                .collectAsStateWithLifecycle()
+        LaunchedEffect(eventEdited) {
+          if (eventEdited) {
+            viewModel.loadEvent(eventId, kind, refresh = true)
+            entry.savedStateHandle[EVENT_EDITED_RESULT] = false
+          }
+        }
+        EventDetailsScreen(
+            eventId = eventId,
+            kind = kind,
+            viewModel = viewModel,
+            onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+            onEdit = { selectedEventId, selectedKind ->
+              navController.runIfCurrentEntry(entry) {
+                navigationActions.navigateIfAllowed(
+                    Screen.EditEvent(selectedEventId, selectedKind),
+                    applicationViewModel::canNavigateTo,
+                )
+              }
             },
         )
       }
-    }
 
-    navigation(
-        startDestination = Screen.Settings.route,
-        route = Screen.Settings.name,
-    ) {
-      composable(Screen.Settings.route) {
-        // Friends management are not built yet.
-        val notImplemented = rememberNotImplementedToast()
-        SettingsScreen(
-            onBackClick = navigationActions::goBack,
-            onModifyPreferencesClick = {
-              navigationActions.navigateIfAllowed(
-                  Screen.Preferences,
-                  applicationViewModel::canNavigateTo,
-              )
-            },
-            onManageFriendsClick = notImplemented,
-        )
+      navigation(
+          startDestination = Screen.GroupSession.route,
+          route = Screen.GroupSession.name,
+      ) {
+        composable(Screen.GroupSession.route) {
+          GroupSessionScreen(
+              navigationActions = navigationActions,
+              onAddSessionClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.AddGroupSession,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+              onEditSessionClick = { sessionId ->
+                navigationActions.navigateIfAllowed(
+                    Screen.EditEvent(sessionId, EventKind.GROUP_SESSION),
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+          )
+        }
+      }
+
+      navigation(
+          startDestination = Screen.Settings.route,
+          route = Screen.Settings.name,
+      ) {
+        composable(Screen.Settings.route) {
+          // Friends management are not built yet.
+          val notImplemented = rememberNotImplementedToast()
+          SettingsScreen(
+              onBackClick = navigationActions::goBack,
+              onModifyPreferencesClick = {
+                navigationActions.navigateIfAllowed(
+                    Screen.Preferences,
+                    applicationViewModel::canNavigateTo,
+                )
+              },
+              onManageFriendsClick = notImplemented,
+          )
+        }
       }
     }
   }
