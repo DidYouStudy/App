@@ -148,6 +148,7 @@ fun SessionCommentScreen(
  * Stateless Session comment layout, driven entirely by its parameters.
  *
  * @param state what to display.
+ * @param modifier modifier applied to the screen scaffold.
  * @param zone time zone used to format the event's date and times.
  * @param showDiscardDialog whether the "Discard changes?" dialog is shown.
  * @param snackbarHostState host for transient messages (voice input unavailable).
@@ -308,6 +309,7 @@ private fun SessionCommentEditor(
       FilledTonalButton(
           onClick = onDictate,
           modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
+          enabled = !state.isSaving,
       ) {
         Icon(imageVector = Icons.Default.Mic, contentDescription = null)
         Text(

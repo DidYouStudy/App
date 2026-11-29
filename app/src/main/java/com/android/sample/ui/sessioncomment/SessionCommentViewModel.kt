@@ -12,7 +12,6 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
-import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.studylog.StudyLogRepository
@@ -95,13 +94,16 @@ class SessionCommentViewModel(
     private val studyLogRepository: StudyLogRepository,
 ) : ViewModel() {
 
+  /** Owner and study log target captured when the session loads. */
+  private data class LoadedSession(val ownerId: String, val target: StudyLogTarget)
+
   private val _uiState = MutableStateFlow(SessionCommentUiState())
   /** Current state of the Session comment screen. */
   val uiState: StateFlow<SessionCommentUiState> = _uiState.asStateFlow()
   private var selectedEventId: String? = null
   private var loadJob: Job? = null
   private var saveJob: Job? = null
-  private var loadedEvent: Pair<String, PersonalEvent>? = null
+  private var loadedSession: LoadedSession? = null
 
   /**
    * Loads the event with [eventId] and starts observing its study log. Repeated calls are ignored.
@@ -111,7 +113,7 @@ class SessionCommentViewModel(
     selectedEventId = eventId
     loadJob?.cancel()
     saveJob?.cancel()
-    loadedEvent = null
+    loadedSession = null
     _uiState.value = SessionCommentUiState()
 
     loadJob = viewModelScope.launch {
@@ -127,7 +129,18 @@ class SessionCommentViewModel(
         val event = eventsRepository.getEvent(ownerId, eventId).getOrThrow()
         ensureActive()
         val details = event.details
-        loadedEvent = ownerId to event
+        loadedSession =
+            LoadedSession(
+                ownerId = ownerId,
+                target =
+                    StudyLogTarget(
+                        eventId = event.id,
+                        eventType = details.type,
+                        subject = details.subject,
+                        plannedStart = details.startsAt,
+                        plannedEnd = details.endsAt,
+                    ),
+            )
         _uiState.update {
           it.copy(
               subject = details.subject,
@@ -150,7 +163,7 @@ class SessionCommentViewModel(
                   it.copy(
                       focusedSeconds = focusedSeconds,
                       savedComment = savedComment,
-                      draft = if (isFirstLog) savedComment else it.draft,
+                      draft = if (isFirstLog || !it.hasUnsavedChanges) savedComment else it.draft,
                       isLoading = false,
                   )
                 }
@@ -180,9 +193,10 @@ class SessionCommentViewModel(
     }
   }
 
-  /** Appends the recognized [spoken] text to the draft, capped at the comment limit. */
+  /** Appends [spoken] text up to the comment limit. Ignored while saving. */
   fun onDictationResult(spoken: String) {
     _uiState.update {
+      if (it.isSaving) return@update it
       it.copy(draft = appendDictation(it.draft, spoken, StudyLogLimits.COMMENT), saveError = null)
     }
   }
@@ -191,21 +205,14 @@ class SessionCommentViewModel(
   fun save() {
     val state = _uiState.value
     if (!state.canSave) return
-    val (ownerId, event) = loadedEvent ?: return
+    val loaded = loadedSession ?: return
     val comment = state.draft.trim()
     _uiState.update { it.copy(isSaving = true, saveError = null) }
     saveJob = viewModelScope.launch {
       try {
-        val details = event.details
-        val target =
-            StudyLogTarget(
-                event.id,
-                details.type,
-                details.subject,
-                details.startsAt,
-                details.endsAt,
-            )
-        studyLogRepository.saveComment(ownerId, target, comment.ifBlank { null }).getOrThrow()
+        studyLogRepository
+            .saveComment(loaded.ownerId, loaded.target, comment.ifBlank { null })
+            .getOrThrow()
         ensureActive()
         _uiState.update { it.copy(isSaving = false, isSaved = true, savedComment = comment) }
       } catch (cancelled: CancellationException) {
