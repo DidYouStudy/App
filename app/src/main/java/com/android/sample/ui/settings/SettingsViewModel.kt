@@ -220,17 +220,12 @@ class SettingsViewModel(
 
   /**
    * Compresses the image, uploads it and saves its URL in the profile, stopping at the first
-   * failure.
-   *
-   * The profile is read just before the upload, and its picture URL is passed on so that the
-   * current picture is not overwritten: a new image goes to a different file, and the current URL
-   * keeps working until the new one is saved. The URL on screen is not used, because it can be out
-   * of date or not loaded yet. If the read fails, nothing is uploaded.
+   * failure. The current URL is read from the profile just before uploading, not taken from the
+   * screen, as [ProfilePictureRepository.uploadProfilePicture] requires.
    *
    * @param userId authentication ID of the user whose picture is replaced.
    * @param uri location of the picked image.
-   * @return the URL the new picture can be loaded from, or the failure of the step that failed,
-   *   including an exception a step threw instead of returning it.
+   * @return the new picture URL, or the failure of a step, whether returned or thrown.
    * @throws CancellationException when the coroutine is cancelled, also by the time limit.
    */
   private suspend fun uploadPicture(userId: String, uri: String): Result<String> {
