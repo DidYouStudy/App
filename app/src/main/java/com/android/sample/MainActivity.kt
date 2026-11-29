@@ -127,8 +127,8 @@ fun DidYouStudyApp(
     }
   }
 
-  // Read the profile again on each screen change, so a username or picture changed in Settings
-  // shows on the profile button as soon as the user goes back.
+  // Read the profile again on each screen change, so a picture changed in Settings shows on the
+  // profile button as soon as the user goes back.
   val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
   LaunchedEffect(currentRoute) { profileButtonViewModel.refresh() }
 

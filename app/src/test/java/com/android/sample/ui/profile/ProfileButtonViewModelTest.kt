@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.profile
 
 import androidx.lifecycle.ViewModel
@@ -40,13 +41,13 @@ class ProfileButtonViewModelTest {
   }
 
   @Test
-  fun signedIn_showsTheUsernameAndPicture() {
+  fun signedIn_showsThePicture() {
     givenProfile(USER_ID, "Ann", PICTURE_URL)
     authRepository.currentUser.value = account(USER_ID)
 
     val viewModel = createViewModel()
 
-    assertEquals(ProfileButtonUiState(USER_ID, "Ann", PICTURE_URL), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(PICTURE_URL), viewModel.uiState.value)
   }
 
   @Test
@@ -62,47 +63,48 @@ class ProfileButtonViewModelTest {
    * profile: there is no profile, or one with a blank username, yet.
    */
   @Test
-  fun profileNotSetUpYet_showsOnlyTheUserId() {
+  fun profileNotSetUpYet_showsNoPicture() {
     authRepository.currentUser.value = account(USER_ID)
 
     val viewModel = createViewModel()
 
-    assertEquals(ProfileButtonUiState(userId = USER_ID), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
   }
 
-  /** Once sign-in has given the first-time user a username, the next refresh shows it. */
+  /** A picture is shown only once the profile has a username, at the next refresh. */
   @Test
-  fun profileSetUpLater_showsTheUsernameAfterRefresh() {
-    givenProfile(USER_ID, "", null)
+  fun profileSetUpLater_showsThePictureAfterRefresh() {
+    givenProfile(USER_ID, "", PICTURE_URL)
     authRepository.currentUser.value = account(USER_ID)
     val viewModel = createViewModel()
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
 
-    givenProfile(USER_ID, "Ann", null)
+    givenProfile(USER_ID, "Ann", PICTURE_URL)
     viewModel.refresh()
 
-    assertEquals(ProfileButtonUiState(USER_ID, "Ann", null), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(PICTURE_URL), viewModel.uiState.value)
   }
 
   @Test
-  fun failedFirstRead_showsOnlyTheUserId() {
+  fun failedFirstRead_showsNoPicture() {
     profileRepository.enqueue(USER_ID, Result.failure(IllegalStateException("offline")))
     authRepository.currentUser.value = account(USER_ID)
 
     val viewModel = createViewModel()
 
-    assertEquals(ProfileButtonUiState(userId = USER_ID), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
   }
 
   @Test
-  fun refresh_showsTheNewUsernameAndPicture() {
+  fun refresh_showsTheNewPicture() {
     givenProfile(USER_ID, "Ann", PICTURE_URL)
     authRepository.currentUser.value = account(USER_ID)
     val viewModel = createViewModel()
 
-    givenProfile(USER_ID, "Annie", NEW_PICTURE_URL)
+    givenProfile(USER_ID, "Ann", NEW_PICTURE_URL)
     viewModel.refresh()
 
-    assertEquals(ProfileButtonUiState(USER_ID, "Annie", NEW_PICTURE_URL), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(NEW_PICTURE_URL), viewModel.uiState.value)
   }
 
   @Test
@@ -114,11 +116,11 @@ class ProfileButtonViewModelTest {
     profileRepository.enqueue(USER_ID, Result.failure(IllegalStateException("offline")))
     viewModel.refresh()
 
-    assertEquals(ProfileButtonUiState(USER_ID, "Ann", PICTURE_URL), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(PICTURE_URL), viewModel.uiState.value)
   }
 
   @Test
-  fun refresh_removedUsername_showsNoNameOrPicture() {
+  fun refresh_removedUsername_showsNoPicture() {
     givenProfile(USER_ID, "Ann", PICTURE_URL)
     authRepository.currentUser.value = account(USER_ID)
     val viewModel = createViewModel()
@@ -126,7 +128,7 @@ class ProfileButtonViewModelTest {
     givenProfile(USER_ID, " ", PICTURE_URL)
     viewModel.refresh()
 
-    assertEquals(ProfileButtonUiState(userId = USER_ID), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
   }
 
   @Test
@@ -138,6 +140,7 @@ class ProfileButtonViewModelTest {
     assertTrue(profileRepository.getProfileUserIds.isEmpty())
   }
 
+  /** Signing out removes the picture, and a later refresh reads nobody's profile. */
   @Test
   fun signOut_clearsTheState() {
     givenProfile(USER_ID, "Ann", PICTURE_URL)
@@ -145,11 +148,26 @@ class ProfileButtonViewModelTest {
     val viewModel = createViewModel()
 
     authRepository.currentUser.value = null
+    viewModel.refresh()
+
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
+    assertEquals(listOf(USER_ID), profileRepository.getProfileUserIds)
+  }
+
+  /** The previous account's picture goes at once, before the new account's profile is read. */
+  @Test
+  fun accountChange_clearsThePreviousPictureAtOnce() {
+    givenProfile(USER_ID, "Ann", PICTURE_URL)
+    authRepository.currentUser.value = account(USER_ID)
+    val viewModel = createViewModel()
+    profileRepository.hold(OTHER_USER_ID, CompletableDeferred())
+
+    authRepository.currentUser.value = account(OTHER_USER_ID)
 
     assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
   }
 
-  /** The new account shows at once, and the previous account's late read is not applied. */
+  /** The new account's picture shows, and the previous account's late read is not applied. */
   @Test
   fun accountChange_showsTheNewAccountAndDropsTheLateRead() {
     val firstRead = CompletableDeferred<Result<UserProfile?>>()
@@ -157,11 +175,11 @@ class ProfileButtonViewModelTest {
     authRepository.currentUser.value = account(USER_ID)
     val viewModel = createViewModel()
 
-    givenProfile(OTHER_USER_ID, "Ben", null)
+    givenProfile(OTHER_USER_ID, "Ben", OTHER_PICTURE_URL)
     authRepository.currentUser.value = account(OTHER_USER_ID)
     firstRead.complete(Result.success(profile(USER_ID, "Ann", PICTURE_URL)))
 
-    assertEquals(ProfileButtonUiState(OTHER_USER_ID, "Ben", null), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(OTHER_PICTURE_URL), viewModel.uiState.value)
   }
 
   /** A read that ends after a newer one does not bring back the older profile. */
@@ -174,11 +192,11 @@ class ProfileButtonViewModelTest {
     profileRepository.hold(USER_ID, olderRead)
     viewModel.refresh()
 
-    givenProfile(USER_ID, "Annie", NEW_PICTURE_URL)
+    givenProfile(USER_ID, "Ann", NEW_PICTURE_URL)
     viewModel.refresh()
     olderRead.complete(Result.success(profile(USER_ID, "Ann", PICTURE_URL)))
 
-    assertEquals(ProfileButtonUiState(USER_ID, "Annie", NEW_PICTURE_URL), viewModel.uiState.value)
+    assertEquals(ProfileButtonUiState(NEW_PICTURE_URL), viewModel.uiState.value)
   }
 
   @Test
@@ -222,5 +240,6 @@ class ProfileButtonViewModelTest {
     const val OTHER_USER_ID = "ben"
     const val PICTURE_URL = "https://example.com/ann.jpg"
     const val NEW_PICTURE_URL = "https://example.com/ann-new.jpg"
+    const val OTHER_PICTURE_URL = "https://example.com/ben.jpg"
   }
 }

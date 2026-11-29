@@ -1,89 +1,42 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.profile
 
 import android.content.Context
-import android.graphics.Bitmap
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.Uri
-import coil3.annotation.DelicateCoilApi
-import coil3.asImage
-import coil3.decode.DataSource
-import coil3.fetch.FetchResult
-import coil3.fetch.Fetcher
-import coil3.fetch.ImageFetchResult
-import coil3.request.Options
 import com.android.sample.R
+import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
 import com.android.sample.ui.theme.Dimens
-import java.util.concurrent.ConcurrentLinkedQueue
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * UI tests for [ProfileButton]. Coil's loader is replaced by a fake that never uses the network and
- * records the requested URLs.
- */
-@OptIn(DelicateCoilApi::class)
+/** UI tests for [ProfileButton], with a fake image loader that never uses the network. */
 @RunWith(AndroidJUnit4::class)
 class ProfileButtonTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  @get:Rule
+  val imageLoader =
+      FakeImageLoaderRule(failingUrls = setOf(BROKEN_URL), pendingUrls = setOf(PENDING_URL))
+
   private val context = ApplicationProvider.getApplicationContext<Context>()
 
   private val description = context.getString(R.string.profile_button_description)
-
-  private val requested = ConcurrentLinkedQueue<String>()
-
-  /** Replaces Coil's shared loader with the fake one. */
-  @Before
-  fun setUp() {
-    val fakeSource =
-        object : Fetcher.Factory<Uri> {
-          override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher =
-              object : Fetcher {
-                override suspend fun fetch(): FetchResult {
-                  requested += data.toString()
-                  return ImageFetchResult(
-                      image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(),
-                      isSampled = false,
-                      dataSource = DataSource.MEMORY,
-                  )
-                }
-              }
-        }
-    SingletonImageLoader.setUnsafe(
-        ImageLoader.Builder(context).components { add(fakeSource) }.build()
-    )
-  }
-
-  /** Puts Coil's shared loader back to its default for the other tests. */
-  @After
-  fun tearDown() {
-    SingletonImageLoader.reset()
-  }
 
   @Test
   fun isDisplayedAsClickableCircleOfDesignSize() {
@@ -117,58 +70,57 @@ class ProfileButtonTest {
     assertEquals(1, clicks)
   }
 
-  /** Nobody signed in: the person icon, without an initial. */
+  /** Without a picture: the person icon, and no image request. */
   @Test
-  fun signedOut_showsThePersonIcon() {
+  fun withoutPicture_showsThePersonIcon() {
     composeTestRule.setContent { ProfileButton(onClick = {}) }
 
-    composeTestRule
-        .onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON, useUnmergedTree = true)
-        .assert(hasAnyDescendant(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).not())
+    assertShowsPersonIcon()
+    assertEquals(emptyList<String>(), imageLoader.requestedUrls.toList())
   }
 
-  /** A user without a picture: their initial, and the button keeps its size and description. */
+  /** The person icon stands in, at its own size, while the picture loads. */
   @Test
-  fun signedInWithoutPicture_showsTheInitial() {
+  fun loadingPicture_showsThePersonIcon() {
     composeTestRule.setContent {
-      ProfileButton(onClick = {}, state = ProfileButtonUiState(USER_ID, "Ann", null))
+      ProfileButton(onClick = {}, state = ProfileButtonUiState(PENDING_URL))
     }
 
-    initial("A").assertIsDisplayed()
+    composeTestRule.waitUntil { PENDING_URL in imageLoader.requestedUrls }
+
+    assertShowsPersonIcon()
+  }
+
+  /** The person icon stays, at its own size, when the picture cannot be loaded. */
+  @Test
+  fun failedPicture_showsThePersonIcon() {
+    composeTestRule.setContent {
+      ProfileButton(onClick = {}, state = ProfileButtonUiState(BROKEN_URL))
+    }
+
+    composeTestRule.waitUntil { BROKEN_URL in imageLoader.requestedUrls }
+    composeTestRule.waitForIdle()
+
+    assertShowsPersonIcon()
+  }
+
+  /** The picture replaces the person icon once loaded, and the button keeps its description. */
+  @Test
+  fun loadedPicture_replacesThePersonIcon() {
+    composeTestRule.setContent {
+      ProfileButton(onClick = {}, state = ProfileButtonUiState(PICTURE_URL))
+    }
+
+    composeTestRule.waitUntil {
+      PICTURE_URL in imageLoader.requestedUrls && personIcons().fetchSemanticsNodes().isEmpty()
+    }
+
+    assertEquals(listOf(PICTURE_URL), imageLoader.requestedUrls.toList())
     composeTestRule
         .onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON)
         .assertContentDescriptionEquals(description)
         .assertWidthIsEqualTo(Dimens.profileButtonSize)
         .assertHeightIsEqualTo(Dimens.profileButtonSize)
-    assertEquals(emptyList<String>(), requested.toList())
-  }
-
-  /** A user with a picture: the picture replaces the initial once loaded. */
-  @Test
-  fun signedInWithPicture_showsThePicture() {
-    composeTestRule.setContent {
-      ProfileButton(onClick = {}, state = ProfileButtonUiState(USER_ID, "Ann", PICTURE_URL))
-    }
-
-    composeTestRule.waitUntil {
-      PICTURE_URL in requested && initialNodes("A").fetchSemanticsNodes().isEmpty()
-    }
-    assertEquals(listOf(PICTURE_URL), requested.toList())
-    composeTestRule
-        .onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON)
-        .assertContentDescriptionEquals(description)
-  }
-
-  /** A signed-in user whose profile has no username yet: the person icon. */
-  @Test
-  fun signedInWithoutUsername_showsThePersonIcon() {
-    composeTestRule.setContent {
-      ProfileButton(onClick = {}, state = ProfileButtonUiState(userId = USER_ID))
-    }
-
-    composeTestRule
-        .onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON, useUnmergedTree = true)
-        .assert(hasAnyDescendant(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).not())
   }
 
   /** The preview renders the profile button. */
@@ -179,33 +131,33 @@ class ProfileButtonTest {
     composeTestRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).assertIsDisplayed()
   }
 
-  /** The light and dark previews show the initial. */
+  /** The light and dark previews show the person icon. */
   @Test
-  fun initialPreviewsShowTheInitial() {
+  fun previewsShowThePersonIcon() {
     composeTestRule.setContent {
-      ProfileButtonInitialPreview()
-      ProfileButtonInitialDarkPreview()
+      ProfileButtonPreview()
+      ProfileButtonDarkPreview()
     }
 
-    initialNodes("A").fetchSemanticsNodes().let { assertEquals(2, it.size) }
+    personIcons().assertCountEquals(2)
   }
 
-  /** The initial [letter] inside the profile button. */
-  private fun initialNodes(letter: String) =
-      composeTestRule.onAllNodes(
-          hasText(letter) and hasAnyAncestor(hasTestTag(ProfileButtonTestTags.PROFILE_BUTTON)),
-          useUnmergedTree = true,
-      )
+  /** The person icons inside profile buttons. */
+  private fun personIcons() =
+      composeTestRule.onAllNodesWithTag(ProfileButtonTestTags.PERSON_ICON, useUnmergedTree = true)
 
-  /** The single initial [letter] inside the profile button. */
-  private fun initial(letter: String) =
-      composeTestRule.onNode(
-          hasText(letter) and hasAnyAncestor(hasTestTag(ProfileButtonTestTags.PROFILE_BUTTON)),
-          useUnmergedTree = true,
-      )
+  /** Checks that the button shows the person icon at the icon's size, not stretched to its own. */
+  private fun assertShowsPersonIcon() {
+    composeTestRule
+        .onNodeWithTag(ProfileButtonTestTags.PERSON_ICON, useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertWidthIsEqualTo(Dimens.profileButtonIconSize)
+        .assertHeightIsEqualTo(Dimens.profileButtonIconSize)
+  }
 
   private companion object {
-    const val USER_ID = "ann"
     const val PICTURE_URL = "https://example.com/ann.jpg"
+    const val BROKEN_URL = "https://example.com/broken.jpg"
+    const val PENDING_URL = "https://example.com/pending.jpg"
   }
 }

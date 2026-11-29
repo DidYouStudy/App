@@ -1,14 +1,13 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Code
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +23,7 @@ import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UserProfile
@@ -36,11 +36,14 @@ import com.android.sample.ui.auth.SignInScreenTestTags
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
 import com.android.sample.ui.profile.ProfileButtonTestTags
+import com.android.sample.ui.settings.SettingsScreenTestTags
+import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,7 +55,14 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h891dp")
 class DidYouStudyAppTest {
 
+  private companion object {
+    const val PICTURE_URL = "https://example.com/ann.jpg"
+    const val NEW_PICTURE_URL = "https://example.com/ann-new.jpg"
+  }
+
   @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+  @get:Rule val imageLoader = FakeImageLoaderRule()
 
   private val profileRepository = FakeProfileRepository()
 
@@ -61,6 +71,10 @@ class DidYouStudyAppTest {
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(profileRepository)
+    // Settings needs one, and the real one would start Cloud Storage.
+    ProfilePictureRepositoryProvider.setRepository { _, _, _ ->
+      Result.failure(UnsupportedOperationException("Not needed in this test"))
+    }
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
@@ -70,6 +84,7 @@ class DidYouStudyAppTest {
     AuthRepositoryProvider.setRepository(null)
     PreferencesRepositoryProvider.setRepository(null)
     ProfileRepositoryProvider.setRepository(null)
+    ProfilePictureRepositoryProvider.setRepository(null)
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
     OnboardingStoreProvider.setStore(null)
@@ -188,26 +203,40 @@ class DidYouStudyAppTest {
     composeRule.onNodeWithTag(SignInScreenTestTags.SCREEN).assertIsDisplayed()
   }
 
-  /** The signed-in user's initial shows in the Dashboard's profile button. */
+  /** The signed-in user's picture replaces the person icon in the Dashboard's profile button. */
   @Test
-  fun didYouStudyApp_profileButtonShowsTheSignedInUser() {
+  fun didYouStudyApp_profileButtonShowsTheSignedInUsersPicture() {
     profileRepository.username = "Ann"
+    profileRepository.pictureUrl = PICTURE_URL
     showDashboardOfReturningUser()
 
-    waitForProfileButtonInitial("A")
+    composeRule.waitUntil {
+      PICTURE_URL in imageLoader.requestedUrls &&
+          composeRule
+              .onAllNodesWithTag(ProfileButtonTestTags.PERSON_ICON, useUnmergedTree = true)
+              .fetchSemanticsNodes()
+              .isEmpty()
+    }
   }
 
-  /** A username changed while a screen is open shows once the user moves to another screen. */
+  /** A picture changed while the user is in Settings shows once they go back. */
   @Test
-  fun didYouStudyApp_profileButtonShowsTheNewUsernameAfterNavigating() {
+  fun didYouStudyApp_profileButtonShowsTheNewPictureAfterLeavingSettings() {
     profileRepository.username = "Ann"
+    profileRepository.pictureUrl = PICTURE_URL
     showDashboardOfReturningUser()
-    waitForProfileButtonInitial("A")
+    composeRule.waitUntil { PICTURE_URL in imageLoader.requestedUrls }
 
-    profileRepository.username = "Ben"
-    composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+    composeRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).performClick()
+    composeRule.onNodeWithTag(SettingsScreenTestTags.SCREEN).assertIsDisplayed()
+    profileRepository.pictureUrl = NEW_PICTURE_URL
+    composeRule.waitForIdle()
+    // Settings read the profile before the change, so only the profile button can ask for it.
+    assertFalse(NEW_PICTURE_URL in imageLoader.requestedUrls)
 
-    waitForProfileButtonInitial("B")
+    composeRule.onNodeWithTag(NavigationTestTags.GO_BACK_BUTTON).performClick()
+
+    composeRule.waitUntil { NEW_PICTURE_URL in imageLoader.requestedUrls }
   }
 
   /** Shows the app on the Dashboard for a user who has completed onboarding. */
@@ -222,19 +251,6 @@ class DidYouStudyAppTest {
     val viewModel = AppViewModel(auth, preferences, onboardingStore)
 
     composeRule.setContent { DidYouStudyApp(applicationViewModel = viewModel) }
-  }
-
-  /** Waits until the profile button shows the initial [letter]. */
-  private fun waitForProfileButtonInitial(letter: String) {
-    composeRule.waitUntil {
-      composeRule
-          .onAllNodes(
-              hasText(letter) and hasAnyAncestor(hasTestTag(ProfileButtonTestTags.PROFILE_BUTTON)),
-              useUnmergedTree = true,
-          )
-          .fetchSemanticsNodes()
-          .isNotEmpty()
-    }
   }
 
   /** In-memory [OnboardingStore] fake for controlling onboarding flags in tests. */
@@ -284,13 +300,23 @@ class DidYouStudyAppTest {
         Result.success(Unit)
   }
 
-  /** Fake [ProfileRepository] whose profiles have [username], or no profile while it is null. */
+  /**
+   * Fake [ProfileRepository] whose profiles have [username] and [pictureUrl], or no profile while
+   * the username is null.
+   */
   private class FakeProfileRepository : ProfileRepository {
     /** Username of every profile read from now on; null means the user has no profile. */
     @Volatile var username: String? = null
 
+    /** Picture URL of every profile read from now on. */
+    @Volatile var pictureUrl: String? = null
+
     override suspend fun getProfile(userId: String): Result<UserProfile?> =
-        Result.success(username?.let { UserProfile(uid = userId, username = it) })
+        Result.success(
+            username?.let {
+              UserProfile(uid = userId, username = it, profilePictureUrl = pictureUrl)
+            }
+        )
 
     override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))

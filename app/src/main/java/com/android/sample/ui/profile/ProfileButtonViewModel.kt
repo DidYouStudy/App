@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.profile
 
 import androidx.compose.runtime.Composable
@@ -24,19 +25,13 @@ import kotlinx.coroutines.launch
 /**
  * What the profile button in the top bar shows of the signed-in user.
  *
- * @property userId ID of the signed-in user, or null when nobody is signed in; picks the color of
- *   the avatar's initial.
- * @property username name the avatar's initial is taken from, or null when none is known.
- * @property pictureUrl URL of the picture the user uploaded, or null without one.
+ * @property pictureUrl URL of the picture the user uploaded; null without one, without a username,
+ *   or when nobody is signed in.
  */
-data class ProfileButtonUiState(
-    val userId: String? = null,
-    val username: String? = null,
-    val pictureUrl: String? = null,
-)
+data class ProfileButtonUiState(val pictureUrl: String? = null)
 
 /**
- * Loads the signed-in user's username and picture for the profile button.
+ * Loads the signed-in user's picture for the profile button.
  *
  * The state is cleared as soon as the account changes or the user signs out, so the button never
  * shows the previous user. A read that fails keeps what is shown, so a network error does not
@@ -44,7 +39,7 @@ data class ProfileButtonUiState(
  * arrives after a newer read or an account change is dropped.
  *
  * @param authRepository source of the signed-in user.
- * @param profileRepository source of the username and picture.
+ * @param profileRepository source of the picture.
  */
 class ProfileButtonViewModel(
     authRepository: AuthRepository,
@@ -53,6 +48,9 @@ class ProfileButtonViewModel(
 
   private val _uiState = MutableStateFlow(ProfileButtonUiState())
   val uiState: StateFlow<ProfileButtonUiState> = _uiState.asStateFlow()
+
+  /** ID of the signed-in user, or null when nobody is signed in. */
+  private var currentUserId: String? = null
 
   /** Number of the latest read or account change; a read applies its result only if it matches. */
   private var latestRequest = 0
@@ -63,19 +61,20 @@ class ProfileButtonViewModel(
           .map { it?.uid }
           .distinctUntilChanged()
           .collect { userId ->
+            currentUserId = userId
             latestRequest++
-            _uiState.value = ProfileButtonUiState(userId = userId)
+            _uiState.value = ProfileButtonUiState()
             if (userId != null) load(userId)
           }
     }
   }
 
   /**
-   * Reads the signed-in user's profile again, for example after they changed their username or
-   * picture. Does nothing when nobody is signed in.
+   * Reads the signed-in user's profile again, for example after they changed their picture. Does
+   * nothing when nobody is signed in.
    */
   fun refresh() {
-    val userId = _uiState.value.userId ?: return
+    val userId = currentUserId ?: return
     load(userId)
   }
 
@@ -87,9 +86,8 @@ class ProfileButtonViewModel(
       if (request != latestRequest) return@launch
       _uiState.update { state ->
         when (lookup) {
-          is DisplayProfileLookup.Found ->
-              state.copy(username = lookup.username, pictureUrl = lookup.profilePictureUrl)
-          DisplayProfileLookup.Missing -> state.copy(username = null, pictureUrl = null)
+          is DisplayProfileLookup.Found -> ProfileButtonUiState(lookup.profilePictureUrl)
+          DisplayProfileLookup.Missing -> ProfileButtonUiState()
           DisplayProfileLookup.Unavailable -> state
         }
       }
