@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
@@ -26,6 +27,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import com.android.sample.R
+import com.android.sample.ui.sharedComponents.UserAvatarTestTags
 import java.util.concurrent.ConcurrentLinkedQueue
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -111,7 +113,7 @@ class EventDetailsPicturesTest {
 
     initial("B").assertCountEquals(1)
     initial("C").assertCountEquals(1)
-    // Dana's row says "Unavailable", and her avatar holds no initial: it is the person icon.
+    // Dana's row says "Unavailable", and only that row's avatar is the person icon.
     composeTestRule
         .onNode(
             hasTestTag(EventDetailsScreenTestTags.participantRow(DANA_INDEX)),
@@ -128,7 +130,10 @@ class EventDetailsPicturesTest {
                 hasAnyAncestor(hasTestTag(EventDetailsScreenTestTags.participantRow(DANA_INDEX))),
             useUnmergedTree = true,
         )
-        .assert(hasAnyDescendant(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).not())
+        .assert(hasAnyDescendant(hasTestTag(UserAvatarTestTags.PERSON_ICON)))
+    composeTestRule
+        .onAllNodesWithTag(UserAvatarTestTags.PERSON_ICON, useUnmergedTree = true)
+        .assertCountEquals(1)
     // Only the two URLs were requested: none for Cleo or Dana.
     assertEquals(setOf(PICTURE_URL, BROKEN_URL), requested.toSet())
     val avatars = composeTestRule.onAllNodesWithTag(EventDetailsScreenTestTags.PARTICIPANT_AVATAR)

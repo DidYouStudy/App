@@ -51,7 +51,7 @@ class ProfileButtonTest {
   }
 
   @Test
-  fun iconHasProfileContentDescription() {
+  fun buttonHasProfileContentDescription() {
     composeTestRule.setContent { ProfileButton(onClick = {}) }
 
     composeTestRule

@@ -140,6 +140,19 @@ class ProfileButtonViewModelTest {
     assertTrue(profileRepository.getProfileUserIds.isEmpty())
   }
 
+  /** The same account emitted again, with another detail changed, is not a new sign-in. */
+  @Test
+  fun sameAccountEmittedAgain_keepsThePictureAndReadsNothing() {
+    givenProfile(USER_ID, "Ann", PICTURE_URL)
+    authRepository.currentUser.value = account(USER_ID)
+    val viewModel = createViewModel()
+
+    authRepository.currentUser.value = account(USER_ID).copy(displayName = "Annie")
+
+    assertEquals(ProfileButtonUiState(PICTURE_URL), viewModel.uiState.value)
+    assertEquals(listOf(USER_ID), profileRepository.getProfileUserIds)
+  }
+
   /** Signing out removes the picture, and a later refresh reads nobody's profile. */
   @Test
   fun signOut_clearsTheState() {

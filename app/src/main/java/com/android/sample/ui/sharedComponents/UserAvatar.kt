@@ -17,11 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import coil3.compose.SubcomposeAsyncImage
 import com.android.sample.ui.theme.Dimens
+
+/** Test tags of [UserAvatar]. */
+object UserAvatarTestTags {
+  /** The icon shown for a user without a username. */
+  const val PERSON_ICON = "userAvatarPersonIcon"
+}
 
 /**
  * Shows a user's profile picture cropped to a circle. Without one, while it loads and if it cannot
@@ -131,6 +138,7 @@ private fun AvatarInitial(userId: String, username: String?, isHost: Boolean, si
       Icon(
           imageVector = Icons.Outlined.Person,
           contentDescription = null,
+          modifier = Modifier.testTag(UserAvatarTestTags.PERSON_ICON),
           tint = foreground,
       )
     } else {
