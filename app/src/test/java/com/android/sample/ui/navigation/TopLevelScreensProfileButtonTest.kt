@@ -25,6 +25,10 @@ import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.calendar.CalendarDateHelper
 import com.android.sample.ui.calendar.CalendarScreen
 import com.android.sample.ui.calendar.CalendarUiState
@@ -56,6 +60,8 @@ class TopLevelScreensProfileButtonTest {
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(EmptyGroupSessionsRepository())
     PreferencesRepositoryProvider.setRepository(FakePreferencesRepository())
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
 
   @After
@@ -64,6 +70,8 @@ class TopLevelScreensProfileButtonTest {
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
     PreferencesRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   private val fakeAuthRepository =

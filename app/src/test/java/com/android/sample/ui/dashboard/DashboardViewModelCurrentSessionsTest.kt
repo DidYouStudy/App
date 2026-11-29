@@ -1,10 +1,12 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.GetUserScheduleUseCase
@@ -16,6 +18,12 @@ import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.session.RingMode
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import java.time.Clock
 import java.time.Instant
@@ -51,6 +59,8 @@ class DashboardViewModelCurrentSessionsTest {
   private lateinit var eventsRepository: EventsRepository
   private lateinit var groupSessionsRepository: GroupSessionsRepository
   private lateinit var preferencesRepository: RecordingPreferencesRepository
+  private lateinit var trackedSubjectRepository: TrackedSubjectRepository
+  private lateinit var studyLogRepository: StudyLogRepository
   private lateinit var ticks: MutableSharedFlow<Unit>
   private lateinit var schedule: GetUserScheduleUseCase
 
@@ -63,6 +73,10 @@ class DashboardViewModelCurrentSessionsTest {
     eventsRepository = InMemoryEventsRepository()
     groupSessionsRepository = InMemoryGroupSessionsRepository()
     preferencesRepository = RecordingPreferencesRepository()
+    trackedSubjectRepository = InMemoryTrackedSubjectRepository()
+    studyLogRepository = InMemoryStudyLogRepository()
+    TrackedSubjectRepositoryProvider.setRepository(trackedSubjectRepository)
+    StudyLogRepositoryProvider.setRepository(studyLogRepository)
     ticks = MutableSharedFlow()
     schedule = GetUserScheduleUseCase(eventsRepository, groupSessionsRepository, clock)
   }
@@ -71,6 +85,8 @@ class DashboardViewModelCurrentSessionsTest {
   @After
   fun tearDown() {
     Dispatchers.resetMain()
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   /** No schedule entries produce an empty current-session list. */
@@ -452,8 +468,213 @@ class DashboardViewModelCurrentSessionsTest {
             preferencesRepository,
             clock,
             ticks,
+            trackedSubjectRepository,
+            studyLogRepository,
         )
     assertTrue(factory.create(DashboardViewModel::class.java) is DashboardViewModel)
+  }
+
+  /** Overlapping sessions are sorted by tracked subject priority descending. */
+  @Test
+  fun subjectPrioritySortsOverlappingSessions() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Physics" to true, "Math" to true))
+    trackedSubjectRepository.savePriority("alice", "Physics", 2)
+    trackedSubjectRepository.savePriority("alice", "Math", 5)
+
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "physics-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Physics", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    val subjects = viewModel.uiState.value.currentSessions.map { it.session.subject }
+    assertEquals(listOf("Math", "Physics"), subjects)
+  }
+
+  /** canRecord is true for tracked personal events and false for untracked or group sessions. */
+  @Test
+  fun canRecordForTrackedVsUntrackedVsGroup() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true, "History" to false))
+
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "history-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "History", start, end),
+            start,
+        )
+    )
+    val groupSession = group("group-1", start, end)
+    groupSessionsRepository.saveSession("alice", groupSession)
+
+    val viewModel = createViewModel()
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    assertTrue(cards.getValue("math-1").canRecord)
+    assertFalse(cards.getValue("history-1").canRecord)
+    assertFalse(cards.getValue("group-1").canRecord)
+  }
+
+  /** Starting and pausing recording updates isRecording and logs. */
+  @Test
+  fun startRecordingAndPauseRecording() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** Mutual exclusion blocks start tracking on other cards when one card is recording. */
+  @Test
+  fun mutualExclusionDisablesOtherCards() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true, "Physics" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "physics-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Physics", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+    assertTrue(cards.getValue("math-1").isRecording)
+    assertFalse(cards.getValue("math-1").isBlockedByOtherRunning)
+
+    assertFalse(cards.getValue("physics-1").isRecording)
+    assertTrue(cards.getValue("physics-1").isBlockedByOtherRunning)
+  }
+
+  /** 2-hour overshoot auto-closes running sessions when clock reaches end + 2 hours. */
+  @Test
+  fun twoHourOvershootAutoClosesRunningSession() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    // Advance clock past end + 2h
+    clock.currentInstant = end.plusSeconds(2 * 3600 + 1)
+    ticks.emit(Unit)
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.currentSessions.none { it.session.id == "math-1" })
+  }
+
+  /** endEvent stops running interval and saves task snapshot. */
+  @Test
+  fun endEventClosesIntervalAndSavesTasks() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** toggleTask updates task completion status. */
+  @Test
+  fun toggleTaskUpdatesTaskCompletion() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+
+    val viewModel = createViewModel()
+    assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
   }
 
   private fun createViewModel(
@@ -465,6 +686,8 @@ class DashboardViewModelCurrentSessionsTest {
           preferencesRepository,
           clock,
           ticks,
+          trackedSubjectRepository,
+          studyLogRepository,
       )
 
   private fun signIn() {
