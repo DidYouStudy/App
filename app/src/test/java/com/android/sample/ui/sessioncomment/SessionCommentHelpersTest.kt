@@ -26,7 +26,7 @@ class SessionCommentHelpersTest {
   @Test
   fun appendDictation_joinsWithOneSpaceOnlyWhenTheDraftIsNotEmpty() {
     assertEquals("Felt ok then tired", appendDictation("Felt ok", "then tired", 500))
-    assertEquals("hello", appendDictation("", "hello", 500))
+    assertEquals("Hello", appendDictation("", "hello", 500))
   }
 
   // A12 at the helper level
@@ -54,5 +54,30 @@ class SessionCommentHelpersTest {
     val result = appendDictation("a".repeat(497), "\uD83D\uDE00\uD83D\uDE00", 500)
 
     assertEquals("a".repeat(497) + " \uD83D\uDE00", result)
+  }
+
+  // F6: keyboard-style joining rules
+  @Test
+  fun appendDictation_whitespaceOnlyDraft_isReplacedWithoutLeadingSpace() {
+    assertEquals("Hello", appendDictation("   ", "hello", 500))
+  }
+
+  @Test
+  fun appendDictation_draftEndingWithALineBreak_keepsItWithoutSpace() {
+    assertEquals("First line\nSecond", appendDictation("First line\n", "second", 500))
+    assertEquals("First line\nSecond", appendDictation("First line\n  ", "second", 500))
+  }
+
+  @Test
+  fun appendDictation_afterSentenceEnd_capitalizes() {
+    assertEquals("Felt ok. Then tired", appendDictation("Felt ok.", "then tired", 500))
+    assertEquals("Really? Yes", appendDictation("Really?", "yes", 500))
+    assertEquals("Wow! Great", appendDictation("Wow!   ", "great", 500))
+  }
+
+  @Test
+  fun appendDictation_midSentence_keepsTheSpokenCase() {
+    assertEquals("Felt ok then", appendDictation("Felt ok", "then", 500))
+    assertEquals("Felt ok, then", appendDictation("Felt ok,", "then", 500))
   }
 }

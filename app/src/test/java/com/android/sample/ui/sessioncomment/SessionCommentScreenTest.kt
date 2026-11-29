@@ -1,6 +1,11 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sessioncomment
 
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -42,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -393,5 +400,58 @@ class SessionCommentScreenTest {
 
     node(SessionCommentScreenTestTags.SCREEN).assertIsDisplayed()
     node(SessionCommentScreenTestTags.FOCUS_TIME).assertTextEquals("1h 20m focused")
+  }
+
+  // A42 (review F3)
+  @Test
+  fun saving_disablesDictate() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state = loadedState().copy(draft = "New", isSaving = true),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A43 (review F5): a recognized phrase ends up in the field
+  @Test
+  fun dictatedText_isAddedToTheField() {
+    val info =
+        ResolveInfo().apply {
+          activityInfo =
+              ActivityInfo().apply {
+                packageName = "com.example.speech"
+                name = "com.example.speech.RecognizeActivity"
+              }
+        }
+    shadowOf(composeTestRule.activity.packageManager)
+        .addResolveInfoForIntent(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), info)
+    setStatefulContent()
+
+    click(SessionCommentScreenTestTags.DICTATE_BUTTON)
+    val request = shadowOf(composeTestRule.activity).nextStartedActivityForResult.intent
+    val data =
+        Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("hello world"))
+    shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_OK, data)
+    settle()
+
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("Hello world")
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("11 / 500")
+  }
+
+  // A44 (review F5, AC8): largest font on a landscape phone keeps the actions reachable
+  @Test
+  @Config(qualifiers = "w891dp-h411dp", fontScale = 2.0f)
+  fun largestFont_keepsSaveAndCancelVisibleAndTheEditorScrollable() {
+    composeTestRule.setContent {
+      SessionCommentStateless(state = loadedState().copy(draft = "New ".repeat(60)), zone = zone)
+    }
+
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
+    node(SessionCommentScreenTestTags.CANCEL_BUTTON).assertIsDisplayed()
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).performScrollTo().assertIsDisplayed()
+    node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
   }
 }

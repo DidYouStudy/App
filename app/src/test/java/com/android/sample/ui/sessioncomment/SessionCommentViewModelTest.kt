@@ -205,7 +205,14 @@ class SessionCommentViewModelTest {
     assertTrue(state.isSaved)
     assertFalse(state.isSaving)
     assertEquals("New", state.savedComment)
-    assertEquals("New", storedComment())
+    val stored =
+        studyLogRepository.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID).first().getOrThrow()
+    assertEquals("New", stored?.comment)
+    // A6/F4: a log created by the save carries the event's own metadata.
+    assertEquals(event.details.type, stored?.eventType)
+    assertEquals("Algebra", stored?.subject)
+    assertEquals(SAMPLE_START, stored?.plannedStart)
+    assertEquals(SAMPLE_END, stored?.plannedEnd)
   }
 
   // A6 (one-shot flag)
@@ -233,12 +240,12 @@ class SessionCommentViewModelTest {
 
   // A10
   @Test
-  fun onDictationResult_emptyDraft_usesTheSpokenTextAsIs() = runTest {
+  fun onDictationResult_emptyDraft_capitalizesTheSpokenText() = runTest {
     val viewModel = loadedViewModel()
 
     viewModel.onDictationResult("hello")
 
-    assertEquals("hello", viewModel.uiState.value.draft)
+    assertEquals("Hello", viewModel.uiState.value.draft)
   }
 
   // A3
@@ -482,5 +489,35 @@ class SessionCommentViewModelTest {
     assertEquals("Physics", state.subject)
     assertEquals("", state.savedComment)
     assertEquals("", state.draft)
+  }
+
+  // A40 (review F1): a late emission fills an untouched draft instead of leaving it empty
+  @Test
+  fun lateLogEmission_untouchedDraft_followsTheSavedComment() = runTest {
+    val viewModel = loadedViewModel()
+
+    storeComment("Good")
+
+    val state = viewModel.uiState.value
+    assertEquals("Good", state.draft)
+    assertFalse(state.hasUnsavedChanges)
+    assertFalse(state.canSave)
+  }
+
+  // A41 (review F3): dictation arriving during a save is ignored
+  @Test
+  fun onDictationResult_whileSaving_isIgnored() = runTest {
+    val logs = GatedSaveRepository(studyLogRepository)
+    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("Typed")
+    viewModel.save()
+
+    viewModel.onDictationResult("spoken")
+    logs.gate.complete(Unit)
+
+    val state = viewModel.uiState.value
+    assertEquals("Typed", state.draft)
+    assertTrue(state.isSaved)
+    assertFalse(state.hasUnsavedChanges)
   }
 }
