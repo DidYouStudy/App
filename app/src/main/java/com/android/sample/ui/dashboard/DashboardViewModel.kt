@@ -198,8 +198,9 @@ class DashboardViewModel(
       if (startResult.isSuccess && tasks.isNotEmpty()) {
         studyLogRepository.saveTasks(studentId, target, tasks)
       }
-      studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()?.let {
-          updatedLog ->
+      val updatedLog =
+          studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+      if (updatedLog != null) {
         latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
         updateCurrentSessions()
       }
@@ -229,8 +230,9 @@ class DashboardViewModel(
       if (stopResult.isSuccess && tasks.isNotEmpty()) {
         studyLogRepository.saveTasks(studentId, target, tasks)
       }
-      studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()?.let {
-          updatedLog ->
+      val updatedLog =
+          studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+      if (updatedLog != null) {
         latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
         updateCurrentSessions()
       }
@@ -258,8 +260,9 @@ class DashboardViewModel(
         if (tasks.isNotEmpty()) {
           studyLogRepository.saveTasks(studentId, target, tasks)
         }
-        studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()?.let {
-            updatedLog ->
+        val updatedLog =
+            studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+        if (updatedLog != null) {
           latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
           updateCurrentSessions()
         }

@@ -665,16 +665,339 @@ class DashboardViewModelCurrentSessionsTest {
             "alice",
             EventDetails(EventType.STUDY_SESSION, "Math", start, end),
             start,
-            tasks = listOf(EventTask("Task A")),
+            tasks = listOf(EventTask("Task A"), EventTask("Task B")),
         )
     )
 
     val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
     assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
 
     viewModel.toggleTask("math-1", 0)
     testScheduler.advanceUntilIdle()
     assertTrue(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+    assertFalse(viewModel.uiState.value.currentSessions.single().tasks[1].isCompleted)
+
+    // Uncomplete task 0
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+  }
+
+  /** startRecording signed out does nothing. */
+  @Test
+  fun startRecording_signedOut_doesNothing() = runTest {
+    val viewModel = createViewModel()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** startRecording for unknown event ID does nothing. */
+  @Test
+  fun startRecording_unknownEventId_doesNothing() = runTest {
+    signIn()
+    val viewModel = createViewModel()
+    viewModel.startRecording("unknown-id")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** startRecording for group session does nothing. */
+  @Test
+  fun startRecording_groupSession_doesNothing() = runTest {
+    signIn()
+    groupSessionsRepository.saveSession("alice", group("group-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("group-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** startRecording when canRecord is false does nothing. */
+  @Test
+  fun startRecording_cannotRecord_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to false))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** startRecording when blocked by another running session does nothing. */
+  @Test
+  fun startRecording_blockedByOtherRunning_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true, "Physics" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "physics-1",
+            "alice",
+            EventDetails(EventType.EXERCISE_SESSION, "Physics", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    // Try starting physics-1 while math-1 is running
+    viewModel.startRecording("physics-1")
+    testScheduler.advanceUntilIdle()
+    val physicsCard = viewModel.uiState.value.currentSessions.first { it.session.id == "physics-1" }
+    assertFalse(physicsCard.isRecording)
+  }
+
+  /** startRecording when already recording does nothing. */
+  @Test
+  fun startRecording_alreadyRecording_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    // Call start recording again
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** startRecording for event without tasks starts recording cleanly. */
+  @Test
+  fun startRecording_eventWithoutTasks_startsRecording() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = emptyList(),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** pauseRecording signed out does nothing. */
+  @Test
+  fun pauseRecording_signedOut_doesNothing() = runTest {
+    val viewModel = createViewModel()
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** pauseRecording for unknown event ID does nothing. */
+  @Test
+  fun pauseRecording_unknownEventId_doesNothing() = runTest {
+    signIn()
+    val viewModel = createViewModel()
+    viewModel.pauseRecording("unknown-id")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** pauseRecording for group session does nothing. */
+  @Test
+  fun pauseRecording_groupSession_doesNothing() = runTest {
+    signIn()
+    groupSessionsRepository.saveSession("alice", group("group-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.pauseRecording("group-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** pauseRecording when not recording does nothing. */
+  @Test
+  fun pauseRecording_notRecording_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** pauseRecording for event without tasks pauses recording cleanly. */
+  @Test
+  fun pauseRecording_eventWithoutTasks_pausesRecording() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = emptyList(),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** endEvent signed out does nothing. */
+  @Test
+  fun endEvent_signedOut_doesNothing() = runTest {
+    val viewModel = createViewModel()
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** endEvent for unknown event ID does nothing. */
+  @Test
+  fun endEvent_unknownEventId_doesNothing() = runTest {
+    signIn()
+    val viewModel = createViewModel()
+    viewModel.endEvent("unknown-id")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** endEvent for group session handles call safely. */
+  @Test
+  fun endEvent_groupSession_doesNotCrash() = runTest {
+    signIn()
+    groupSessionsRepository.saveSession("alice", group("group-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.endEvent("group-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** endEvent for event without tasks ends event cleanly. */
+  @Test
+  fun endEvent_eventWithoutTasks_endsEvent() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = emptyList(),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** toggleTask signed out does nothing. */
+  @Test
+  fun toggleTask_signedOut_doesNothing() = runTest {
+    val viewModel = createViewModel()
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** toggleTask for unknown event ID does nothing. */
+  @Test
+  fun toggleTask_unknownEventId_doesNothing() = runTest {
+    signIn()
+    val viewModel = createViewModel()
+    viewModel.toggleTask("unknown-id", 0)
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** toggleTask for group session does nothing. */
+  @Test
+  fun toggleTask_groupSession_doesNothing() = runTest {
+    signIn()
+    groupSessionsRepository.saveSession("alice", group("group-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.toggleTask("group-1", 0)
+    testScheduler.advanceUntilIdle()
+  }
+
+  /** toggleTask with out of bounds index does nothing. */
+  @Test
+  fun toggleTask_outOfBoundsIndex_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.toggleTask("math-1", -1)
+    viewModel.toggleTask("math-1", 10)
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
   }
 
   private fun createViewModel(
