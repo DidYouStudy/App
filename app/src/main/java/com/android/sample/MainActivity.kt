@@ -127,10 +127,16 @@ fun DidYouStudyApp(
     }
   }
 
-  // Read the profile again on each screen change, so a picture changed in Settings shows on the
-  // profile button as soon as the user goes back.
+  // The picture is changed in Settings, so read the profile again only when the user leaves that
+  // screen. Startup and sign-in need no refresh: the ViewModel loads when the user ID arrives.
   val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
-  LaunchedEffect(currentRoute) { profileButtonViewModel.refresh() }
+  var previousRoute by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(currentRoute) {
+    if (previousRoute == Screen.Settings.route && currentRoute != Screen.Settings.route) {
+      profileButtonViewModel.refresh()
+    }
+    previousRoute = currentRoute
+  }
 
   val profileButtonState by profileButtonViewModel.uiState.collectAsStateWithLifecycle()
   CompositionLocalProvider(LocalProfileButtonState provides profileButtonState) {

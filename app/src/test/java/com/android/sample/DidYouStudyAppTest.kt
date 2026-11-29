@@ -6,6 +6,7 @@ package com.android.sample
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -237,6 +238,25 @@ class DidYouStudyAppTest {
     composeRule.onNodeWithTag(NavigationTestTags.GO_BACK_BUTTON).performClick()
 
     composeRule.waitUntil { NEW_PICTURE_URL in imageLoader.requestedUrls }
+  }
+
+  /** Moving between screens other than Settings does not read the profile again. */
+  @Test
+  fun didYouStudyApp_profileButtonKeepsItsPictureWhenSwitchingTabs() {
+    profileRepository.username = "Ann"
+    profileRepository.pictureUrl = PICTURE_URL
+    showDashboardOfReturningUser()
+    composeRule.waitUntil { PICTURE_URL in imageLoader.requestedUrls }
+
+    // Any new read of the profile would now find this picture and request it.
+    profileRepository.pictureUrl = NEW_PICTURE_URL
+    composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).assertIsSelected()
+    composeRule.onNodeWithTag(NavigationTestTags.DASHBOARD_TAB).performClick()
+    composeRule.waitForIdle()
+
+    assertFalse(NEW_PICTURE_URL in imageLoader.requestedUrls)
   }
 
   /** Shows the app on the Dashboard for a user who has completed onboarding. */
