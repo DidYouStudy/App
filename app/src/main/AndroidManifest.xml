@@ -31,6 +31,12 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
 
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Keep authentication state and private Firestore data out of system backups. -->
     <application
         android:name=".DidYouStudyApplication"

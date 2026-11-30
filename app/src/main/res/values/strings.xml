@@ -308,9 +308,12 @@
     <string name="session_comment_focused">%1$s focused</string>
     <string name="session_comment_planned">of %1$s planned</string>
     <string name="session_comment_no_focus">No focus time recorded</string>
-    <string name="session_comment_hint">How did this session go? Write a few words.</string>
+    <string name="session_comment_hint">How did this session go? Type or dictate a few words.</string>
     <string name="session_comment_field_label">Your comment</string>
     <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_dictate">Dictate</string>
+    <string name="session_comment_dictation_prompt">Say your comment</string>
+    <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
     <string name="session_comment_save">Save</string>
     <string name="session_comment_cancel">Cancel</string>
     <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
