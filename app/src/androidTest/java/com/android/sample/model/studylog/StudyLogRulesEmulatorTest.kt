@@ -1,0 +1,471 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+package com.android.sample.model.studylog
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Emulator tests for Firestore rules under `users/{userId}/studyLogs/{eventId}`. */
+@RunWith(AndroidJUnit4::class)
+class StudyLogRulesEmulatorTest {
+  private lateinit var app: FirebaseApp
+  private lateinit var auth: FirebaseAuth
+  private lateinit var db: FirebaseFirestore
+  private lateinit var uid: String
+
+  @Before
+  fun setup() = runBlocking {
+    val name = "study-log-rules-${UUID.randomUUID()}"
+    app =
+        FirebaseApp.initializeApp(
+            ApplicationProvider.getApplicationContext(),
+            FirebaseOptions.Builder()
+                .setProjectId("demo-didyoustudy")
+                .setApplicationId("1:123:android:studylogrules")
+                .setApiKey("fake-${UUID.randomUUID()}")
+                .build(),
+            name,
+        )
+    auth = FirebaseAuth.getInstance(app)
+    auth.useEmulator("10.0.2.2", 9099)
+    db = FirebaseFirestore.getInstance(app)
+    db.useEmulator("10.0.2.2", 8080)
+    uid =
+        auth
+            .createUserWithEmailAndPassword("$name@example.test", "EmulatorOnly123!")
+            .await()
+            .user!!
+            .uid
+  }
+
+  @After
+  fun cleanup() = runBlocking {
+    if (::db.isInitialized) {
+      db.terminate().await()
+      db.clearPersistence().await()
+    }
+    if (::auth.isInitialized) auth.signOut()
+    if (::app.isInitialized) app.delete()
+  }
+
+  private fun doc(id: String = "log") =
+      db.collection(StudyLogFirestoreFields.USERS)
+          .document(uid)
+          .collection(StudyLogFirestoreFields.COLLECTION)
+          .document(id)
+
+  private fun ts(seconds: Long) = Timestamp(seconds, 0)
+
+  private fun openInterval(start: Long) =
+      mapOf(
+          StudyLogFirestoreFields.STARTED_AT to ts(start),
+          StudyLogFirestoreFields.ENDED_AT to null,
+      )
+
+  private fun closedInterval(start: Long, end: Long) =
+      mapOf(
+          StudyLogFirestoreFields.STARTED_AT to ts(start),
+          StudyLogFirestoreFields.ENDED_AT to ts(end),
+      )
+
+  private fun task(number: Int) =
+      mapOf(
+          StudyLogFirestoreFields.TASK_TEXT to "task $number",
+          StudyLogFirestoreFields.TASK_COMPLETED_AT to null,
+      )
+
+  private fun validLog(
+      intervals: List<Map<String, Any?>> = emptyList(),
+      tasks: List<Map<String, Any?>> = emptyList(),
+      subject: Any? = absent,
+      comment: Any? = absent,
+  ): Map<String, Any?> = buildMap {
+    put(StudyLogFirestoreFields.EVENT_TYPE, "STUDY_SESSION")
+    if (subject !== absent) put(StudyLogFirestoreFields.SUBJECT, subject)
+    put(StudyLogFirestoreFields.PLANNED_START, ts(1_796_115_600))
+    put(StudyLogFirestoreFields.PLANNED_END, ts(1_796_122_800))
+    put(StudyLogFirestoreFields.INTERVALS, intervals)
+    put(StudyLogFirestoreFields.TASKS, tasks)
+    if (comment !== absent) put(StudyLogFirestoreFields.COMMENT, comment)
+  }
+
+  private suspend fun writeAndRead(
+      reference: com.google.firebase.firestore.DocumentReference,
+      expected: Map<String, Any?>,
+  ) {
+    reference.set(expected).await()
+    assertEquals(expected, reference.get(Source.SERVER).await().data)
+  }
+
+  /** The owner can create comment-only and task-only logs and read their stored values. */
+  @Test
+  fun ownerCreatesCommentOnlyAndTasksOnlyLogs() = runBlocking {
+    writeAndRead(doc("comment"), validLog(comment = "review chapter 1"))
+    writeAndRead(doc("tasks"), validLog(tasks = listOf(task(1), task(2))))
+  }
+
+  /** The owner can create open logs with an absent or null subject. */
+  @Test
+  fun ownerCreatesOpenLogsWithOptionalSubjects() = runBlocking {
+    writeAndRead(doc("absent"), validLog(intervals = listOf(openInterval(1_796_115_600))))
+    writeAndRead(
+        doc("null"),
+        validLog(intervals = listOf(openInterval(1_796_115_600)), subject = null),
+    )
+  }
+
+  /** The owner can close, pause, resume, and close intervals in order. */
+  @Test
+  fun ownerClosesAndAppendsIntervals() = runBlocking {
+    val reference = doc()
+    val firstOpen = validLog(intervals = listOf(openInterval(1_796_115_600)))
+    writeAndRead(reference, firstOpen)
+    val firstClosed = validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_960)))
+    writeAndRead(reference, firstClosed)
+    val resumed =
+        validLog(
+            intervals =
+                listOf(
+                    closedInterval(1_796_115_600, 1_796_115_960),
+                    openInterval(1_796_115_960),
+                ),
+        )
+    writeAndRead(reference, resumed)
+    writeAndRead(
+        reference,
+        validLog(
+            intervals =
+                listOf(
+                    closedInterval(1_796_115_600, 1_796_115_960),
+                    closedInterval(1_796_115_960, 1_796_116_320),
+                ),
+        ),
+    )
+  }
+
+  /** Saving tasks and comments leaves intervals unchanged and accepts removing a comment. */
+  @Test
+  fun ownerSavesTasksAndCommentsWithoutChangingIntervals() = runBlocking {
+    val reference = doc()
+    val interval = listOf(closedInterval(1_796_115_600, 1_796_115_960))
+    writeAndRead(reference, validLog(intervals = interval))
+    writeAndRead(
+        reference,
+        validLog(intervals = interval, tasks = listOf(task(1)), comment = "done"),
+    )
+    writeAndRead(reference, validLog(intervals = interval, tasks = listOf(task(1)), comment = null))
+  }
+
+  /** The app's “Start now” can create an interval before the planned start. */
+  @Test
+  fun ownerCanStartBeforePlannedStart() = runBlocking {
+    writeAndRead(doc(), validLog(intervals = listOf(openInterval(1_796_113_800))))
+  }
+
+  /** Firestore counts Unicode characters here, so all three requested comment lengths are valid. */
+  @Test
+  fun ownerCanStoreCommentCharacterLimits() = runBlocking {
+    writeAndRead(doc("accented"), validLog(comment = "é".repeat(500)))
+    writeAndRead(doc("emoji"), validLog(comment = "😀".repeat(250)))
+    // The app rejects this at its UTF-16 limit, but rules count characters rather than code units.
+    writeAndRead(doc("emoji-over-app-limit"), validLog(comment = "😀".repeat(251)))
+  }
+
+  /** The owner can store the maximum requested task and interval counts. */
+  @Test
+  fun ownerCanStoreFiftyTasksAndIntervals() = runBlocking {
+    val intervals = buildList {
+      for (index in 0 until 49) {
+        add(closedInterval(1_796_115_600 + index * 60L, 1_796_115_630 + index * 60L))
+      }
+      add(openInterval(1_796_118_480))
+    }
+    writeAndRead(doc(), validLog(intervals = intervals, tasks = (1..50).map(::task)))
+  }
+
+  /** The owner can delete an existing study log. */
+  @Test
+  fun ownerCanDeleteLog() = runBlocking {
+    val reference = doc()
+    writeAndRead(reference, validLog(comment = "delete me"))
+    reference.delete().await()
+    assertFalse(reference.get(Source.SERVER).await().exists())
+  }
+
+  /** Signed-out and other users cannot read, create, update, or delete an owner's log. */
+  @Test
+  fun deniesSignedOutAndOtherUsers() = runBlocking {
+    val reference = doc()
+    writeAndRead(reference, validLog())
+    val signedOutCreate = doc("signed-out-create")
+    writeAndRead(signedOutCreate, validLog())
+    signedOutCreate.delete().await()
+    auth.signOut()
+    denied { reference.get(Source.SERVER).await() }
+    denied { signedOutCreate.set(validLog()).await() }
+    denied { reference.update(StudyLogFirestoreFields.COMMENT, "no").await() }
+    denied { reference.delete().await() }
+    auth.signInAnonymously().await()
+    val otherCreate = doc("other-create")
+    denied { otherCreate.set(validLog()).await() }
+    denied { reference.get(Source.SERVER).await() }
+    denied { reference.update(StudyLogFirestoreFields.COMMENT, "no").await() }
+    denied { reference.delete().await() }
+  }
+
+  /** Invalid create schemas are denied only after the owner has proved a valid write works. */
+  @Test
+  fun deniesInvalidCreates() = runBlocking {
+    val required =
+        listOf(
+            StudyLogFirestoreFields.EVENT_TYPE,
+            StudyLogFirestoreFields.PLANNED_START,
+            StudyLogFirestoreFields.PLANNED_END,
+            StudyLogFirestoreFields.INTERVALS,
+            StudyLogFirestoreFields.TASKS,
+        )
+    for (field in required) {
+      deniedCreate(validLog().toMutableMap().also { it.remove(field) })
+    }
+    deniedCreate(validLog() + ("ownerId" to uid))
+    deniedCreate(
+        validLog().toMutableMap().also { it[StudyLogFirestoreFields.EVENT_TYPE] = "MEETING" }
+    )
+    deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.EVENT_TYPE] = 3 })
+    deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.SUBJECT] = "  " })
+    deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.SUBJECT] = 3 })
+    deniedCreate(
+        validLog().toMutableMap().also {
+          it[StudyLogFirestoreFields.PLANNED_START] = "2026-12-01T09:00:00Z"
+        }
+    )
+    deniedCreate(
+        validLog().toMutableMap().also {
+          it[StudyLogFirestoreFields.PLANNED_END] = ts(1_796_115_600)
+        }
+    )
+    deniedCreate(
+        validLog().toMutableMap().also {
+          it[StudyLogFirestoreFields.PLANNED_END] = ts(1_796_115_599)
+        }
+    )
+    deniedCreate(
+        validLog().toMutableMap().also { it[StudyLogFirestoreFields.INTERVALS] = "not-a-list" }
+    )
+    deniedCreate(
+        validLog().toMutableMap().also { it[StudyLogFirestoreFields.TASKS] = "not-a-list" }
+    )
+    deniedCreate(validLog(tasks = (1..51).map(::task)))
+    deniedCreate(validLog(comment = "a".repeat(501)))
+    deniedCreate(validLog(comment = "   "))
+    deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.COMMENT] = 3 })
+    deniedCreate(
+        validLog(intervals = listOf(openInterval(1_796_115_600), openInterval(1_796_115_601)))
+    )
+    deniedCreate(validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_960))))
+    deniedCreate(validLog(intervals = listOf(openInterval(1_796_115_600) + ("extra" to true))))
+    deniedCreate(
+        validLog(
+            intervals =
+                listOf(
+                    mapOf(
+                        StudyLogFirestoreFields.STARTED_AT to "bad",
+                        StudyLogFirestoreFields.ENDED_AT to null,
+                    )
+                )
+        )
+    )
+  }
+
+  /** Updates cannot alter immutable fields or earlier interval history. */
+  @Test
+  fun deniesImmutableAndEarlierIntervalUpdates() = runBlocking {
+    val original =
+        validLog(
+            subject = "Analysis I",
+            intervals =
+                listOf(
+                    closedInterval(1_796_115_600, 1_796_115_960),
+                    openInterval(1_796_115_960),
+                ),
+        )
+    val reference = doc()
+    writeAndRead(reference, original)
+    val mutations =
+        listOf(
+            original + (StudyLogFirestoreFields.EVENT_TYPE to "COURSE"),
+            original + (StudyLogFirestoreFields.SUBJECT to "Analysis II"),
+            original + (StudyLogFirestoreFields.PLANNED_START to ts(1_796_112_000)),
+            original + (StudyLogFirestoreFields.PLANNED_END to ts(1_796_126_400)),
+            validLog(subject = "Analysis I", intervals = listOf(openInterval(1_796_115_960))),
+            validLog(
+                subject = "Analysis I",
+                intervals =
+                    listOf(
+                        closedInterval(1_796_115_600, 1_796_116_020),
+                        openInterval(1_796_115_960),
+                    ),
+            ),
+            validLog(
+                subject = "Analysis I",
+                intervals =
+                    listOf(
+                        openInterval(1_796_115_960),
+                        closedInterval(1_796_115_600, 1_796_115_960),
+                    ),
+            ),
+        )
+    for (mutation in mutations) denied { reference.set(mutation).await() }
+  }
+
+  /** Updates enforce append and close transitions, counts, and task/comment limits. */
+  @Test
+  fun deniesInvalidIntervalAndListUpdates() = runBlocking {
+    val reference = doc()
+    writeAndRead(reference, validLog(intervals = listOf(openInterval(1_796_115_600))))
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals = listOf(openInterval(1_796_115_600), openInterval(1_796_115_960)),
+              ),
+          )
+          .await()
+    }
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          openInterval(1_796_115_600),
+                          closedInterval(1_796_115_960, 1_796_116_320),
+                      ),
+              ),
+          )
+          .await()
+    }
+    denied {
+      reference
+          .set(validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_600))))
+          .await()
+    }
+    denied {
+      reference
+          .set(validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_599))))
+          .await()
+    }
+    denied {
+      reference
+          .set(validLog(intervals = listOf(closedInterval(1_796_115_601, 1_796_115_960))))
+          .await()
+    }
+    val closed = validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_960)))
+    writeAndRead(reference, closed)
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          closedInterval(1_796_115_600, 1_796_115_960),
+                          openInterval(1_796_115_959),
+                      ),
+              ),
+          )
+          .await()
+    }
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          closedInterval(1_796_115_600, 1_796_115_960),
+                          closedInterval(1_796_115_960, 1_796_116_320),
+                      ),
+              ),
+          )
+          .await()
+    }
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          closedInterval(1_796_115_600, 1_796_115_960),
+                          openInterval(1_796_115_960),
+                          openInterval(1_796_116_000),
+                      ),
+              ),
+          )
+          .await()
+    }
+    denied { reference.set(validLog(intervals = listOf(openInterval(1_796_115_600)))).await() }
+    val fiftyIntervals = buildList {
+      for (index in 0 until 49) {
+        add(closedInterval(1_796_115_600 + index * 60L, 1_796_115_630 + index * 60L))
+      }
+      add(openInterval(1_796_118_480))
+    }
+    writeAndRead(reference, validLog(intervals = fiftyIntervals))
+    writeAndRead(
+        reference,
+        validLog(
+            intervals = fiftyIntervals.dropLast(1) + closedInterval(1_796_118_480, 1_796_118_840),
+        ),
+    )
+    denied {
+      reference
+          .set(
+              validLog(
+                  intervals =
+                      fiftyIntervals.dropLast(1) +
+                          closedInterval(1_796_118_480, 1_796_118_840) +
+                          openInterval(1_796_118_840),
+              ),
+          )
+          .await()
+    }
+    denied { reference.set(validLog(tasks = (1..51).map(::task))).await() }
+    denied { reference.set(validLog(comment = "a".repeat(501))).await() }
+  }
+
+  private suspend fun deniedCreate(payload: Map<String, Any?>) {
+    val reference = doc(UUID.randomUUID().toString())
+    writeAndRead(reference, validLog())
+    reference.delete().await()
+    denied { reference.set(payload).await() }
+  }
+
+  private suspend fun denied(action: suspend () -> Any?) {
+    try {
+      withTimeout(15_000) { action() }
+      fail("Expected server permission denial")
+    } catch (e: FirebaseFirestoreException) {
+      assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, e.code)
+    }
+  }
+
+  private companion object {
+    val absent = Any()
+  }
+}
