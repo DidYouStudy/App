@@ -1073,7 +1073,7 @@ private fun DashboardStatTile(
 /** Previews current session in Study mode. */
 @Preview(showBackground = true)
 @Composable
-private fun DashboardCurrentSessionStudyPreview() {
+internal fun DashboardCurrentSessionStudyPreview() {
   val now = Instant.now()
   val ring =
       RingState(
@@ -1107,7 +1107,7 @@ private fun DashboardCurrentSessionStudyPreview() {
 /** Previews current session in Break mode. */
 @Preview(showBackground = true)
 @Composable
-private fun DashboardCurrentSessionBreakPreview() {
+internal fun DashboardCurrentSessionBreakPreview() {
   val now = Instant.now()
   val ring =
       RingState(
@@ -1142,7 +1142,7 @@ private fun DashboardCurrentSessionBreakPreview() {
 /** Previews current session in Untracked mode. */
 @Preview(showBackground = true)
 @Composable
-private fun DashboardCurrentSessionUntrackedPreview() {
+internal fun DashboardCurrentSessionUntrackedPreview() {
   val now = Instant.now()
   val ring =
       RingState(
@@ -1175,7 +1175,7 @@ private fun DashboardCurrentSessionUntrackedPreview() {
 /** Previews current session in Overtime mode. */
 @Preview(showBackground = true)
 @Composable
-private fun DashboardCurrentSessionOvertimePreview() {
+internal fun DashboardCurrentSessionOvertimePreview() {
   val now = Instant.now()
   val ring =
       RingState(
