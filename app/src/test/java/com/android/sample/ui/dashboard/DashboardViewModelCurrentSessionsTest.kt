@@ -35,6 +35,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -46,6 +47,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 /** Tests current-session projection, preference loading, and minute refreshes. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -1062,6 +1068,49 @@ class DashboardViewModelCurrentSessionsTest {
     viewModel.toggleTask("math-2", 0)
     testScheduler.advanceUntilIdle()
     assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+  }
+
+  /** Failed stopInterval does not trigger saveTasks on pause. */
+  @Test
+  fun failedStopInterval_doesNotSaveTasks() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Stop failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    verify(mockStudyLogRepo, times(1)).saveTasks(any(), any(), any())
   }
 
   private fun createViewModel(

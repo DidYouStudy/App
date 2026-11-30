@@ -479,40 +479,6 @@ class DashboardViewModelTest {
     verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
   }
 
-  /** Failed stopInterval does not trigger saveTasks on pause. */
-  @Test
-  fun failedStopInterval_doesNotSaveTasks() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", null, null, null)
-    val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
-    trackedRepo.saveDecisions("alice", mapOf("Math" to true))
-    eventsRepository.saveEvent(
-        PersonalEvent(
-            "math-1",
-            "alice",
-            EventDetails(
-                EventType.STUDY_SESSION,
-                "Math",
-                Instant.parse("2026-10-28T08:00:00Z"),
-                Instant.parse("2026-10-28T09:00:00Z"),
-            ),
-            Instant.parse("2026-10-28T08:00:00Z"),
-            tasks = listOf(EventTask("Task A")),
-        )
-    )
-    val mockStudyLogRepo = mock<StudyLogRepository>()
-    whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
-        .thenReturn(Result.failure(RuntimeException("Stop failed")))
-    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
-
-    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
-    testScheduler.advanceUntilIdle()
-
-    viewModel.pauseRecording("math-1")
-    testScheduler.advanceUntilIdle()
-
-    verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
-  }
-
   /** Exception during StateFlow collection in init calls showLoadError. */
   @Test
   fun exceptionInInitCombine_callsShowLoadError() = runTest {
