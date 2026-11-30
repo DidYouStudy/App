@@ -123,8 +123,9 @@ class StudyLogRulesEmulatorTest {
     reference.set(validLog(intervals = intervals, subject = subject)).await()
     for (index in 0 until count - 1) {
       val start = 1_796_115_600 + index * 60L
-      val end = start + 30
-      intervals = intervals.dropLast(1) + closedInterval(start, end) + openInterval(end)
+      intervals = intervals.dropLast(1) + closedInterval(start, start + 30)
+      reference.set(validLog(intervals = intervals, subject = subject)).await()
+      intervals = intervals + openInterval(start + 60)
       reference.set(validLog(intervals = intervals, subject = subject)).await()
     }
     return intervals
@@ -323,21 +324,21 @@ class StudyLogRulesEmulatorTest {
             original + (StudyLogFirestoreFields.SUBJECT to "Analysis II"),
             original + (StudyLogFirestoreFields.PLANNED_START to ts(1_796_112_000)),
             original + (StudyLogFirestoreFields.PLANNED_END to ts(1_796_126_400)),
-            validLog(subject = "Analysis I", intervals = listOf(openInterval(1_796_115_960))),
+            validLog(subject = "Analysis I", intervals = listOf(openInterval(1_796_115_660))),
             validLog(
                 subject = "Analysis I",
                 intervals =
                     listOf(
-                        closedInterval(1_796_115_600, 1_796_116_020),
-                        openInterval(1_796_115_960),
+                        closedInterval(1_796_115_600, 1_796_115_640),
+                        openInterval(1_796_115_660),
                     ),
             ),
             validLog(
                 subject = "Analysis I",
                 intervals =
                     listOf(
-                        openInterval(1_796_115_960),
-                        closedInterval(1_796_115_600, 1_796_115_960),
+                        openInterval(1_796_115_660),
+                        closedInterval(1_796_115_600, 1_796_115_630),
                     ),
             ),
         )
@@ -432,7 +433,7 @@ class StudyLogRulesEmulatorTest {
     val fiftyReference = doc("fifty-intervals")
     val fiftyIntervals = writeLogThroughTransitions(fiftyReference, 50)
     val fiftyClosedIntervals =
-        fiftyIntervals.dropLast(1) + closedInterval(1_796_118_510, 1_796_118_540)
+        fiftyIntervals.dropLast(1) + closedInterval(1_796_118_540, 1_796_118_570)
     writeAndRead(
         fiftyReference,
         validLog(intervals = fiftyClosedIntervals),
@@ -441,7 +442,7 @@ class StudyLogRulesEmulatorTest {
       fiftyReference
           .set(
               validLog(
-                  intervals = fiftyClosedIntervals + openInterval(1_796_118_540),
+                  intervals = fiftyClosedIntervals + openInterval(1_796_118_570),
               ),
           )
           .await()
