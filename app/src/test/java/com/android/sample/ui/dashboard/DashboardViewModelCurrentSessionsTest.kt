@@ -897,6 +897,36 @@ class DashboardViewModelCurrentSessionsTest {
     assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
   }
 
+  /** pauseRecording for event with tasks saves task snapshot to study log. */
+  @Test
+  fun pauseRecording_withTasks_savesTaskSnapshot() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+    assertEquals(
+        listOf(EventTask("Task A")),
+        viewModel.uiState.value.currentSessions.single().tasks,
+    )
+  }
+
   /** endEvent signed out does nothing. */
   @Test
   fun endEvent_signedOut_doesNothing() = runTest {

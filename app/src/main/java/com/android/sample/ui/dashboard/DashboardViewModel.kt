@@ -393,14 +393,8 @@ class DashboardViewModel(
   private fun launchPreferencesJob(studentId: String) {
     preferencesJob?.cancel()
     preferencesJob = viewModelScope.launch {
-      try {
-        loadPreferences(studentId)
-        updateCurrentSessions()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: Exception) {
-        // Silently fall back
-      }
+      loadPreferences(studentId)
+      updateCurrentSessions()
     }
   }
 
