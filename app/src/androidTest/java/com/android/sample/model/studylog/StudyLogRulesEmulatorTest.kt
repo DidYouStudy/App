@@ -345,6 +345,87 @@ class StudyLogRulesEmulatorTest {
     for (mutation in mutations) denied { reference.set(mutation).await() }
   }
 
+  /** Earlier interval history cannot be rewritten during append, close, or comment updates. */
+  @Test
+  fun deniesHistoryRewritesDuringTransitions() = runBlocking {
+    val appendReference = doc("history-append")
+    writeLogThroughTransitions(appendReference, 1)
+    writeAndRead(
+        appendReference,
+        validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_630))),
+    )
+    denied {
+      appendReference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          closedInterval(1_796_115_600, 1_796_115_640),
+                          openInterval(1_796_115_660),
+                      ),
+              ),
+          )
+          .await()
+    }
+    writeAndRead(
+        appendReference,
+        validLog(
+            intervals =
+                listOf(
+                    closedInterval(1_796_115_600, 1_796_115_630),
+                    openInterval(1_796_115_660),
+                ),
+        ),
+    )
+
+    val closeReference = doc("history-close")
+    writeLogThroughTransitions(closeReference, 2)
+    denied {
+      closeReference
+          .set(
+              validLog(
+                  intervals =
+                      listOf(
+                          closedInterval(1_796_115_600, 1_796_115_640),
+                          closedInterval(1_796_115_660, 1_796_115_690),
+                      ),
+              ),
+          )
+          .await()
+    }
+    writeAndRead(
+        closeReference,
+        validLog(
+            intervals =
+                listOf(
+                    closedInterval(1_796_115_600, 1_796_115_630),
+                    closedInterval(1_796_115_660, 1_796_115_690),
+                ),
+        ),
+    )
+
+    val commentReference = doc("history-comment")
+    writeLogThroughTransitions(commentReference, 1)
+    writeAndRead(
+        commentReference,
+        validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_630))),
+    )
+    denied {
+      commentReference
+          .set(
+              validLog(intervals = listOf(closedInterval(1_796_115_600, 1_796_115_700))),
+          )
+          .await()
+    }
+    writeAndRead(
+        commentReference,
+        validLog(
+            intervals = listOf(closedInterval(1_796_115_600, 1_796_115_630)),
+            comment = "time preserved",
+        ),
+    )
+  }
+
   /** Updates enforce append and close transitions, counts, and task/comment limits. */
   @Test
   fun deniesInvalidIntervalAndListUpdates() = runBlocking {
