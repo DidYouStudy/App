@@ -28,8 +28,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.RingState
 import com.android.sample.ui.theme.labelRes
+import java.time.Duration
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,6 +48,195 @@ import org.robolectric.annotation.GraphicsMode
 class DashboardContentTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  private fun createTestRing(
+      mode: RingMode = RingMode.STUDYING,
+      progress: Float = 0.5f,
+      segmentRemaining: Duration = Duration.ofMinutes(15),
+      sessionRemaining: Duration = Duration.ofMinutes(45),
+      isOvertime: Boolean = false,
+      now: Instant = Instant.now(),
+  ): RingState =
+      RingState(
+          mode = mode,
+          progress = progress,
+          segmentRemaining = segmentRemaining,
+          sessionRemaining = sessionRemaining,
+          isOvertime = isOvertime,
+          segmentEndsAt = now.plus(segmentRemaining),
+          sessionEndsAt = now.plus(sessionRemaining),
+          sessionStartsAt = now.minus(Duration.ofMinutes(15)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+
+  /** Displays the current event section and card when current sessions list is not empty. */
+  @Test
+  fun showsCurrentEventCardWhenCurrentSessionsNotEmpty() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_TITLE).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  /** Hides the current event section when current sessions list is empty. */
+  @Test
+  fun hidesCurrentEventCardWhenCurrentSessionsEmpty() {
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = emptyList())
+    }
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertDoesNotExist()
+  }
+
+  /** Displays the start tracking button when canRecord is true and not recording. */
+  @Test
+  fun showsStartTrackingButtonWhenCanRecordAndNotRecording() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+        )
+
+    var startClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onStartTracking = { startClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, startClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** Displays the pause tracking button when isRecording is true. */
+  @Test
+  fun showsPauseTrackingButtonWhenIsRecording() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            isRecording = true,
+        )
+
+    var pauseClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onPauseTracking = { pauseClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, pauseClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** Displays untracked helper message when canRecord is false. */
+  @Test
+  fun showsUntrackedHelperMessageWhenCanRecordIsFalse() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession("09:00", "10:30", "History", EventType.COURSE, isClickable = true),
+            ring = ring,
+            canRecord = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /** Renders task checklist section and forwards task toggle clicks. */
+  @Test
+  fun rendersTasksListAndCheckbox() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            tasks = listOf(EventTask("Exercise 1"), EventTask("Exercise 2")),
+        )
+
+    var toggledIdx: Int? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onToggleTask = { _, idx -> toggledIdx = idx },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.TASKS_CONTAINER, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.taskItem(0), useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.taskCheckbox(0), useUnmergedTree = true)
+        .performClick()
+    assertEquals(0, toggledIdx)
+  }
+
+  /** Displays Your Day card with localized title. */
   @Test
   fun showsYourDayCardWithLocalizedTitle() {
     val context = ApplicationProvider.getApplicationContext<Context>()
