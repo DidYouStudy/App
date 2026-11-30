@@ -13,14 +13,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -93,6 +98,10 @@ fun DashboardScreen(
       onEventClick = onEventClick,
       onGroupSessionClick = onGroupSessionClick,
       onEventCardClick = onEventCardClick,
+      onStartTracking = viewModel::startRecording,
+      onPauseTracking = viewModel::pauseRecording,
+      onEndEvent = viewModel::endEvent,
+      onToggleTask = viewModel::toggleTask,
       isOffline = isOffline,
   )
 }
@@ -107,6 +116,10 @@ fun DashboardScreen(
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
+ * @param onStartTracking invoked when starting time tracking for an event.
+ * @param onPauseTracking invoked when pausing time tracking for an event.
+ * @param onEndEvent invoked when ending an event.
+ * @param onToggleTask invoked when toggling task completion status.
  * @param isOffline whether to show the offline banner under the top bar.
  */
 @Composable
@@ -119,8 +132,14 @@ fun DashboardScreen(
     onEventCardClick: (String) -> Unit = { eventId ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
+    onStartTracking: (String) -> Unit = {},
+    onPauseTracking: (String) -> Unit = {},
+    onEndEvent: (String) -> Unit = {},
+    onToggleTask: (String, Int) -> Unit = { _, _ -> },
     isOffline: Boolean = false,
 ) {
+  var pendingEndEventId by remember { mutableStateOf<String?>(null) }
+
   Scaffold(
       topBar = {
         MainTopAppBar(
@@ -184,14 +203,47 @@ fun DashboardScreen(
             val notImplemented = rememberNotImplementedToast()
             DashboardContent(
                 sessions = uiState.sessions,
+                currentSessions = uiState.currentSessions,
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
                 onStatsCardClick = notImplemented,
+                onStartTracking = onStartTracking,
+                onPauseTracking = onPauseTracking,
+                onEndEvent = { eventId -> pendingEndEventId = eventId },
+                onToggleTask = onToggleTask,
             )
           }
         }
       },
   )
+
+  pendingEndEventId?.let { eventId ->
+    AlertDialog(
+        onDismissRequest = { pendingEndEventId = null },
+        title = { Text(text = stringResource(R.string.dashboard_end_event_dialog_title)) },
+        text = { Text(text = stringResource(R.string.dashboard_end_event_dialog_message)) },
+        confirmButton = {
+          TextButton(
+              onClick = {
+                onEndEvent(eventId)
+                pendingEndEventId = null
+              },
+              modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_DIALOG_CONFIRM),
+          ) {
+            Text(text = stringResource(R.string.dashboard_end_event_dialog_confirm))
+          }
+        },
+        dismissButton = {
+          TextButton(
+              onClick = { pendingEndEventId = null },
+              modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_DIALOG_CANCEL),
+          ) {
+            Text(text = stringResource(R.string.dashboard_end_event_dialog_cancel))
+          }
+        },
+        modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_DIALOG),
+    )
+  }
 }
 
 @Preview(showBackground = true)
