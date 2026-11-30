@@ -139,7 +139,9 @@ service cloud.firestore {
         && d.intervals.size() <= 50
         && d.tasks is list
         && d.tasks.size() <= 50
-        && optionalText(d, 'comment', true)
+        // RE2's (?s) flag lets the non-whitespace check accept line breaks.
+        && (d.get('comment', null) == null
+            || (d.comment is string && d.comment.matches('(?s).*[^\\s].*')))
         && (d.get('comment', null) == null || d.comment.size() <= 500);
     }
 
