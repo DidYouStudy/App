@@ -210,6 +210,14 @@ class SessionCommentViewModel(
     }
   }
 
+  /** Appends [spoken] text up to the comment limit. Ignored while saving. */
+  fun onDictationResult(spoken: String) {
+    _uiState.update {
+      if (it.isSaving) return@update it
+      it.copy(draft = appendDictation(it.draft, spoken, StudyLogLimits.COMMENT), saveError = null)
+    }
+  }
+
   /** Saves the trimmed draft, or clears the comment when it is blank. Ignored unless canSave. */
   fun save() {
     val state = _uiState.value
