@@ -151,6 +151,13 @@ class StudyLogRulesEmulatorTest {
   /** The owner can close, pause, resume, and close intervals in order. */
   @Test
   fun ownerClosesAndAppendsIntervals() = runBlocking {
+    val emptyHistory = doc("empty-history")
+    writeAndRead(emptyHistory, validLog(comment = "before start"))
+    writeAndRead(
+        emptyHistory,
+        validLog(comment = "before start", intervals = listOf(openInterval(1_796_115_600))),
+    )
+
     val reference = doc()
     val firstOpen = validLog(intervals = listOf(openInterval(1_796_115_600)))
     writeAndRead(reference, firstOpen)
@@ -202,6 +209,36 @@ class StudyLogRulesEmulatorTest {
   fun ownerCanStoreCommentCharacterLimits() = runBlocking {
     writeAndRead(doc("accented"), validLog(comment = "é".repeat(500)))
     writeAndRead(doc("emoji"), validLog(comment = "😀".repeat(250)))
+  }
+
+  /** Multiline comments are accepted and stored without normalization by the rules. */
+  @Test
+  fun ownerCanStoreMultilineComments() = runBlocking {
+    writeAndRead(doc("multiline-create"), validLog(comment = "first\nsecond"))
+    val reference = doc("multiline-update")
+    writeAndRead(reference, validLog())
+    writeAndRead(reference, validLog(comment = "\nsecond line"))
+  }
+
+  /** Partial comment updates are allowed, while immutable fields and interval history are not. */
+  @Test
+  fun ownerPartialUpdates() = runBlocking {
+    val reference = doc("partial")
+    writeLogThroughTransitions(reference, 1)
+    reference.update(StudyLogFirestoreFields.COMMENT, "partial").await()
+    assertEquals(
+        "partial",
+        reference.get(Source.SERVER).await().data?.get(StudyLogFirestoreFields.COMMENT),
+    )
+    denied { reference.update(StudyLogFirestoreFields.PLANNED_END, ts(1_796_126_400)).await() }
+    denied {
+      reference
+          .update(
+              StudyLogFirestoreFields.INTERVALS,
+              listOf(openInterval(1_796_115_660)),
+          )
+          .await()
+    }
   }
 
   /** The owner can store the maximum requested task and interval counts. */
@@ -287,6 +324,7 @@ class StudyLogRulesEmulatorTest {
     deniedCreate(validLog(tasks = (1..51).map(::task)))
     deniedCreate(validLog(comment = "a".repeat(501)))
     deniedCreate(validLog(comment = "😀".repeat(251)))
+    deniedCreate(validLog(comment = "\n\n"))
     deniedCreate(validLog(comment = "   "))
     deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.COMMENT] = 3 })
     deniedCreate(
