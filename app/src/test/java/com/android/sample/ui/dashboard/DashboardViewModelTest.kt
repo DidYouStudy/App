@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
+import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
@@ -29,6 +30,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -508,6 +510,120 @@ class DashboardViewModelTest {
     testScheduler.advanceUntilIdle()
 
     verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
+  }
+
+  /** Exception in init combine flow calls showLoadError. */
+  @Test
+  fun exceptionInInitCombine_callsShowLoadError() = runTest {
+    val mockAuthRepo = mock<AuthRepository>()
+    whenever(mockAuthRepo.currentUser)
+        .thenReturn(MutableStateFlow<UserAccount?>(UserAccount("alice", null, null, null)))
+
+    val failingScheduleUseCase = mock<GetUserScheduleUseCase>()
+    whenever(failingScheduleUseCase.invoke(any(), any()))
+        .thenReturn(flow { throw RuntimeException("Init flow crash") })
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = mockAuthRepo,
+            getUserSchedule = failingScheduleUseCase,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = MutableSharedFlow(),
+            trackedSubjectRepository = TrackedSubjectRepositoryProvider.getRepository(),
+            studyLogRepository = StudyLogRepositoryProvider.getRepository(),
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, viewModel.uiState.value.error)
+  }
+
+  /** Null updatedLog on startRecording handles null safely. */
+  @Test
+  fun startRecording_nullUpdatedLog_handlesNullSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
+    trackedRepo.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(
+                EventType.STUDY_SESSION,
+                "Math",
+                Instant.parse("2026-10-28T08:00:00Z"),
+                Instant.parse("2026-10-28T09:00:00Z"),
+            ),
+            Instant.parse("2026-10-28T08:00:00Z"),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+  }
+
+  /** Null updatedLog on pauseRecording handles null safely. */
+  @Test
+  fun pauseRecording_nullUpdatedLog_handlesNullSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
+    trackedRepo.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(
+                EventType.STUDY_SESSION,
+                "Math",
+                Instant.parse("2026-10-28T08:00:00Z"),
+                Instant.parse("2026-10-28T09:00:00Z"),
+            ),
+            Instant.parse("2026-10-28T08:00:00Z"),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.stopInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+  }
+
+  /** Null updatedLog on endEvent handles null safely. */
+  @Test
+  fun endEvent_nullUpdatedLog_handlesNullSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(
+                EventType.STUDY_SESSION,
+                "Math",
+                Instant.parse("2026-10-28T08:00:00Z"),
+                Instant.parse("2026-10-28T09:00:00Z"),
+            ),
+            Instant.parse("2026-10-28T08:00:00Z"),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.stopInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
   }
 
   @Test
