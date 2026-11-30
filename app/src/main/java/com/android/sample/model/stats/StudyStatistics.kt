@@ -42,7 +42,9 @@ data class StatsRange(val start: Instant, val end: Instant) {
  *   event is not in [events] (for example a deleted event) are ignored.
  * @property subjectDecisions which subjects the student tracks.
  * @property preferences the student's break settings, used for the suggested break time.
- * @property trackedEventTypes event types counted in statistics.
+ * @property trackedEventTypes event types counted in statistics. A [Collection] rather than a [Set]
+ *   so callers can pass `UserPreferences.trackedEventTypes` (#430) directly: it is a `List` because
+ *   Firestore's `toObject` cannot fill a `Set`.
  */
 data class StatsInput(
     val events: List<PersonalEvent>,

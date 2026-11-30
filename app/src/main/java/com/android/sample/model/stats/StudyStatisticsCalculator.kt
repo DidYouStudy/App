@@ -16,6 +16,16 @@ import java.time.temporal.TemporalAdjusters
  * Computes study statistics on the fly from a [StatsInput] (wiki decisions D7, D8, D12).
  *
  * Pure and deterministic: the current instant and the time zone are always passed in.
+ *
+ * How to use it (#75 dashboard cards, #372 Subject Detail rings):
+ * 1. Build a [StatsInput] from the student's personal events, their study logs, the subject
+ *    decisions and the preferences. `logsByEventId` must hold the log of **every** event passed in:
+ *    `observeLogs(from, to)` filters on the log's saved `plannedStart`, so fetch the log of an
+ *    event moved to another week with `observeLog`. Once #430 merges, pass
+ *    `prefs.trackedEventTypes`; until then the default applies.
+ * 2. Call [weeklyStats] for the week's averages (dashboard cards) or [subjectSummaries] for one
+ *    summary per tracked subject (subject cards and weekly rings). Any date of the week works.
+ * 3. Nothing is stored: compute again whenever an input changes.
  */
 object StudyStatisticsCalculator {
 
@@ -32,7 +42,9 @@ object StudyStatisticsCalculator {
    * Returns the counted sessions of [range], ordered by start and then by event ID.
    *
    * A session is counted when its subject is tracked, its type is in
-   * [StatsInput.trackedEventTypes], it starts in [range] and it ended at or before [now].
+   * [StatsInput.trackedEventTypes], it starts in [range] and it ended at or before [now]. A session
+   * belongs to the range it starts in, even if it ends after the range (Sunday 23:00 to Monday
+   * 01:00 counts in the earlier week).
    */
   fun sessionStats(input: StatsInput, range: StatsRange, now: Instant): List<SessionFocusStat> {
     val breakFrequency = Duration.ofMinutes(input.preferences.breakFrequencyMinutes.toLong())
