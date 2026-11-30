@@ -239,7 +239,7 @@ class DashboardViewModel(
     val studentId = observedStudentId ?: return
     val event = latestEvents.firstOrNull { it.id == eventId } ?: return
     val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
-    val tasks = currentCard?.tasks ?: (event as? PersonalEvent)?.tasks ?: emptyList()
+    val tasks = currentCard?.tasks ?: (event as? PersonalEvent)?.tasks.orEmpty()
     val now = clock.instant()
     viewModelScope.launch {
       if (event is PersonalEvent) {
@@ -338,19 +338,30 @@ class DashboardViewModel(
       isRetry: Boolean,
   ) {
     if (studentId.isNullOrBlank()) {
-      clearEvents()
-      observedStudentId = null
-      _uiState.value =
-          DashboardUiState(
-              sessions = emptyList(),
-              currentSessions = emptyList(),
-              isLoading = false,
-              error = null,
-              midnightDelay = calculateMidnightDelay(),
-          )
+      resetSignedOutState()
       return
     }
 
+    prepareObserveDateState(studentId, isRetry)
+    launchObservationJobs(studentId, date)
+  }
+
+  /** Clears events and resets UI state when the user is signed out. */
+  private fun resetSignedOutState() {
+    clearEvents()
+    observedStudentId = null
+    _uiState.value =
+        DashboardUiState(
+            sessions = emptyList(),
+            currentSessions = emptyList(),
+            isLoading = false,
+            error = null,
+            midnightDelay = calculateMidnightDelay(),
+        )
+  }
+
+  /** Updates observed student ID and initializes UI state before launching observation jobs. */
+  private fun prepareObserveDateState(studentId: String, isRetry: Boolean) {
     if (studentId != observedStudentId) {
       clearEvents()
       observedStudentId = studentId
@@ -368,7 +379,18 @@ class DashboardViewModel(
               midnightDelay = calculateMidnightDelay(),
           )
     }
+  }
 
+  /** Launches background observation jobs for user preferences, decisions, logs, and schedule. */
+  private fun launchObservationJobs(studentId: String, date: LocalDate) {
+    launchPreferencesJob(studentId)
+    launchDecisionsJob(studentId)
+    launchLogsJob(studentId, date)
+    launchScheduleJob(studentId, date)
+  }
+
+  /** Launches job to load user break preferences. */
+  private fun launchPreferencesJob(studentId: String) {
     preferencesJob?.cancel()
     preferencesJob = viewModelScope.launch {
       try {
@@ -380,7 +402,10 @@ class DashboardViewModel(
         // Silently fall back
       }
     }
+  }
 
+  /** Launches job to observe subject tracking decisions. */
+  private fun launchDecisionsJob(studentId: String) {
     decisionsJob?.cancel()
     decisionsJob = viewModelScope.launch {
       try {
@@ -394,7 +419,10 @@ class DashboardViewModel(
         // Ignore decisions error
       }
     }
+  }
 
+  /** Launches job to observe study logs around the selected date. */
+  private fun launchLogsJob(studentId: String, date: LocalDate) {
     logsJob?.cancel()
     logsJob = viewModelScope.launch {
       try {
@@ -411,7 +439,10 @@ class DashboardViewModel(
         // Ignore logs error
       }
     }
+  }
 
+  /** Launches job to observe today's schedule from GetUserScheduleUseCase. */
+  private fun launchScheduleJob(studentId: String, date: LocalDate) {
     scheduleJob?.cancel()
     scheduleJob = viewModelScope.launch {
       try {
