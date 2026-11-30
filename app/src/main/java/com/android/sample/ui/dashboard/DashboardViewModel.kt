@@ -165,7 +165,8 @@ class DashboardViewModel(
   /** Calculates the duration until the next midnight according to [clock]. */
   fun calculateMidnightDelay(): Duration {
     val now = LocalDateTime.now(clock)
-    val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
+    val nextMidnight =
+        now.toLocalDate().plusDays(DashboardViewModelConstants.MIDNIGHT_ADVANCE_DAYS).atStartOfDay()
     return JavaDuration.between(now, nextMidnight).toKotlinDuration()
   }
 
@@ -420,8 +421,16 @@ class DashboardViewModel(
     logsJob?.cancel()
     logsJob = viewModelScope.launch {
       try {
-        val startOfDay = date.atStartOfDay(clock.zone).toInstant().minus(JavaDuration.ofDays(1))
-        val endOfDay = date.plusDays(2).atStartOfDay(clock.zone).toInstant()
+        val startOfDay =
+            date
+                .atStartOfDay(clock.zone)
+                .toInstant()
+                .minus(JavaDuration.ofDays(DashboardViewModelConstants.LOG_WINDOW_PREVIOUS_DAYS))
+        val endOfDay =
+            date
+                .plusDays(DashboardViewModelConstants.LOG_WINDOW_NEXT_DAYS)
+                .atStartOfDay(clock.zone)
+                .toInstant()
         studyLogRepository.observeLogs(studentId, startOfDay, endOfDay).collect { result ->
           val logs = result.getOrDefault(emptyList())
           latestStudyLogs = latestStudyLogs + logs.associateBy { it.eventId }
@@ -535,7 +544,13 @@ class DashboardViewModel(
       val isRunningOvertime =
           log?.isRunning == true &&
               !now.isBefore(endsAt) &&
-              now.isBefore(endsAt.plus(JavaDuration.ofHours(2)))
+              now.isBefore(
+                  endsAt.plus(
+                      JavaDuration.ofHours(
+                          DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS
+                      )
+                  )
+              )
       val isNormalCurrent = !now.isBefore(startsAt) && now.isBefore(endsAt)
       isNormalCurrent || isRunningOvertime
     }
@@ -544,7 +559,10 @@ class DashboardViewModel(
     events.forEach { event ->
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
-      val autoCloseTime = endsAt.plus(JavaDuration.ofHours(2))
+      val autoCloseTime =
+          endsAt.plus(
+              JavaDuration.ofHours(DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS)
+          )
       if (log?.isRunning == true && !now.isBefore(autoCloseTime)) {
         viewModelScope.launch {
           studyLogRepository.stopInterval(studentId, event.id, autoCloseTime)
@@ -585,7 +603,8 @@ class DashboardViewModel(
     val sortedSessions =
         mappedSessions.sortedWith(
             compareByDescending<CurrentSession> { session ->
-                  latestSubjectDecisions.priorityOf(session.session.subject)?.value ?: 0
+                  latestSubjectDecisions.priorityOf(session.session.subject)?.value
+                      ?: DashboardViewModelConstants.DEFAULT_SUBJECT_PRIORITY
                 }
                 .thenBy { it.session.startTime }
                 .thenBy { it.session.id }
@@ -623,6 +642,28 @@ class DashboardViewModel(
       )
     }
   }
+}
+
+private object DashboardViewModelConstants {
+  /** Number of days before the selected date to include in the study log observation window. */
+  const val LOG_WINDOW_PREVIOUS_DAYS = 1L
+
+  /**
+   * Number of days after the selected date to cap the half-open `[from, to)` study log observation
+   * window (covers today and tomorrow up to midnight).
+   */
+  const val LOG_WINDOW_NEXT_DAYS = 2L
+
+  /** Number of days to advance from today to calculate the next midnight. */
+  const val MIDNIGHT_ADVANCE_DAYS = 1L
+
+  /**
+   * Maximum hours past planned end time a session is allowed to auto-record before auto-closing.
+   */
+  const val RUNNING_SESSION_OVERSHOOT_HOURS = 2L
+
+  /** Default priority rank assigned when no subject priority decision is set. */
+  const val DEFAULT_SUBJECT_PRIORITY = 0
 }
 
 /**
