@@ -1,7 +1,6 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
-import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
@@ -30,7 +29,6 @@ import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -512,20 +510,18 @@ class DashboardViewModelTest {
     verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
   }
 
-  /** Exception in init combine flow calls showLoadError. */
+  /** Synchronous exception inside collectLatest in init calls showLoadError. */
   @Test
   fun exceptionInInitCombine_callsShowLoadError() = runTest {
-    val mockAuthRepo = mock<AuthRepository>()
-    whenever(mockAuthRepo.currentUser)
-        .thenReturn(MutableStateFlow<UserAccount?>(UserAccount("alice", null, null, null)))
-
     val failingScheduleUseCase = mock<GetUserScheduleUseCase>()
     whenever(failingScheduleUseCase.invoke(any(), any()))
-        .thenReturn(flow { throw RuntimeException("Init flow crash") })
+        .thenThrow(RuntimeException("Sync init crash"))
+
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
 
     val viewModel =
         DashboardViewModel(
-            authRepository = mockAuthRepo,
+            authRepository = authRepository,
             getUserSchedule = failingScheduleUseCase,
             preferencesRepository = preferencesRepository,
             clock = clock,
