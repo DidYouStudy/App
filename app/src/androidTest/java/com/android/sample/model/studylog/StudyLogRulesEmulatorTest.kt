@@ -114,6 +114,22 @@ class StudyLogRulesEmulatorTest {
     assertEquals(expected, reference.get(Source.SERVER).await().data)
   }
 
+  private suspend fun writeLogThroughTransitions(
+      reference: com.google.firebase.firestore.DocumentReference,
+      count: Int,
+      subject: Any? = absent,
+  ): List<Map<String, Any?>> {
+    var intervals = listOf(openInterval(1_796_115_600))
+    reference.set(validLog(intervals = intervals, subject = subject)).await()
+    for (index in 0 until count - 1) {
+      val start = 1_796_115_600 + index * 60L
+      val end = start + 30
+      intervals = intervals.dropLast(1) + closedInterval(start, end) + openInterval(end)
+      reference.set(validLog(intervals = intervals, subject = subject)).await()
+    }
+    return intervals
+  }
+
   /** The owner can create comment-only and task-only logs and read their stored values. */
   @Test
   fun ownerCreatesCommentOnlyAndTasksOnlyLogs() = runBlocking {
@@ -164,7 +180,8 @@ class StudyLogRulesEmulatorTest {
   @Test
   fun ownerSavesTasksAndCommentsWithoutChangingIntervals() = runBlocking {
     val reference = doc()
-    val interval = listOf(closedInterval(1_796_115_600, 1_796_115_960))
+    writeLogThroughTransitions(reference, 1)
+    val interval = listOf(closedInterval(1_796_115_600, 1_796_115_630))
     writeAndRead(reference, validLog(intervals = interval))
     writeAndRead(
         reference,
@@ -179,25 +196,19 @@ class StudyLogRulesEmulatorTest {
     writeAndRead(doc(), validLog(intervals = listOf(openInterval(1_796_113_800))))
   }
 
-  /** Firestore counts Unicode characters here, so all three requested comment lengths are valid. */
+  /** Firestore counts comment length in UTF-16 code units, like the app. */
   @Test
   fun ownerCanStoreCommentCharacterLimits() = runBlocking {
     writeAndRead(doc("accented"), validLog(comment = "é".repeat(500)))
     writeAndRead(doc("emoji"), validLog(comment = "😀".repeat(250)))
-    // The app rejects this at its UTF-16 limit, but rules count characters rather than code units.
-    writeAndRead(doc("emoji-over-app-limit"), validLog(comment = "😀".repeat(251)))
   }
 
   /** The owner can store the maximum requested task and interval counts. */
   @Test
   fun ownerCanStoreFiftyTasksAndIntervals() = runBlocking {
-    val intervals = buildList {
-      for (index in 0 until 49) {
-        add(closedInterval(1_796_115_600 + index * 60L, 1_796_115_630 + index * 60L))
-      }
-      add(openInterval(1_796_118_480))
-    }
-    writeAndRead(doc(), validLog(intervals = intervals, tasks = (1..50).map(::task)))
+    val reference = doc()
+    val intervals = writeLogThroughTransitions(reference, 50)
+    writeAndRead(reference, validLog(intervals = intervals, tasks = (1..50).map(::task)))
   }
 
   /** The owner can delete an existing study log. */
@@ -274,6 +285,7 @@ class StudyLogRulesEmulatorTest {
     )
     deniedCreate(validLog(tasks = (1..51).map(::task)))
     deniedCreate(validLog(comment = "a".repeat(501)))
+    deniedCreate(validLog(comment = "😀".repeat(251)))
     deniedCreate(validLog(comment = "   "))
     deniedCreate(validLog().toMutableMap().also { it[StudyLogFirestoreFields.COMMENT] = 3 })
     deniedCreate(
@@ -297,17 +309,14 @@ class StudyLogRulesEmulatorTest {
   /** Updates cannot alter immutable fields or earlier interval history. */
   @Test
   fun deniesImmutableAndEarlierIntervalUpdates() = runBlocking {
+    val reference = doc()
+    val originalIntervals = writeLogThroughTransitions(reference, 2, subject = "Analysis I")
     val original =
         validLog(
             subject = "Analysis I",
-            intervals =
-                listOf(
-                    closedInterval(1_796_115_600, 1_796_115_960),
-                    openInterval(1_796_115_960),
-                ),
+            intervals = originalIntervals,
         )
-    val reference = doc()
-    writeAndRead(reference, original)
+    assertEquals(original, reference.get(Source.SERVER).await().data)
     val mutations =
         listOf(
             original + (StudyLogFirestoreFields.EVENT_TYPE to "COURSE"),
@@ -420,33 +429,33 @@ class StudyLogRulesEmulatorTest {
           .await()
     }
     denied { reference.set(validLog(intervals = listOf(openInterval(1_796_115_600)))).await() }
-    val fiftyIntervals = buildList {
-      for (index in 0 until 49) {
-        add(closedInterval(1_796_115_600 + index * 60L, 1_796_115_630 + index * 60L))
-      }
-      add(openInterval(1_796_118_480))
-    }
-    writeAndRead(reference, validLog(intervals = fiftyIntervals))
+    val fiftyReference = doc("fifty-intervals")
+    val fiftyIntervals = writeLogThroughTransitions(fiftyReference, 50)
+    val fiftyClosedIntervals =
+        fiftyIntervals.dropLast(1) + closedInterval(1_796_118_510, 1_796_118_540)
     writeAndRead(
-        reference,
-        validLog(
-            intervals = fiftyIntervals.dropLast(1) + closedInterval(1_796_118_480, 1_796_118_840),
-        ),
+        fiftyReference,
+        validLog(intervals = fiftyClosedIntervals),
     )
     denied {
-      reference
+      fiftyReference
           .set(
               validLog(
-                  intervals =
-                      fiftyIntervals.dropLast(1) +
-                          closedInterval(1_796_118_480, 1_796_118_840) +
-                          openInterval(1_796_118_840),
+                  intervals = fiftyClosedIntervals + openInterval(1_796_118_540),
               ),
           )
           .await()
     }
-    denied { reference.set(validLog(tasks = (1..51).map(::task))).await() }
-    denied { reference.set(validLog(comment = "a".repeat(501))).await() }
+    val currentIntervals = listOf(closedInterval(1_796_115_600, 1_796_115_960))
+    denied {
+      reference.set(validLog(intervals = currentIntervals, tasks = (1..51).map(::task))).await()
+    }
+    denied {
+      reference.set(validLog(intervals = currentIntervals, comment = "a".repeat(501))).await()
+    }
+    denied {
+      reference.set(validLog(intervals = currentIntervals, comment = "😀".repeat(251))).await()
+    }
   }
 
   private suspend fun deniedCreate(payload: Map<String, Any?>) {
