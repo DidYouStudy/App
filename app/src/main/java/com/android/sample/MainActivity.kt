@@ -413,6 +413,17 @@ private fun NavGraphBuilder.editEventDestination(
   }
 }
 
+/**
+ * Registers the Session comment screen. A blank event ID goes straight back; Back, Cancel and a
+ * successful Save return to the previous screen.
+ */
+internal fun NavGraphBuilder.sessionCommentDestination(
+    navController: NavHostController,
+    navigationActions: NavigationActions,
+) {
+  TODO("Move the Session comment destination here")
+}
+
 /** Finds the preceding Details entry with the same event ID and kind. */
 private fun NavHostController.previousEventDetails(
     eventId: String,

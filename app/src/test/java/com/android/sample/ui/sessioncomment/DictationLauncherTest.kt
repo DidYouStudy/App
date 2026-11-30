@@ -111,6 +111,36 @@ class DictationLauncherTest {
     assertEquals(listOf("text:hello world"), events)
   }
 
+  // A35 empty result
+  @Test
+  fun okWithoutAnyResult_passesNothing() {
+    installSpeechApp()
+    setContent()
+    clickDictate()
+    val request = startedRequest()
+
+    val data = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf())
+    shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_OK, data)
+    composeTestRule.waitForIdle()
+
+    assertEquals(emptyList<String>(), events)
+  }
+
+  // A35 blank result
+  @Test
+  fun okWithBlankResultOrNoData_passesNothing() {
+    installSpeechApp()
+    setContent()
+    clickDictate()
+    val blank = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("  "))
+    shadowOf(composeTestRule.activity).receiveResult(startedRequest(), Activity.RESULT_OK, blank)
+    clickDictate()
+    shadowOf(composeTestRule.activity).receiveResult(startedRequest(), Activity.RESULT_OK, null)
+    composeTestRule.waitForIdle()
+
+    assertEquals(emptyList<String>(), events)
+  }
+
   // A35 cancel
   @Test
   fun cancelledRecognition_passesNothing() {
