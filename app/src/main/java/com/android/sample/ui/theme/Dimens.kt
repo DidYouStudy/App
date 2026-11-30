@@ -42,6 +42,27 @@ object Dimens {
   val sessionTimeColumnWidth = 72.dp
   val sessionTimeRangeColumnWidth = 120.dp
   val fabClearance = 88.dp
+
+  // Current Event Ring & Card Design Tokens
+  val currentSessionRingSize = 210.dp
+  val currentSessionRingStrokeWidth = 30.dp
+  val currentSessionRingDashLength = 3.dp
+  val currentSessionRingCenterTextMaxWidth = 125.dp
+  val currentSessionTasksMaxHeight = 150.dp
+  val pagerIndicatorActiveDotSize = 8.dp
+  val pagerIndicatorInactiveDotSize = 6.dp
+  const val RING_START_ANGLE_DEG = -90f
+  const val RING_FULL_SWEEP_DEG = 360f
+  const val RING_TRACK_OPACITY = 0.70f
+  const val SECONDS_PER_HOUR = 3600L
+  const val SECONDS_PER_MINUTE = 60L
+  const val PERCENTAGE_FACTOR = 100
+  const val ARC_HALF_DIVISOR = 2f
+  const val DASH_PHASE_ZERO = 0f
+  const val ZERO_MILLIS = 0L
+  const val MIN_DURATION_MILLIS = 1L
+  const val ZERO_SWEEP_ANGLE = 0f
+  const val MAX_SUBTITLE_LINES = 2
   val groupSessionViewSwitcherHeight = 48.dp
   val groupSessionViewSwitcherClearance = groupSessionViewSwitcherHeight + Spacing.large
   val signInLogoSize = 200.dp
