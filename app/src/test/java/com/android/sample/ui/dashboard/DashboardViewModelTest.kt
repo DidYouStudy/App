@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
+import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
@@ -28,7 +29,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -510,19 +513,16 @@ class DashboardViewModelTest {
     verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
   }
 
-  /** Synchronous exception inside collectLatest in init calls showLoadError. */
+  /** Exception during StateFlow collection in init calls showLoadError. */
   @Test
   fun exceptionInInitCombine_callsShowLoadError() = runTest {
-    val failingScheduleUseCase = mock<GetUserScheduleUseCase>()
-    whenever(failingScheduleUseCase.invoke(any(), any()))
-        .thenThrow(RuntimeException("Sync init crash"))
-
-    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    val mockAuthRepo = mock<AuthRepository>()
+    whenever(mockAuthRepo.currentUser).thenReturn(ThrowingStateFlow())
 
     val viewModel =
         DashboardViewModel(
-            authRepository = authRepository,
-            getUserSchedule = failingScheduleUseCase,
+            authRepository = mockAuthRepo,
+            getUserSchedule = getUserScheduleUseCase,
             preferencesRepository = preferencesRepository,
             clock = clock,
             minuteTicks = MutableSharedFlow(),
@@ -648,5 +648,18 @@ class DashboardViewModelTest {
     override suspend fun savePreferences(
         preferences: com.android.sample.model.preferences.UserPreferences
     ): Result<Unit> = Result.success(Unit)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private class ThrowingStateFlow : StateFlow<UserAccount?> {
+    override val replayCache: List<UserAccount?>
+      get() = emptyList()
+
+    override val value: UserAccount?
+      get() = null
+
+    override suspend fun collect(collector: FlowCollector<UserAccount?>): Nothing {
+      throw RuntimeException("Combine flow crash")
+    }
   }
 }
