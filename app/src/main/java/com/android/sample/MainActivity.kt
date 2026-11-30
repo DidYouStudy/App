@@ -304,21 +304,7 @@ fun DidYouStudyApp(
       )
     }
 
-    composable(
-        Screen.SessionComment.ROUTE,
-        arguments = listOf(navArgument(Screen.EVENT_ID_ARGUMENT) { type = NavType.StringType }),
-    ) { entry ->
-      val eventId = entry.arguments?.getString(Screen.EVENT_ID_ARGUMENT).orEmpty()
-      if (eventId.isBlank()) {
-        LaunchedEffect(Unit) { navController.runIfCurrentEntry(entry, navigationActions::goBack) }
-        return@composable
-      }
-      SessionCommentScreen(
-          eventId = eventId,
-          onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
-          onSaved = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
-      )
-    }
+    sessionCommentDestination(navController, navigationActions)
 
     navigation(
         startDestination = Screen.GroupSession.route,
@@ -421,7 +407,21 @@ internal fun NavGraphBuilder.sessionCommentDestination(
     navController: NavHostController,
     navigationActions: NavigationActions,
 ) {
-  TODO("Move the Session comment destination here")
+  composable(
+      Screen.SessionComment.ROUTE,
+      arguments = listOf(navArgument(Screen.EVENT_ID_ARGUMENT) { type = NavType.StringType }),
+  ) { entry ->
+    val eventId = entry.arguments?.getString(Screen.EVENT_ID_ARGUMENT).orEmpty()
+    if (eventId.isBlank()) {
+      LaunchedEffect(Unit) { navController.runIfCurrentEntry(entry, navigationActions::goBack) }
+      return@composable
+    }
+    SessionCommentScreen(
+        eventId = eventId,
+        onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+        onSaved = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+    )
+  }
 }
 
 /** Finds the preceding Details entry with the same event ID and kind. */
