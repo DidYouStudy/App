@@ -1000,17 +1000,82 @@ class DashboardViewModelCurrentSessionsTest {
     assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
   }
 
+  /** startRecording when card exists in state but eventId does not match any card. */
+  @Test
+  fun startRecording_mismatchedCardId_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-2")
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** pauseRecording when card exists in state but eventId does not match any card. */
+  @Test
+  fun pauseRecording_mismatchedCardId_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    viewModel.pauseRecording("math-2")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+  }
+
+  /** toggleTask when card exists in state but eventId does not match any card. */
+  @Test
+  fun toggleTask_mismatchedCardId_doesNothing() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.toggleTask("math-2", 0)
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+  }
+
   private fun createViewModel(
       scheduleUseCase: GetUserScheduleUseCase = schedule,
   ): DashboardViewModel =
       DashboardViewModel(
-          authRepository,
-          scheduleUseCase,
-          preferencesRepository,
-          clock,
-          ticks,
-          trackedSubjectRepository,
-          studyLogRepository,
+          authRepository = authRepository,
+          getUserSchedule = scheduleUseCase,
+          preferencesRepository = preferencesRepository,
+          clock = clock,
+          minuteTicks = ticks,
+          trackedSubjectRepository = trackedSubjectRepository,
+          studyLogRepository = studyLogRepository,
+          eventsRepository = eventsRepository,
       )
 
   private fun signIn() {

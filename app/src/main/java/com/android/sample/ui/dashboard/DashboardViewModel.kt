@@ -130,12 +130,7 @@ class DashboardViewModel(
   private val studyLogRepository: StudyLogRepository =
       studyLogRepository ?: StudyLogRepositoryProvider.getRepository()
   private val eventsRepository: EventsRepository =
-      eventsRepository
-          ?: try {
-            EventsRepositoryProvider.getRepository()
-          } catch (_: Exception) {
-            InMemoryEventsRepository()
-          }
+      eventsRepository ?: EventsRepositoryProvider.getRepository()
   private val currentDate = MutableStateFlow(LocalDate.now(clock))
   private val retryRequest = MutableStateFlow(0L)
   private var latestEvents: List<Event> = emptyList()
