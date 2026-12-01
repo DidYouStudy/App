@@ -74,6 +74,17 @@
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
     <string name="preferences_break_frequency_label">How often would you like to take breaks?</string>
+    <string name="preferences_subjects_label">Choose subjects to track</string>
+    <string name="preferences_subjects_subtitle">Add subjects anytime, with or without a calendar import.</string>
+    <string name="preferences_subjects_input_hint">Enter subject name</string>
+    <string name="preferences_subjects_add_button">Add</string>
+    <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <string name="preferences_subjects_limit_reached">You can have up to %1$d subjects.</string>
+    <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
+    <plurals name="preferences_subjects_counter">
+        <item quantity="one">%1$d of %2$d subject tracked</item>
+        <item quantity="other">%1$d of %2$d subjects tracked</item>
+    </plurals>
     <string name="preferences_save_button">Save</string>
     <string name="preferences_error_no_signed_in_user">No signed-in user.</string>
     <string name="preferences_error_load_failed">Failed to load preferences.</string>

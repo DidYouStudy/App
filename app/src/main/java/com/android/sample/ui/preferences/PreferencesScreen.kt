@@ -81,6 +81,9 @@ fun PreferencesScreen(
       content = { pd ->
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+        val subjects by viewModel.subjects.collectAsStateWithLifecycle()
+        val hasSubjectChanges by viewModel.hasSubjectChanges.collectAsStateWithLifecycle()
+        val subjectsSaveFailed by viewModel.subjectsSaveFailed.collectAsStateWithLifecycle()
 
         when (val state = uiState) {
           // if the screen should be loading
@@ -125,10 +128,19 @@ fun PreferencesScreen(
                 onSessionLengthSelect = { draft = draft.copy(sessionLengthMinutes = it.minutes) },
                 onBreakDurationSelect = { draft = draft.copy(breakLengthMinutes = it.minutes) },
                 onBreakFrequencySelect = { draft = draft.copy(breakFrequencyMinutes = it.minutes) },
+                subjects = subjects,
+                onSubjectAdd = viewModel::addSubject,
+                onSubjectToggle = viewModel::toggleSubject,
+                subjectsSaveFailed = subjectsSaveFailed,
                 onSaveClick = { viewModel.updatePreferences(draft, onSaved) },
                 saveEnabled =
                     !isSaving &&
-                        canSavePreferences(draft, state.preferences, isEditing = onBack != null),
+                        canSavePreferences(
+                            draft,
+                            state.preferences,
+                            isEditing = onBack != null,
+                            hasOtherChanges = hasSubjectChanges,
+                        ),
                 modifier = modifier.padding(pd),
             )
           }
@@ -155,6 +167,10 @@ fun PreferencesScreen(
  * @param onBreakDurationSelect Called when a break duration is selected.
  * @param onBreakFrequencySelect Called when a break frequency is selected.
  * @param onSaveClick Called when the user saves the selected preferences.
+ * @param subjects Subjects of the "Choose subjects to track" section, sorted.
+ * @param onSubjectAdd Called with a typed subject name; returns true if it was accepted.
+ * @param onSubjectToggle Called with a subject's spelling when its checkbox is tapped.
+ * @param subjectsSaveFailed Whether saving the subjects failed.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
  *   selection cannot be saved).
  */
@@ -173,6 +189,10 @@ fun PreferenceScreenStateless(
     onBreakFrequencySelect: (BreakFrequency) -> Unit,
     onSaveClick: () -> Unit,
     saveEnabled: Boolean = true,
+    subjects: List<TrackedSubjectItem> = emptyList(),
+    onSubjectAdd: (String) -> Boolean = { false },
+    onSubjectToggle: (String) -> Unit = {},
+    subjectsSaveFailed: Boolean = false,
 ) {
   // outer box which contains the full screen content
   Box(
@@ -264,6 +284,14 @@ fun PreferenceScreenStateless(
             options = BreakFrequency.entries,
             selected = selectedBreakFrequency,
             onSelect = onBreakFrequencySelect,
+        )
+
+        // choose subjects to track section
+        TrackedSubjectsSection(
+            subjects = subjects,
+            onAdd = onSubjectAdd,
+            onToggle = onSubjectToggle,
+            saveFailed = subjectsSaveFailed,
         )
 
         // Keeps the last row clear of the pinned Save button

@@ -41,6 +41,18 @@ object PreferencesScreenTestTags {
   const val BREAK_FREQUENCY_45_MIN = "breakFrequency45Min"
   const val BREAK_FREQUENCY_1_HOUR = "breakFrequency1Hour"
 
+  // Choose subjects to track
+  const val SUBJECTS_LABEL = "subjectsLabel"
+  const val SUBJECTS_SUBTITLE = "subjectsSubtitle"
+  const val SUBJECT_INPUT = "subjectInput"
+  const val SUBJECT_ADD_BUTTON = "subjectAddButton"
+  const val SUBJECTS_COUNTER = "subjectsCounter"
+  const val SUBJECTS_LIMIT_MESSAGE = "subjectsLimitMessage"
+  const val SUBJECTS_SAVE_ERROR = "subjectsSaveError"
+
+  /** Test tag of the card of the subject spelled [spelling]. */
+  fun subjectCard(spelling: String) = "subjectCard_$spelling"
+
   // Save
   const val SAVE_BUTTON = "savePreferenceButton"
 }
