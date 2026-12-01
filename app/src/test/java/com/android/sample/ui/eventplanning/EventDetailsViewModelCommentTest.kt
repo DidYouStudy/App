@@ -17,6 +17,7 @@ import com.android.sample.model.studylog.StudyLogTarget
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
@@ -235,6 +237,54 @@ class EventDetailsViewModelCommentTest {
     saveComment(event, "After refresh")
 
     assertEquals(EventCommentState.Shown("After refresh"), viewModel.uiState.value.comment)
+  }
+
+  // B19 (review F1): Edit event moved the end into the future, then Details refreshes
+  @Test
+  fun refreshAfterTheEventMovedIntoTheFuture_hidesTheSection() = runTest {
+    val past = personalEvent(PAST_ID, now.minusSeconds(60))
+    val viewModel = createViewModel()
+    viewModel.loadEvent(PAST_ID)
+    personalEvent(PAST_ID, now.plusSeconds(3600))
+
+    viewModel.loadEvent(PAST_ID, refresh = true)
+    saveComment(past, "Late write")
+
+    assertEquals(EventCommentState.Hidden, viewModel.uiState.value.comment)
+  }
+
+  // B20 (review F1): signing out while the section is shown hides it for good
+  @Test
+  fun signingOutWhileShown_hidesTheSection() = runTest {
+    val event = personalEvent(PAST_ID, now.minusSeconds(60))
+    val viewModel = createViewModel()
+    viewModel.loadEvent(PAST_ID)
+
+    currentUser.value = null
+    saveComment(event, "After sign-out")
+
+    assertEquals(EventCommentState.Hidden, viewModel.uiState.value.comment)
+  }
+
+  // B21 (review F2): refreshing the same past event keeps the comment on screen while it loads
+  @Test
+  fun refreshingThePastEvent_keepsTheCommentWhileLoading() = runTest {
+    val event = personalEvent(PAST_ID, now.minusSeconds(60))
+    saveComment(event, "Good")
+    val viewModel = createViewModel()
+    viewModel.loadEvent(PAST_ID)
+    val gate = CompletableDeferred<Unit>()
+    whenever(eventsRepository.getEvent(OWNER, PAST_ID)).doSuspendableAnswer {
+      gate.await()
+      Result.success(event)
+    }
+
+    viewModel.loadEvent(PAST_ID, refresh = true)
+    val whileLoading = viewModel.uiState.value.comment
+    gate.complete(Unit)
+
+    assertEquals(EventCommentState.Shown("Good"), whileLoading)
+    assertEquals(EventCommentState.Shown("Good"), viewModel.uiState.value.comment)
   }
 
   // B9
