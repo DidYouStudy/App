@@ -657,7 +657,7 @@ class DashboardViewModelCurrentSessionsTest {
     clock.currentInstant = clock.currentInstant.plusSeconds(10)
     viewModel.endEvent("math-1")
     testScheduler.advanceUntilIdle()
-    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
   }
 
   /** toggleTask updates task completion status. */
@@ -981,7 +981,34 @@ class DashboardViewModelCurrentSessionsTest {
     clock.currentInstant = clock.currentInstant.plusSeconds(10)
     viewModel.endEvent("math-1")
     testScheduler.advanceUntilIdle()
-    assertFalse(viewModel.uiState.value.currentSessions.single().isRecording)
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+  }
+
+  /** End event at 13:40 on a 13:00-14:00 session truncates endsAt and removes the card. */
+  @Test
+  fun endEventRemovesCard() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+    ticks.emit(Unit)
+    testScheduler.advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
   }
 
   /** toggleTask signed out does nothing. */
@@ -1034,6 +1061,45 @@ class DashboardViewModelCurrentSessionsTest {
     viewModel.toggleTask("math-1", 10)
     testScheduler.advanceUntilIdle()
     assertFalse(viewModel.uiState.value.currentSessions.single().tasks[0].isCompleted)
+  }
+
+  /** A tick made in Event details after Start survives a tick on the dashboard. */
+  @Test
+  fun toggleTaskKeepsTickMadeInEventDetails() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("A"), EventTask("B")),
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    // What EventDetailsViewModel.toggleTask does: tick B on the event itself.
+    val tickedAt = clock.instant()
+    eventsRepository
+        .updateEventTasks(
+            "alice",
+            "math-1",
+            listOf(EventTask("A"), EventTask("B", tickedAt)),
+            tickedAt,
+        )
+        .getOrThrow()
+    testScheduler.advanceUntilIdle()
+
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+
+    val stored = eventsRepository.getEvent("alice", "math-1").getOrThrow().tasks
+    assertTrue(stored[0].isCompleted)
+    assertTrue(stored[1].isCompleted)
   }
 
   /** startRecording when card exists in state but eventId does not match any card. */

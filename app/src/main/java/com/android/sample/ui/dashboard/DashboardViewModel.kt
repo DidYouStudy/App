@@ -240,7 +240,7 @@ class DashboardViewModel(
     val studentId = observedStudentId ?: return
     val event = latestEvents.firstOrNull { it.id == eventId } ?: return
     val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
-    val tasks = currentCard?.tasks ?: (event as? PersonalEvent)?.tasks.orEmpty()
+    val tasks = (event as? PersonalEvent)?.tasks ?: currentCard?.tasks ?: emptyList()
     val now = clock.instant()
     viewModelScope.launch {
       if (event is PersonalEvent) {
@@ -256,6 +256,14 @@ class DashboardViewModel(
         if (tasks.isNotEmpty()) {
           studyLogRepository.saveTasks(studentId, target, tasks)
         }
+        if (now.isAfter(event.details.startsAt) && now.isBefore(event.details.endsAt)) {
+          val endsAt =
+              now.truncatedTo(ChronoUnit.MINUTES).takeIf { it.isAfter(event.details.startsAt) }
+                  ?: now
+          eventsRepository.saveEvent(
+              event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
+          )
+        }
         val updatedLog =
             studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
         if (updatedLog != null) {
@@ -270,13 +278,11 @@ class DashboardViewModel(
   fun toggleTask(eventId: String, taskIndex: Int) {
     val studentId = observedStudentId ?: return
     val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
-    val currentCard =
-        _uiState.value.currentSessions.firstOrNull { it.session.id == eventId } ?: return
-    if (taskIndex !in currentCard.tasks.indices) return
+    if (taskIndex !in event.tasks.indices) return
 
     val now = clock.instant()
     val updatedTasks =
-        currentCard.tasks.mapIndexed { idx, task ->
+        event.tasks.mapIndexed { idx, task ->
           if (idx == taskIndex) {
             task.copy(completedAt = if (task.isCompleted) null else now)
           } else {
@@ -294,8 +300,9 @@ class DashboardViewModel(
     viewModelScope.launch {
       eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
       studyLogRepository.saveTasks(studentId, target, updatedTasks)
-      studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()?.let {
-          updatedLog ->
+      val updatedLog =
+          studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+      if (updatedLog != null) {
         latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
         updateCurrentSessions()
       }
