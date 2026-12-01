@@ -26,6 +26,10 @@ import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.dashboard.DashboardContentTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
@@ -72,6 +76,8 @@ class NotImplementedToastNavigationTest {
     ProfilePictureRepositoryProvider.setRepository(mock<ProfilePictureRepository>())
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
 
     composeRule.setContent { DidYouStudyApp() }
     composeRule.waitUntil(timeoutMillis = 5_000) { exists(DashboardContentTestTags.YOUR_DAY_CARD) }
@@ -86,6 +92,8 @@ class NotImplementedToastNavigationTest {
     ProfilePictureRepositoryProvider.setRepository(null)
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   /** Dashboard stats card shows the toast (Your day card is no longer a placeholder). */
