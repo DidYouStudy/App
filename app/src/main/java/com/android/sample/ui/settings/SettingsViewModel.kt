@@ -44,8 +44,8 @@ import kotlinx.coroutines.launch
  *   the translated default name.
  * @property profilePictureUrl URL of the picture the user uploaded, or null without one.
  * @property isLoading Whether the profile is still loading.
- * @property isUploadingPicture Whether a newly picked profile picture is being prepared, uploaded
- *   and saved.
+ * @property isUploadingPicture Whether the profile picture is being changed: a new one prepared,
+ *   uploaded and saved, or the current one removed.
  * @property error Failure to report to the user, or null when there is none.
  * @property usernameEdit State of the "Edit username" dialog, or null while it is closed.
  * @property isOffline Whether the device has no connection; the screen then shows the offline
@@ -69,17 +69,17 @@ data class SettingsUiState(
 /**
  * Manages Settings screen state by observing the authenticated user and fetching their profile.
  *
- * Exposes profile information and actions like signing out and changing the profile picture. The
- * username falls back to Google Auth values when the profile has none; the picture is only the one
- * saved in the profile, never the Google account photo. [connectivityObserver] drives
+ * Exposes profile information and actions like signing out and changing or removing the profile
+ * picture. The username falls back to Google Auth values when the profile has none; the picture is
+ * only the one saved in the profile, never the Google account photo. [connectivityObserver] drives
  * [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing is
  * observed and the screen never shows the offline banner.The device-local app settings are read
  * from and written to [appSettingsRepository], and the signed-in user's email is exposed alongside
  * them.
  *
  * @param authRepository source of the signed-in user.
- * @param profileRepository reads the profile and saves the new picture URL in it.
- * @param profilePictureRepository stores the picture and returns the URL it can be loaded from.
+ * @param profileRepository reads the profile and saves or clears the picture URL in it.
+ * @param profilePictureRepository stores and deletes the picture files.
  * @param imageCompressor turns a picked image into a small JPEG before the upload.
  * @param connectivityObserver reports whether the device is online, or null to skip the banner.
  * @param appSettingsRepository device-local settings (theme, reminders and timer feedback).
@@ -256,6 +256,22 @@ class SettingsViewModel(
   }
 
   /**
+   * Removes the signed-in user's profile picture; to be called once the user has confirmed it.
+   *
+   * The state's [SettingsUiState.profilePictureUrl] becomes null once the files are deleted and the
+   * profile is cleared. Does nothing while a picture change is still running. Any failure is
+   * reported as [SettingsError.REMOVE_PICTURE_FAILED] and the URL is kept, so calling this again
+   * finishes the removal. Going offline, the time limit and account changes are handled as in
+   * [onPictureSelected].
+   */
+  fun onRemovePicture() {
+    changePicture(SettingsError.REMOVE_PICTURE_FAILED) { userId ->
+      // On success the state shows no picture.
+      removePicture(userId).map { null }
+    }
+  }
+
+  /**
    * Runs [change], a write to the signed-in user's profile picture, while the state shows it as in
    * progress. Does nothing while a previous change is still running.
    *
@@ -333,6 +349,26 @@ class SettingsViewModel(
           return Result.failure(it)
         }
     return profileRepository.updateProfilePictureUrl(userId, url).map { url }
+  }
+
+  /**
+   * Deletes the stored pictures, then clears the URL in the profile, stopping at the first failure.
+   *
+   * The files go first. If clearing the URL then fails, the profile still points to a deleted file,
+   * which screens show as their fallback. Calling this again finishes the removal, because deleting
+   * files that are already gone succeeds.
+   *
+   * @param userId authentication ID of the user whose picture is removed.
+   * @return success once both are done, or the failure a step returned; what a step throws is left
+   *   to [changePicture].
+   * @throws CancellationException when the coroutine is cancelled, also by the time limit.
+   */
+  private suspend fun removePicture(userId: String): Result<Unit> {
+    profilePictureRepository.deleteProfilePictures(userId).getOrElse {
+      return Result.failure(it)
+    }
+    // An empty URL is how a profile says it has no picture.
+    return profileRepository.updateProfilePictureUrl(userId, "")
   }
 
   /** Opens the "Edit username" dialog pre-filled with the current username. */
