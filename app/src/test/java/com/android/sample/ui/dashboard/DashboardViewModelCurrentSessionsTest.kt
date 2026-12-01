@@ -1327,8 +1327,8 @@ class DashboardViewModelCurrentSessionsTest {
     whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
     whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
         .thenReturn(Result.failure(RuntimeException("Pause failed")))
-    whenever(mockStudyLogRepo.observeLog(any(), any()))
-        .thenReturn(flowOf(Result.success(runningLog)))
+    whenever(mockStudyLogRepo.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.success(listOf(runningLog))))
 
     val viewModel =
         DashboardViewModel(
