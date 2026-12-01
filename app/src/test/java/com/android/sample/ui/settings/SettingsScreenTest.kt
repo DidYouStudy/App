@@ -6,6 +6,7 @@ package com.android.sample.ui.settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,10 +22,12 @@ import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.ui.navigation.NavigationTestTags
+import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +46,9 @@ import org.mockito.kotlin.whenever
 class SettingsScreenTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  // Keeps tests that show a picture off the network.
+  @get:Rule val imageLoader = FakeImageLoaderRule()
+
   private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
   private lateinit var authRepository: AuthRepository
@@ -58,15 +64,18 @@ class SettingsScreenTest {
       username: String = "Alice",
       isLoading: Boolean = false,
       isUploadingPicture: Boolean = false,
+      profilePictureUrl: String? = null,
   ) {
     composeTestRule.setContent {
       SettingsScreenStateless(
           username = username,
+          profilePictureUrl = profilePictureUrl,
           isLoading = isLoading,
           isUploadingPicture = isUploadingPicture,
           onBackClick = { events += "back" },
           onEditUsernameClick = { events += "editUsername" },
           onUploadPhotoClick = { events += "uploadPhoto" },
+          onRemovePhotoClick = { events += "removePhoto" },
           onModifyPreferencesClick = { events += "preferences" },
           onManageFriendsClick = { events += "friends" },
           onLogoutClick = { events += "logout" },
@@ -244,13 +253,48 @@ class SettingsScreenTest {
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.settings_upload_photo))
+        .assertTextEquals(context.getString(R.string.settings_change_profile_picture))
         .performClick()
 
     assertEquals(listOf("uploadPhoto"), events)
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
         .assertDoesNotExist()
+  }
+
+  /** Without a picture there is nothing to remove, so the menu does not offer it. */
+  @Test
+  fun menuHidesTheRemoveItemWithoutAPicture() {
+    setStatelessContent(mutableListOf())
+
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .performClick()
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM)
+        .assertDoesNotExist()
+  }
+
+  /** With a picture, the remove item comes below the change item and only calls its callback. */
+  @Test
+  fun menuOffersRemovalBelowChangeWhenThereIsAPicture() {
+    val events = mutableListOf<String>()
+    setStatelessContent(events, profilePictureUrl = "https://example.test/avatar.jpg")
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .performClick()
+
+    val change = composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+    val remove = composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM)
+    assertTrue(change.getUnclippedBoundsInRoot().top < remove.getUnclippedBoundsInRoot().top)
+    remove
+        .assertTextEquals(context.getString(R.string.settings_remove_profile_picture))
+        .performClick()
+
+    assertEquals(listOf("removePhoto"), events)
+    remove.assertDoesNotExist()
   }
 
   /**

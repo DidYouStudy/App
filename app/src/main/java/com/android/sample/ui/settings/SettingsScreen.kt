@@ -25,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,7 +44,8 @@ import com.android.sample.ui.theme.Spacing
  *
  * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
  * "Change profile picture" opens the system photo picker, restricted to images, and hands the
- * chosen image to the ViewModel.
+ * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
+ * ViewModel removes it.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out and picture actions.
  * @param modifier Modifier applied to the settings screen.
@@ -59,6 +63,10 @@ fun SettingsScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+
+  // Whether the removal awaits confirmation. It survives rotation, and is reset when the picture
+  // changes, so a confirmation never applies to a picture the user was not asked about.
+  var isConfirmingRemoval by rememberSaveable(uiState.profilePictureUrl) { mutableStateOf(false) }
 
   // The photo picker needs no storage permission; it returns null when the user closes it.
   val pickPicture =
@@ -92,11 +100,23 @@ fun SettingsScreen(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
       },
+      onRemovePhotoClick = { isConfirmingRemoval = true },
       onModifyPreferencesClick = onModifyPreferencesClick,
       onManageFriendsClick = onManageFriendsClick,
       onLogoutClick = { viewModel.signOut() },
       isOffline = uiState.isOffline,
   )
+
+  // Nothing is removed until the user confirms.
+  if (isConfirmingRemoval) {
+    RemovePictureDialog(
+        onConfirm = {
+          isConfirmingRemoval = false
+          viewModel.onRemovePicture()
+        },
+        onDismiss = { isConfirmingRemoval = false },
+    )
+  }
 
   // The dialog is driven by the ViewModel, so its content survives recomposition and rotation.
   uiState.usernameEdit?.let { edit ->
@@ -124,6 +144,8 @@ fun SettingsScreen(
  * @param onBackClick Called when the user taps the back button.
  * @param onEditUsernameClick Called when the user requests to edit their username.
  * @param onUploadPhotoClick Called when the user chooses to upload a new profile picture.
+ * @param onRemovePhotoClick Called when the user chooses to remove their profile picture; nothing
+ *   is confirmed yet.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
  * @param onManageFriendsClick Called when the user opens friend management.
  * @param onLogoutClick Called when the user taps the logout button.
@@ -140,6 +162,7 @@ fun SettingsScreenStateless(
     onBackClick: () -> Unit = {},
     onEditUsernameClick: () -> Unit = {},
     onUploadPhotoClick: () -> Unit = {},
+    onRemovePhotoClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
     onManageFriendsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -172,6 +195,7 @@ fun SettingsScreenStateless(
           isUploadingPicture = isUploadingPicture,
           onEditUsernameClick = onEditUsernameClick,
           onUploadPhotoClick = onUploadPhotoClick,
+          onRemovePhotoClick = onRemovePhotoClick,
       )
 
       Spacer(Modifier.height(Spacing.large))
