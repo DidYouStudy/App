@@ -68,6 +68,7 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
  * @param modifier Modifier applied to the row.
  * @param height Height of each segment choice.
  * @param itemWidth Optional fixed width for each item. When set, the row scrolls horizontally.
+ * @param enabled Whether the items can be selected; when false, taps are ignored.
  */
 @Composable
 fun <T> SegmentedChoiceRow(
@@ -80,6 +81,7 @@ fun <T> SegmentedChoiceRow(
     modifier: Modifier = Modifier,
     height: Dp = Dimens.preferencesChoiceHeight,
     itemWidth: Dp? = null,
+    enabled: Boolean = true,
 ) {
   Row(
       modifier =
@@ -102,6 +104,7 @@ fun <T> SegmentedChoiceRow(
                   )
                   .selectable(
                       selected = selected,
+                      enabled = enabled,
                       role = role,
                       onClick = { onClick(item) },
                   )
