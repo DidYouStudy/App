@@ -376,6 +376,8 @@ class DashboardScreenTest {
 
       composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
     }
+  }
+
   private class FakePreferencesRepository : PreferencesRepository {
     override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
         Result.success(null)
