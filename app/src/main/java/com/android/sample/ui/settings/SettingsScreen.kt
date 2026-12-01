@@ -39,9 +39,9 @@ import com.android.sample.ui.theme.Spacing
 /**
  * Collects the settings UI state and connects screen actions to the [SettingsViewModel].
  *
- * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Changing
- * the profile picture opens the system photo picker, restricted to images, and hands the chosen
- * image to the ViewModel.
+ * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
+ * "Change profile picture" opens the system photo picker, restricted to images, and hands the
+ * chosen image to the ViewModel.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out and picture actions.
  * @param modifier Modifier applied to the settings screen.
@@ -87,7 +87,7 @@ fun SettingsScreen(
       snackbarHostState = snackbarHostState,
       onBackClick = onBackClick,
       onEditUsernameClick = viewModel::openUsernameEditor,
-      onChangeProfilePictureClick = {
+      onUploadPhotoClick = {
         pickPicture.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
@@ -118,12 +118,12 @@ fun SettingsScreen(
  * @param username Name displayed in the profile card.
  * @param profilePictureUrl URL of the user's profile picture, if available.
  * @param isLoading Whether profile information is still loading.
- * @param isUploadingPicture Whether a new profile picture is being uploaded; the avatar then shows
- *   a progress indicator and the change button is disabled.
+ * @param isUploadingPicture Whether the profile picture is being changed; the avatar then shows a
+ *   progress indicator and the edit button is disabled.
  * @param snackbarHostState State used to display screen snackbars.
  * @param onBackClick Called when the user taps the back button.
  * @param onEditUsernameClick Called when the user requests to edit their username.
- * @param onChangeProfilePictureClick Called when the user requests to change their profile picture.
+ * @param onUploadPhotoClick Called when the user chooses to upload a new profile picture.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
  * @param onManageFriendsClick Called when the user opens friend management.
  * @param onLogoutClick Called when the user taps the logout button.
@@ -139,7 +139,7 @@ fun SettingsScreenStateless(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBackClick: () -> Unit = {},
     onEditUsernameClick: () -> Unit = {},
-    onChangeProfilePictureClick: () -> Unit = {},
+    onUploadPhotoClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
     onManageFriendsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -171,7 +171,7 @@ fun SettingsScreenStateless(
           isLoading = isLoading,
           isUploadingPicture = isUploadingPicture,
           onEditUsernameClick = onEditUsernameClick,
-          onChangeProfilePictureClick = onChangeProfilePictureClick,
+          onUploadPhotoClick = onUploadPhotoClick,
       )
 
       Spacer(Modifier.height(Spacing.large))

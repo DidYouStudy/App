@@ -32,7 +32,7 @@ import org.mockito.kotlin.whenever
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Tests how the stateful [SettingsScreen] uses the system photo picker: tapping "Change profile
+ * Tests how the stateful [SettingsScreen] uses the system photo picker: choosing "Change profile
  * picture" opens it for images, and its answer reaches the [SettingsViewModel].
  *
  * The picker is not replaced. As in `ScheduleImportLauncherTest`, the test reads the request the
@@ -70,11 +70,12 @@ class SettingsScreenPictureTest {
     composeTestRule.setContent { SettingsScreen(viewModel = viewModel) }
   }
 
-  /** Taps the button and returns the picker request the system would have received. */
-  private fun tapChangePictureAndGetPickerRequest(): Intent {
+  /** Chooses the menu's change item and returns the picker request the system would receive. */
+  private fun chooseUploadPhotoAndGetPickerRequest(): Intent {
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM).performClick()
     return checkNotNull(shadowOf(composeTestRule.activity).nextStartedActivityForResult).intent
   }
 
@@ -82,10 +83,10 @@ class SettingsScreenPictureTest {
   private fun uploadFailedMessage() =
       context.getString(SettingsError.UPLOAD_PICTURE_FAILED.toMessageRes())
 
-  /** Tapping the button opens the picker once, for images only. */
+  /** Choosing "Change profile picture" opens the picker once, for images only. */
   @Test
-  fun changePictureButton_opensThePickerForImagesOnly() {
-    val request = tapChangePictureAndGetPickerRequest()
+  fun uploadPhoto_opensThePickerForImagesOnly() {
+    val request = chooseUploadPhotoAndGetPickerRequest()
 
     assertEquals("image/*", request.type)
   }
@@ -93,7 +94,7 @@ class SettingsScreenPictureTest {
   /** The chosen image reaches the ViewModel as its URI string, and the change goes ahead. */
   @Test
   fun pickedImage_isHandedToTheViewModelAsAString() {
-    val request = tapChangePictureAndGetPickerRequest()
+    val request = chooseUploadPhotoAndGetPickerRequest()
 
     shadowOf(composeTestRule.activity)
         .receiveResult(request, Activity.RESULT_OK, Intent().setData(Uri.parse(PICKED_URI)))
@@ -108,7 +109,7 @@ class SettingsScreenPictureTest {
   /** A picker closed without a choice changes nothing: no compression and no error. */
   @Test
   fun closedPicker_changesNothing() {
-    val request = tapChangePictureAndGetPickerRequest()
+    val request = chooseUploadPhotoAndGetPickerRequest()
 
     shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_CANCELED, null)
     composeTestRule.waitForIdle()

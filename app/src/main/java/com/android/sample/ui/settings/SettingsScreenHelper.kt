@@ -23,10 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +71,7 @@ object SettingsScreenTestTags {
   const val PICTURE_UPLOADING_INDICATOR = "settings_picture_uploading_indicator"
   const val EDIT_USERNAME_BUTTON = "settings_edit_username_button"
   const val CHANGE_PROFILE_PICTURE_BUTTON = "settings_change_profile_picture_button"
+  const val UPLOAD_PHOTO_MENU_ITEM = "settings_upload_photo_menu_item"
 
   // Edit username dialog
   const val EDIT_USERNAME_DIALOG = "settings_edit_username_dialog"
@@ -108,10 +112,10 @@ internal fun SettingsHeader(onBackClick: () -> Unit, isOffline: Boolean = false)
  *   default icon when it is blank, while the picture loads, and if it cannot be loaded. A progress
  *   indicator surrounds the avatar while the picture loads.
  * @param isLoading Whether the profile information is loading.
- * @param isUploadingPicture Whether a new picture is being uploaded: the avatar then shows a
- *   progress indicator and the profile-picture action is disabled.
+ * @param isUploadingPicture Whether the picture is being changed: the avatar then shows a progress
+ *   indicator and the profile-picture action is disabled.
  * @param onEditUsernameClick Called when the username edit action is tapped.
- * @param onChangeProfilePictureClick Called when the profile-picture action is tapped.
+ * @param onUploadPhotoClick Called when "Change profile picture" is chosen in the menu.
  */
 @Composable
 internal fun ProfileCard(
@@ -120,7 +124,7 @@ internal fun ProfileCard(
     isLoading: Boolean,
     isUploadingPicture: Boolean,
     onEditUsernameClick: () -> Unit,
-    onChangeProfilePictureClick: () -> Unit,
+    onUploadPhotoClick: () -> Unit,
 ) {
   val avatarSize = Dimens.settingsAvatarSize
 
@@ -167,12 +171,10 @@ internal fun ProfileCard(
             onClick = onEditUsernameClick,
             testTag = SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
         )
-        // Opens the flow for choosing a profile picture.
-        SmallEditButton(
-            text = stringResource(R.string.settings_change_profile_picture),
-            onClick = onChangeProfilePictureClick,
-            testTag = SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
+        // Opens the menu for editing the profile picture.
+        EditPictureButton(
             enabled = !isUploadingPicture,
+            onUploadPhotoClick = onUploadPhotoClick,
         )
       }
     }
@@ -216,6 +218,44 @@ internal fun ProfileCard(
  * Displays the generic person icon used as the avatar placeholder. It has no description of its
  * own: the avatar it sits in describes both the placeholder and the picture.
  */
+/**
+ * Displays the "Edit profile picture" action, which opens a menu of the ways to edit it.
+ *
+ * @param enabled Whether the menu can be opened; when false the action is greyed out.
+ * @param onUploadPhotoClick Called when "Change profile picture" is chosen; the menu closes first.
+ */
+@Composable
+private fun EditPictureButton(enabled: Boolean, onUploadPhotoClick: () -> Unit) {
+  var isMenuOpen by remember { mutableStateOf(false) }
+
+  // The box anchors the menu to the button rather than to the whole card.
+  Box {
+    SmallEditButton(
+        text = stringResource(R.string.settings_change_profile_picture),
+        onClick = { isMenuOpen = true },
+        testTag = SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
+        enabled = enabled,
+    )
+    DropdownMenu(
+        expanded = isMenuOpen,
+        onDismissRequest = { isMenuOpen = false },
+        shape = RoundedCornerShape(Dimens.cornerMedium),
+    ) {
+      DropdownMenuItem(
+          text = { Text(stringResource(R.string.settings_upload_photo)) },
+          // Decorative: the item's text already says what it does.
+          leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+          onClick = {
+            isMenuOpen = false
+            onUploadPhotoClick()
+          },
+          modifier = Modifier.testTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM),
+      )
+    }
+  }
+}
+
+/** Displays the generic person icon used as the avatar placeholder. */
 @Composable
 internal fun DefaultAvatarIcon() {
   // The tag tells the placeholder apart from a loaded picture.

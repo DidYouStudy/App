@@ -1,5 +1,6 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
@@ -65,7 +66,7 @@ class SettingsScreenTest {
           isUploadingPicture = isUploadingPicture,
           onBackClick = { events += "back" },
           onEditUsernameClick = { events += "editUsername" },
-          onChangeProfilePictureClick = { events += "changeProfilePicture" },
+          onUploadPhotoClick = { events += "uploadPhoto" },
           onModifyPreferencesClick = { events += "preferences" },
           onManageFriendsClick = { events += "friends" },
           onLogoutClick = { events += "logout" },
@@ -226,16 +227,30 @@ class SettingsScreenTest {
     assertEquals(listOf("editUsername"), events)
   }
 
+  /** The edit button only opens the menu; its change item calls back and closes the menu. */
   @Test
-  fun changeProfilePictureInvokesOnlyItsCallback() {
+  fun editPictureButtonOpensAMenuWhoseUploadItemInvokesOnlyItsCallback() {
     val events = mutableListOf<String>()
     setStatelessContent(events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .assertDoesNotExist()
 
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .performClick()
 
-    assertEquals(listOf("changeProfilePicture"), events)
+    assertEquals(emptyList<String>(), events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.settings_upload_photo))
+        .performClick()
+
+    assertEquals(listOf("uploadPhoto"), events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .assertDoesNotExist()
   }
 
   /**
@@ -291,6 +306,7 @@ class SettingsScreenTest {
             NavigationTestTags.GO_BACK_BUTTON,
             SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
             SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
+            SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM,
             SettingsScreenTestTags.PREFERENCES_BUTTON,
             SettingsScreenTestTags.FRIENDS_BUTTON,
             SettingsScreenTestTags.LOGOUT_BUTTON,
