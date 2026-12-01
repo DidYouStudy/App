@@ -27,7 +27,6 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
-import com.android.sample.model.connectivity.withSharedConnectivity
 import com.android.sample.ui.dashboard.DashboardContentTestTags
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -723,29 +722,27 @@ class CalendarScreenTest {
     )
   }
 
-  /**
-   * The calendar shows the offline banner while offline, and hides it once the connection returns.
-   */
+  /** The stateless calendar shows the banner from [isOffline] alone, without the provider. */
   @Test
-  fun calendarShowsOfflineBannerOnlyWhileOffline() {
-    withSharedConnectivity(initialOnline = false) { connectivity ->
-      composeTestRule.setContent {
-        CalendarScreen(
-            uiState = calendarUiState(LocalDate.of(2026, 10, 28)),
-            onToday = {},
-            onPreviousWeek = {},
-            onNextWeek = {},
-            onRetry = {},
-            navigationActions = null,
-        )
-      }
-
-      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
-
-      connectivity.isOnline.value = true
-      composeTestRule.waitForIdle()
-
-      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  fun calendarShowsOfflineBannerOnlyWhileIsOfflineIsSet() {
+    var isOffline by mutableStateOf(true)
+    composeTestRule.setContent {
+      CalendarScreen(
+          uiState = calendarUiState(LocalDate.of(2026, 10, 28)),
+          onToday = {},
+          onPreviousWeek = {},
+          onNextWeek = {},
+          onRetry = {},
+          navigationActions = null,
+          isOffline = isOffline,
+      )
     }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    isOffline = false
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
   }
 }

@@ -53,7 +53,6 @@ import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.Tab
 import com.android.sample.ui.sharedComponents.AddFabMenu
 import com.android.sample.ui.sharedComponents.MainTopAppBar
-import com.android.sample.ui.sharedComponents.rememberIsOffline
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -69,6 +68,7 @@ import java.time.ZoneId
  * @param onAddEventClick invoked when the Event menu option is selected.
  * @param onAddGroupSessionClick invoked when the Group Session menu option is selected; by default
  *   navigates to [Screen.AddGroupSession] when [navigationActions] is available.
+ * @param isOffline whether to show the offline banner under the top bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +82,7 @@ fun CalendarScreen(
     onAddEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onAddGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
     onEventClick: (String, EventKind) -> Unit = { _, _ -> },
+    isOffline: Boolean = false,
 ) {
   // The menu leaves composition while hidden, so it returns in its collapsed state.
   var isAddMenuVisible by remember { mutableStateOf(true) }
@@ -104,7 +105,6 @@ fun CalendarScreen(
   Scaffold(
       modifier = Modifier.nestedScroll(scrollConnection),
       topBar = {
-        val isOffline = rememberIsOffline()
         MainTopAppBar(
             isOffline = isOffline,
             title = stringResource(R.string.calendar_title),

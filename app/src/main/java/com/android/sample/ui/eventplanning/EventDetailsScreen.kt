@@ -107,6 +107,7 @@ fun EventDetailsScreen(
     viewModel: EventDetailsViewModel = eventDetailsViewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val isOffline = rememberIsOffline()
   val snackbarHostState = remember { SnackbarHostState() }
   val errorMessage = uiState.error?.let { stringResource(it.stringResource) }
 
@@ -147,6 +148,7 @@ fun EventDetailsScreen(
         if (!state.isBusy) state.event?.let { event -> onEdit(event.id, event.kind()) }
       },
       onDelete = viewModel::deleteEvent,
+      isOffline = isOffline,
   )
 }
 
@@ -154,6 +156,7 @@ fun EventDetailsScreen(
  * Stateless Event details layout, driven entirely by its parameters.
  *
  * @param fallbackActions Actions to show disabled when there is no display data.
+ * @param isOffline Whether to show the offline banner under the top bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,6 +171,7 @@ internal fun EventDetailsStateless(
     onToggleTask: (Int) -> Unit = {},
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
+    isOffline: Boolean = false,
 ) {
   Scaffold(
       modifier = Modifier.testTag(EventDetailsScreenTestTags.SCREEN),
@@ -179,7 +183,6 @@ internal fun EventDetailsStateless(
         )
       },
       topBar = {
-        val isOffline = rememberIsOffline()
         SecondaryMediumTopAppBar(
             isOffline = isOffline,
             title = stringResource(R.string.event_details_title),

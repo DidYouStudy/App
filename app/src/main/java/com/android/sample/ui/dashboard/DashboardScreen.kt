@@ -69,6 +69,7 @@ fun DashboardScreen(
     },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
   // Refresh today's date and sessions at midnight when resumed
@@ -92,6 +93,7 @@ fun DashboardScreen(
       onEventClick = onEventClick,
       onGroupSessionClick = onGroupSessionClick,
       onEventCardClick = onEventCardClick,
+      isOffline = isOffline,
   )
 }
 
@@ -105,6 +107,7 @@ fun DashboardScreen(
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
+ * @param isOffline whether to show the offline banner under the top bar.
  */
 @Composable
 fun DashboardScreen(
@@ -116,10 +119,10 @@ fun DashboardScreen(
     onEventCardClick: (String) -> Unit = { eventId ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
+    isOffline: Boolean = false,
 ) {
   Scaffold(
       topBar = {
-        val isOffline = rememberIsOffline()
         MainTopAppBar(
             isOffline = isOffline,
             title = stringResource(R.string.dashboard_title),

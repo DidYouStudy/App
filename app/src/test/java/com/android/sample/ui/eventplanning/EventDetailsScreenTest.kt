@@ -4,6 +4,9 @@
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertCountEquals
@@ -737,13 +740,28 @@ class EventDetailsScreenTest {
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
   }
 
-  /**
-   * Event details shows the offline banner while offline, and hides it once the connection returns.
-   */
+  /** The stateless details screen shows the banner from [isOffline] alone. */
   @Test
-  fun eventDetailsShowsOfflineBannerOnlyWhileOffline() {
+  fun eventDetailsShowsOfflineBannerOnlyWhileIsOfflineIsSet() {
+    var isOffline by mutableStateOf(true)
+    composeTestRule.setContent {
+      EventDetailsStateless(display = sampleDisplay(), isOffline = isOffline)
+    }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    isOffline = false
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  }
+
+  /** The stateful screen reads the shared connectivity and passes it down as the offline flag. */
+  @Test
+  fun statefulScreenShowsOfflineBannerOnlyWhileTheSharedObserverIsOffline() {
     withSharedConnectivity(initialOnline = false) { connectivity ->
-      setStatelessContent()
+      stubGetEvent(Result.success(samplePersonalEvent()))
+      setStatefulContent(createViewModel())
 
       composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
 
