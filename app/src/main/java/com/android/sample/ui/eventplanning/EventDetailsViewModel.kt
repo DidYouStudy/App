@@ -25,6 +25,8 @@ import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.lookupDisplayProfile
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -58,6 +60,18 @@ data class EventMember(
     val profilePictureUrl: String? = null,
 )
 
+/** What the "Your comment" section of Event Details shows. */
+sealed interface EventCommentState {
+  /** No section: upcoming or ongoing event, group session, signed out, or not loaded. */
+  data object Hidden : EventCommentState
+
+  /** A past personal event's comment, or null when it has none ("No comment yet"). */
+  data class Shown(val text: String?) : EventCommentState
+
+  /** The study log could not be read; the section shows an error and no button. */
+  data object LoadFailed : EventCommentState
+}
+
 /**
  * UI state for the Event Details screen.
  *
@@ -71,6 +85,7 @@ data class EventMember(
  * @property isEventDeleted set to true when the event is successfully deleted, cleared by
  *   [EventDetailsViewModel.onEventDeletedHandled].
  * @property error failure category to display to the user, or null when there is none.
+ * @property comment state of the "Your comment" section.
  */
 data class EventDetailsUiState(
     val event: Event? = null,
@@ -80,6 +95,7 @@ data class EventDetailsUiState(
     val isEventDeleted: Boolean = false,
     val error: EventPlanningError? = null,
     val isUpdatingTasks: Boolean = false,
+    val comment: EventCommentState = EventCommentState.Hidden,
 ) {
   /** True while loading, deleting, or saving a checklist change. */
   val isBusy: Boolean
@@ -96,6 +112,7 @@ data class EventDetailsUiState(
  * @param eventsRepository repository storing personal events.
  * @param groupSessionsRepository repository storing shared group sessions.
  * @param profileRepository source of member usernames and pictures for group sessions.
+ * @param studyLogRepository source of the comment of past personal events.
  * @param clock provider for current time and time zone.
  * @param notificationScheduler cancels a deleted event's notifications; null uses the one of
  *   [SessionNotificationSchedulerProvider] at each call.
@@ -105,6 +122,7 @@ class EventDetailsViewModel(
     private val eventsRepository: EventsRepository,
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
+    private val studyLogRepository: StudyLogRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
@@ -348,6 +366,7 @@ class EventDetailsViewModelFactory(
     private val eventsRepository: EventsRepository,
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
+    private val studyLogRepository: StudyLogRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModelProvider.Factory {
   /**
@@ -364,6 +383,7 @@ class EventDetailsViewModelFactory(
         eventsRepository,
         groupSessionsRepository,
         profileRepository,
+        studyLogRepository,
         clock,
     )
         as T
@@ -383,5 +403,6 @@ fun eventDetailsViewModel(): EventDetailsViewModel =
                 eventsRepository = EventsRepositoryProvider.getRepository(),
                 groupSessionsRepository = GroupSessionsRepositoryProvider.getRepository(),
                 profileRepository = ProfileRepositoryProvider.getRepository(),
+                studyLogRepository = StudyLogRepositoryProvider.getRepository(),
             )
     )
