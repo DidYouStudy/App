@@ -67,7 +67,6 @@ class SettingsScreenTest {
           onEditUsernameClick = { events += "editUsername" },
           onChangeProfilePictureClick = { events += "changeProfilePicture" },
           onModifyPreferencesClick = { events += "preferences" },
-          onManageFriendsClick = { events += "friends" },
           onLogoutClick = { events += "logout" },
       )
     }
@@ -83,7 +82,6 @@ class SettingsScreenTest {
           viewModel = viewModel,
           onBackClick = { events += "back" },
           onModifyPreferencesClick = { events += "preferences" },
-          onManageFriendsClick = { events += "friends" },
       )
     }
   }
@@ -193,10 +191,6 @@ class SettingsScreenTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_preferences_button))
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.FRIENDS_BUTTON)
-        .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.settings_friends_button))
-    composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON)
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_logout_button))
@@ -264,16 +258,6 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun friendsButtonInvokesOnlyItsCallback() {
-    val events = mutableListOf<String>()
-    setStatelessContent(events)
-
-    composeTestRule.onNodeWithTag(SettingsScreenTestTags.FRIENDS_BUTTON).performClick()
-
-    assertEquals(listOf("friends"), events)
-  }
-
-  @Test
   fun logoutButtonInvokesOnlyTheLogoutCallback() {
     val events = mutableListOf<String>()
     setStatelessContent(events)
@@ -292,7 +276,6 @@ class SettingsScreenTest {
             SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
             SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
             SettingsScreenTestTags.PREFERENCES_BUTTON,
-            SettingsScreenTestTags.FRIENDS_BUTTON,
             SettingsScreenTestTags.LOGOUT_BUTTON,
         )
         .forEach { tag -> composeTestRule.onNodeWithTag(tag).performClick() }
@@ -311,10 +294,9 @@ class SettingsScreenTest {
 
     composeTestRule.onNodeWithTag(NavigationTestTags.GO_BACK_BUTTON).performClick()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.PREFERENCES_BUTTON).performClick()
-    composeTestRule.onNodeWithTag(SettingsScreenTestTags.FRIENDS_BUTTON).performClick()
 
     assertEquals(
-        listOf("back", "preferences", "friends"),
+        listOf("back", "preferences"),
         events,
     )
   }
