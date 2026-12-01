@@ -70,8 +70,17 @@ data class DashboardUiState(
     val currentSessions: List<CurrentSession> = emptyList(),
     val isLoading: Boolean = true,
     val error: DashboardViewModelError? = null,
+    val actionError: DashboardActionError? = null,
     val midnightDelay: Duration = 0.toDuration(DurationUnit.SECONDS),
 )
+
+/** Specific user action errors that can occur during time-tracking or task operations. */
+enum class DashboardActionError {
+  START_RECORDING_FAILED,
+  PAUSE_RECORDING_FAILED,
+  END_EVENT_FAILED,
+  SAVE_TASKS_FAILED,
+}
 
 /**
  * A dashboard session currently covering the injected clock time and its ring state.
@@ -155,6 +164,11 @@ class DashboardViewModel(
     retryRequest.update { it + 1 }
   }
 
+  /** Clears any active user action error state. */
+  fun clearActionError() {
+    _uiState.update { it.copy(actionError = null) }
+  }
+
   /** Updates today's date if midnight has passed. */
   fun updateToday(): LocalDate {
     val today = LocalDate.now(clock)
@@ -191,14 +205,18 @@ class DashboardViewModel(
     val now = clock.instant()
     viewModelScope.launch {
       val startResult = studyLogRepository.startInterval(studentId, target, now)
-      if (startResult.isSuccess && tasks.isNotEmpty()) {
-        studyLogRepository.saveTasks(studentId, target, tasks)
-      }
-      val updatedLog =
-          studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
-      if (updatedLog != null) {
-        latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
-        updateCurrentSessions()
+      if (startResult.isSuccess) {
+        if (tasks.isNotEmpty()) {
+          studyLogRepository.saveTasks(studentId, target, tasks)
+        }
+        val updatedLog =
+            studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+        if (updatedLog != null) {
+          latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
+          updateCurrentSessions()
+        }
+      } else {
+        _uiState.update { it.copy(actionError = DashboardActionError.START_RECORDING_FAILED) }
       }
     }
   }
@@ -223,14 +241,18 @@ class DashboardViewModel(
     val now = clock.instant()
     viewModelScope.launch {
       val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
-      if (stopResult.isSuccess && tasks.isNotEmpty()) {
-        studyLogRepository.saveTasks(studentId, target, tasks)
-      }
-      val updatedLog =
-          studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
-      if (updatedLog != null) {
-        latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
-        updateCurrentSessions()
+      if (stopResult.isSuccess) {
+        if (tasks.isNotEmpty()) {
+          studyLogRepository.saveTasks(studentId, target, tasks)
+        }
+        val updatedLog =
+            studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
+        if (updatedLog != null) {
+          latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
+          updateCurrentSessions()
+        }
+      } else {
+        _uiState.update { it.copy(actionError = DashboardActionError.PAUSE_RECORDING_FAILED) }
       }
     }
   }
@@ -252,7 +274,7 @@ class DashboardViewModel(
                 plannedStart = event.details.startsAt,
                 plannedEnd = event.details.endsAt,
             )
-        studyLogRepository.stopInterval(studentId, event.id, now)
+        val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
         if (tasks.isNotEmpty()) {
           studyLogRepository.saveTasks(studentId, target, tasks)
         }
@@ -269,6 +291,9 @@ class DashboardViewModel(
         if (updatedLog != null) {
           latestStudyLogs = latestStudyLogs + (target.eventId to updatedLog)
           updateCurrentSessions()
+        }
+        if (stopResult.isFailure) {
+          _uiState.update { it.copy(actionError = DashboardActionError.END_EVENT_FAILED) }
         }
       }
     }
@@ -298,8 +323,11 @@ class DashboardViewModel(
             plannedEnd = event.details.endsAt,
         )
     viewModelScope.launch {
-      eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
-      studyLogRepository.saveTasks(studentId, target, updatedTasks)
+      val updateResult = eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
+      val saveResult = studyLogRepository.saveTasks(studentId, target, updatedTasks)
+      if (updateResult.isFailure || saveResult.isFailure) {
+        _uiState.update { it.copy(actionError = DashboardActionError.SAVE_TASKS_FAILED) }
+      }
       val updatedLog =
           studyLogRepository.observeLog(studentId, target.eventId).firstOrNull()?.getOrNull()
       if (updatedLog != null) {

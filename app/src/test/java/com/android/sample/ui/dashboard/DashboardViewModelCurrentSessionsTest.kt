@@ -20,6 +20,8 @@ import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyInterval
+import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.studylog.StudyLogTarget
@@ -1257,6 +1259,178 @@ class DashboardViewModelCurrentSessionsTest {
     testScheduler.advanceUntilIdle()
 
     verify(mockStudyLogRepo, times(1)).saveTasks(any(), any(), any())
+  }
+
+  /** Failed startInterval sets actionError and clearActionError clears it. */
+  @Test
+  fun failedStartInterval_setsActionError() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Start failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(DashboardActionError.START_RECORDING_FAILED, viewModel.uiState.value.actionError)
+
+    viewModel.clearActionError()
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  /** Failed pauseInterval sets actionError. */
+  @Test
+  fun failedPauseInterval_setsActionError() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val runningLog =
+        StudyLog(
+            "math-1",
+            EventType.STUDY_SESSION,
+            "Math",
+            start,
+            end,
+            intervals = listOf(StudyInterval(start, null)),
+        )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Pause failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any()))
+        .thenReturn(flowOf(Result.success(runningLog)))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(DashboardActionError.PAUSE_RECORDING_FAILED, viewModel.uiState.value.actionError)
+  }
+
+  /** Failed endInterval sets actionError. */
+  @Test
+  fun failedEndInterval_setsActionError() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
+    whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("End failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = clock.currentInstant.plusSeconds(10)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(DashboardActionError.END_EVENT_FAILED, viewModel.uiState.value.actionError)
+  }
+
+  /** Failed saveTasks sets actionError. */
+  @Test
+  fun failedSaveTasks_setsActionError() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.saveTasks(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Save tasks failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(DashboardActionError.SAVE_TASKS_FAILED, viewModel.uiState.value.actionError)
   }
 
   private fun createViewModel(
