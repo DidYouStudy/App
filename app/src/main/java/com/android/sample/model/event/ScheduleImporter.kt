@@ -1,9 +1,11 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.event
 
 import java.io.IOException
 import java.io.InputStream
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -93,11 +95,22 @@ class ScheduleImporter(
             imported = toSave.size,
             skipped = report.skipped,
             incomplete = report.missingCalendarEnd,
+            subjects = distinctSubjects(incoming),
         )
     )
   }
 
   private companion object {
+    /**
+     * Returns the subjects of [events]: trimmed, non-blank, with case variants collapsed (the first
+     * spelling met wins) and sorted ignoring case.
+     */
+    fun distinctSubjects(events: List<PersonalEvent>): List<String> =
+        events
+            .mapNotNull { it.details.subject?.trim()?.takeIf(String::isNotEmpty) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .sortedWith(compareBy { it.lowercase(Locale.ROOT) })
+
     /**
      * Gives every event a key that depends only on the event itself: its `UID` (or, when missing,
      * its subject) plus its start time. Recurring entries share a `UID`, so the start time is what
@@ -121,5 +134,12 @@ class ScheduleImporter(
 /**
  * Outcome of an import: [imported] events were stored, [skipped] malformed entries were ignored,
  * and [incomplete] tells that the file lacks its closing `END:VCALENDAR` line (probably cut off).
+ * [subjects] lists the distinct subjects of the imported events (trimmed, case variants collapsed,
+ * sorted ignoring case); it is empty when no event names a subject.
  */
-data class ImportSummary(val imported: Int, val skipped: Int, val incomplete: Boolean = false)
+data class ImportSummary(
+    val imported: Int,
+    val skipped: Int,
+    val incomplete: Boolean = false,
+    val subjects: List<String> = emptyList(),
+)
