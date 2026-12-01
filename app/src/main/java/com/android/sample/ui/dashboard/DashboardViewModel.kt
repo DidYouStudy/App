@@ -16,7 +16,6 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
-import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
@@ -725,13 +724,7 @@ class DashboardViewModelFactory(
         trackedSubjectRepository =
             trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository(),
         studyLogRepository = studyLogRepository ?: StudyLogRepositoryProvider.getRepository(),
-        eventsRepository =
-            eventsRepository
-                ?: try {
-                  EventsRepositoryProvider.getRepository()
-                } catch (_: Exception) {
-                  InMemoryEventsRepository()
-                },
+        eventsRepository = eventsRepository ?: EventsRepositoryProvider.getRepository(),
     )
         as T
   }

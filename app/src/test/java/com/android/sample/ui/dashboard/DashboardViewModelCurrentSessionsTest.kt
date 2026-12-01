@@ -9,6 +9,7 @@ import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.InMemoryEventsRepository
@@ -83,6 +84,7 @@ class DashboardViewModelCurrentSessionsTest {
     preferencesRepository = RecordingPreferencesRepository()
     trackedSubjectRepository = InMemoryTrackedSubjectRepository()
     studyLogRepository = InMemoryStudyLogRepository()
+    EventsRepositoryProvider.setRepository(eventsRepository)
     TrackedSubjectRepositoryProvider.setRepository(trackedSubjectRepository)
     StudyLogRepositoryProvider.setRepository(studyLogRepository)
     ticks = MutableSharedFlow()
@@ -93,6 +95,7 @@ class DashboardViewModelCurrentSessionsTest {
   @After
   fun tearDown() {
     Dispatchers.resetMain()
+    EventsRepositoryProvider.setRepository(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
     StudyLogRepositoryProvider.setRepository(null)
   }
