@@ -251,16 +251,47 @@ class SettingsViewModel(
    * @param uri location of the picked image, or null when nothing was picked.
    */
   fun onPictureSelected(uri: String?) {
-    if (uri == null || _uiState.value.isUploadingPicture) return
+    if (uri == null) return
+    changePicture(SettingsError.UPLOAD_PICTURE_FAILED) { userId -> uploadPicture(userId, uri) }
+  }
+
+  /**
+   * Runs [change], a write to the signed-in user's profile picture, while the state shows it as in
+   * progress. Does nothing while a previous change is still running.
+   *
+   * The write is bounded by [runOnlineWrite], so it also fails when the device goes offline or it
+   * takes too long. Any failure, whether returned or thrown, is reported as [failureError] and the
+   * previous URL is kept; so is it when nobody is signed in. If the signed-in account changes
+   * during the write, the result belongs to the previous user and is not written to the state.
+   *
+   * @param failureError the error shown when the change fails.
+   * @param change the write for the given user ID; returns the URL the state shows once it
+   *   succeeds, or null for no picture.
+   */
+  private fun changePicture(
+      failureError: SettingsError,
+      change: suspend (userId: String) -> Result<String?>,
+  ) {
+    if (_uiState.value.isUploadingPicture) return
     val userId = authRepository.currentUserId
     if (userId == null) {
-      _uiState.update { it.copy(error = SettingsError.UPLOAD_PICTURE_FAILED) }
+      _uiState.update { it.copy(error = failureError) }
       return
     }
     _uiState.update { it.copy(isUploadingPicture = true) }
     viewModelScope.launch {
-      // Bounded, so an offline or stalled upload cannot keep the spinner running.
-      val result = runOnlineWrite(connectivityObserver) { uploadPicture(userId, uri) }
+      // Bounded, so an offline or stalled write cannot keep the spinner running.
+      val result =
+          runOnlineWrite(connectivityObserver) {
+            try {
+              change(userId)
+            } catch (exception: CancellationException) {
+              throw exception
+            } catch (exception: Exception) {
+              // The steps should return their failures; one that throws must not crash the app.
+              Result.failure(exception)
+            }
+          }
       // Users see only the translated message; the cause goes to the log for debugging.
       result.exceptionOrNull()?.let { Log.w(TAG, "Failed to change the profile picture", it) }
       if (authRepository.currentUserId != userId) return@launch
@@ -269,9 +300,7 @@ class SettingsViewModel(
             onSuccess = { url ->
               state.copy(profilePictureUrl = url, isUploadingPicture = false, error = null)
             },
-            onFailure = {
-              state.copy(isUploadingPicture = false, error = SettingsError.UPLOAD_PICTURE_FAILED)
-            },
+            onFailure = { state.copy(isUploadingPicture = false, error = failureError) },
         )
       }
     }
@@ -284,32 +313,26 @@ class SettingsViewModel(
    *
    * @param userId authentication ID of the user whose picture is replaced.
    * @param uri location of the picked image.
-   * @return the new picture URL, or the failure of a step, whether returned or thrown.
+   * @return the new picture URL, or the failure a step returned; what a step throws is left to
+   *   [changePicture].
    * @throws CancellationException when the coroutine is cancelled, also by the time limit.
    */
   private suspend fun uploadPicture(userId: String, uri: String): Result<String> {
-    return try {
-      val jpegBytes =
-          imageCompressor.compress(uri).getOrElse {
-            return Result.failure(it)
-          }
-      // By userId, not from the screen, which may show another account by now.
-      val profile =
-          profileRepository.getProfile(userId).getOrElse {
-            return Result.failure(it)
-          }
-      val currentUrl = profile?.profilePictureUrl
-      val url =
-          profilePictureRepository.uploadProfilePicture(userId, jpegBytes, currentUrl).getOrElse {
-            return Result.failure(it)
-          }
-      profileRepository.updateProfilePictureUrl(userId, url).map { url }
-    } catch (exception: CancellationException) {
-      throw exception
-    } catch (exception: Exception) {
-      // The steps should return their failures; one that throws must not crash the app.
-      Result.failure(exception)
-    }
+    val jpegBytes =
+        imageCompressor.compress(uri).getOrElse {
+          return Result.failure(it)
+        }
+    // By userId, not from the screen, which may show another account by now.
+    val profile =
+        profileRepository.getProfile(userId).getOrElse {
+          return Result.failure(it)
+        }
+    val currentUrl = profile?.profilePictureUrl
+    val url =
+        profilePictureRepository.uploadProfilePicture(userId, jpegBytes, currentUrl).getOrElse {
+          return Result.failure(it)
+        }
+    return profileRepository.updateProfilePictureUrl(userId, url).map { url }
   }
 
   /** Opens the "Edit username" dialog pre-filled with the current username. */
