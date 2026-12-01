@@ -192,7 +192,7 @@ class DashboardViewModel(
     if (!currentCard.canRecord || currentCard.isBlockedByOtherRunning || currentCard.isRecording)
         return
 
-    val tasks = currentCard.tasks.ifEmpty { event.tasks }
+    val tasks = event.tasks
     val target = event.toStudyLogTarget()
     val now = clock.instant()
     viewModelScope.launch {
@@ -215,7 +215,7 @@ class DashboardViewModel(
         _uiState.value.currentSessions.firstOrNull { it.session.id == eventId } ?: return
     if (!currentCard.isRecording) return
 
-    val tasks = currentCard.tasks
+    val tasks = event.tasks
     val target = event.toStudyLogTarget()
     val now = clock.instant()
     viewModelScope.launch {
@@ -234,13 +234,18 @@ class DashboardViewModel(
   fun endEvent(eventId: String) {
     val studentId = observedStudentId ?: return
     val event = latestEvents.firstOrNull { it.id == eventId } ?: return
-    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
-    val tasks = (event as? PersonalEvent)?.tasks ?: currentCard?.tasks ?: emptyList()
+    val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
     val now = clock.instant()
     viewModelScope.launch {
       if (event is PersonalEvent) {
         val target = event.toStudyLogTarget()
-        val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
+        var hasError = false
+        if (latestStudyLogs[event.id]?.isRunning == true) {
+          val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
+          if (stopResult.isFailure) {
+            hasError = true
+          }
+        }
         if (tasks.isNotEmpty()) {
           studyLogRepository.saveTasks(studentId, target, tasks)
         }
@@ -248,11 +253,15 @@ class DashboardViewModel(
           val endsAt =
               now.truncatedTo(ChronoUnit.MINUTES).takeIf { it.isAfter(event.details.startsAt) }
                   ?: now
-          eventsRepository.saveEvent(
-              event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
-          )
+          val saveResult =
+              eventsRepository.saveEvent(
+                  event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
+              )
+          if (saveResult.isFailure) {
+            hasError = true
+          }
         }
-        if (stopResult.isFailure) {
+        if (hasError) {
           _uiState.update { it.copy(actionError = DashboardActionError.END_EVENT_FAILED) }
         }
       }
@@ -583,8 +592,7 @@ class DashboardViewModel(
       val log = latestStudyLogs[event.id]
       val canRecord =
           event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
-      val tasks =
-          log?.tasks?.takeIf { it.isNotEmpty() } ?: (event as? PersonalEvent)?.tasks ?: emptyList()
+      val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
           session = toDashboardSession(event),

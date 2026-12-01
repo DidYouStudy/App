@@ -1063,6 +1063,37 @@ class DashboardViewModelCurrentSessionsTest {
     assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
   }
 
+  /** End event after a Pause ends the event without reporting an error. */
+  @Test
+  fun endAfterPauseHasNoError() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    clock.currentInstant = start.plusSeconds(35 * 60)
+    viewModel.pauseRecording("math-1")
+    testScheduler.advanceUntilIdle()
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(
+        start.plusSeconds(40 * 60),
+        eventsRepository.getEvent("alice", "math-1").getOrThrow().details.endsAt,
+    )
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
   /** toggleTask signed out does nothing. */
   @Test
   fun toggleTask_signedOut_doesNothing() = runTest {
@@ -1366,11 +1397,21 @@ class DashboardViewModelCurrentSessionsTest {
             start,
         )
     )
+    val runningLog =
+        StudyLog(
+            "math-1",
+            EventType.STUDY_SESSION,
+            "Math",
+            start,
+            end,
+            intervals = listOf(StudyInterval(start, null)),
+        )
     val mockStudyLogRepo = mock<StudyLogRepository>()
     whenever(mockStudyLogRepo.startInterval(any(), any(), any())).thenReturn(Result.success(Unit))
     whenever(mockStudyLogRepo.stopInterval(any(), any(), any()))
         .thenReturn(Result.failure(RuntimeException("End failed")))
-    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+    whenever(mockStudyLogRepo.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.success(listOf(runningLog))))
 
     val viewModel =
         DashboardViewModel(
