@@ -40,9 +40,18 @@ val EventTypeProjectDark = Color(0xFF8B4210)
 val EventTypeExamDark = Color(0xFF8C1D18)
 val EventTypeOtherDark = Color(0xFF424242)
 
-/** Returns a theme-adaptive background color for the given [EventType]. */
+/**
+ * Returns a theme-adaptive background color for the given [EventType].
+ *
+ * @param type Event type to color.
+ * @param darkTheme Whether to use the dark palette; defaults to the appearance provided by
+ *   [DidYouStudyTheme] through [LocalDarkTheme], or to the device setting outside of it.
+ */
 @Composable
-fun eventColor(type: EventType, darkTheme: Boolean = isSystemInDarkTheme()): Color {
+fun eventColor(
+    type: EventType,
+    darkTheme: Boolean = LocalDarkTheme.current ?: isSystemInDarkTheme(),
+): Color {
   return if (darkTheme) {
     when (type) {
       EventType.STUDY_SESSION -> EventTypeStudySessionDark
@@ -70,9 +79,14 @@ fun eventColor(type: EventType, darkTheme: Boolean = isSystemInDarkTheme()): Col
 val EventType.color: Color
   @Composable get() = eventColor(this)
 
-/** Returns a theme-adaptive text/icon color for content displayed on top of an [eventColor]. */
+/**
+ * Returns a theme-adaptive text/icon color for content displayed on top of an [eventColor].
+ *
+ * @param darkTheme Whether to use the dark palette; defaults to the appearance provided by
+ *   [DidYouStudyTheme] through [LocalDarkTheme], or to the device setting outside of it.
+ */
 @Composable
-fun onEventColor(darkTheme: Boolean = isSystemInDarkTheme()): Color {
+fun onEventColor(darkTheme: Boolean = LocalDarkTheme.current ?: isSystemInDarkTheme()): Color {
   return if (darkTheme) Color.White else Color(0xFF1D1B20)
 }
 
