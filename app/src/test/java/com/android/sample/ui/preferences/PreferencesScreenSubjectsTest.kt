@@ -23,6 +23,9 @@ import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectError
+import com.android.sample.model.subject.TrackedSubjectException
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +72,7 @@ class PreferencesScreenSubjectsTest {
   }
 
   /** Opens the screen in edit mode, where Save only enables once something changed. */
-  private fun launch() {
+  private fun launch(subjects: TrackedSubjectRepository = tracked) {
     val preferences = mock(PreferencesRepository::class.java)
     runBlocking {
       `when`(preferences.getPreferences(userId))
@@ -78,7 +81,7 @@ class PreferencesScreenSubjectsTest {
     }
     val auth = TestAuthRepository()
     auth.currentUser.value = UserAccount(userId, null, null, null)
-    val viewModel = PreferencesViewModel(preferences, auth, tracked)
+    val viewModel = PreferencesViewModel(preferences, auth, subjects)
     composeTestRule.setContent {
       PreferencesScreen(
           viewModel = viewModel,
@@ -216,5 +219,25 @@ class PreferencesScreenSubjectsTest {
     composeTestRule.onNodeWithTag(Tags.subjectCard("Subject 7")).activate()
 
     composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(49, 50))
+  }
+
+  @Test
+  fun save_whenSubjectsFail_showsAnErrorAndStaysOpenWithTheDraft() = runTest {
+    val failing =
+        object : TrackedSubjectRepository by tracked {
+          override suspend fun saveDecisions(ownerId: String, decisions: Map<String, Boolean>) =
+              Result.failure<Unit>(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE))
+        }
+    launch(failing)
+    addSubject("Chemistry")
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+
+    composeTestRule
+        .onNodeWithTag(Tags.SUBJECTS_SAVE_ERROR)
+        .performScrollTo()
+        .assertTextEquals(context.getString(R.string.preferences_subjects_save_failed))
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Chemistry")).assertExists()
+    assertEquals(0, saved)
   }
 }

@@ -179,16 +179,3 @@ private fun TrackedSubjectsSectionPreview() {
     )
   }
 }
-
-@Preview
-@Composable
-private fun TrackedSubjectsSectionEmptyPreview() {
-  MaterialTheme {
-    TrackedSubjectsSection(
-        subjects = emptyList(),
-        onAdd = { true },
-        onToggle = {},
-        modifier = Modifier.padding(Spacing.large),
-    )
-  }
-}

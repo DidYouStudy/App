@@ -279,6 +279,17 @@ class ScheduleImportViewModelTest {
     assertEquals(0, saves)
   }
 
+  @Test
+  fun importSchedule_withoutSubjects_savesNothing() = runTest {
+    val noSubject = validIcs.replace("SUMMARY:Algebra\n", "").replace("Cours", "Unknown")
+
+    viewModel.importSchedule { ByteArrayInputStream(noSubject.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertEquals(0, decisions().decidedCount)
+  }
+
   private fun viewModelWith(subjects: TrackedSubjectRepository) =
       ScheduleImportViewModel(ScheduleImporter(InMemoryEventsRepository()), auth, subjects)
 

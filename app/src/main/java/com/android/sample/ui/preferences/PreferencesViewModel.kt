@@ -149,8 +149,8 @@ class PreferencesViewModel(
   private fun stageSubject(item: TrackedSubjectItem) {
     val key = SubjectCatalogFirestoreMapper.key(item.spelling)
     val stored = storedDecisions.value.decisions[key]
-    val unchanged =
-        stored != null && stored.spelling == item.spelling && stored.tracked == item.tracked
+    // The spelling never changes here (see addSubject), so only the flag tells an edit apart.
+    val unchanged = stored != null && stored.tracked == item.tracked
     edits.update { if (unchanged) it - key else it + (key to item) }
     _subjectsSaveFailed.value = false
   }
