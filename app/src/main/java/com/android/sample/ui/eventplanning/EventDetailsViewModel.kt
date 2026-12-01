@@ -137,7 +137,10 @@ class EventDetailsViewModel(
   init {
     viewModelScope.launch {
       try {
-        authRepository.currentUser.collect { user -> if (user == null) clearComment() }
+        authRepository.currentUser.collect { user ->
+          // Logout clears the back stack and destroys this ViewModel; hide any section still shown.
+          if (user == null) clearComment()
+        }
       } catch (exception: CancellationException) {
         throw exception
       } catch (exception: Exception) {
@@ -161,12 +164,13 @@ class EventDetailsViewModel(
     val displayed = _uiState.value.event
     if (!refresh && displayed?.id == eventId && displayed.kind() == kind) return
 
-    clearComment()
+    if (displayed?.id != eventId || displayed.kind() != kind) clearComment()
     _uiState.update { it.copy(isLoading = true, error = null) }
     viewModelScope.launch {
       try {
         val ownerId = authRepository.currentUser.first()?.uid
         if (ownerId == null) {
+          clearComment()
           _uiState.update {
             it.copy(isLoading = false, error = EventPlanningError.NO_SIGNED_IN_USER)
           }
@@ -193,6 +197,7 @@ class EventDetailsViewModel(
             it.copy(event = event, members = emptyList(), isLoading = false, error = null)
           }
           if (event.details.endsAt <= clock.instant()) observeComment(ownerId, event.id)
+          else clearComment()
         }
         .onFailure { exception -> publishLoadFailure(exception) }
   }
@@ -240,6 +245,7 @@ class EventDetailsViewModel(
     groupSessionsRepository
         .getSession(eventId)
         .onSuccess { session ->
+          clearComment()
           val members = resolveMembers(session, ownerId)
           _uiState.update {
             it.copy(event = session, members = members, isLoading = false, error = null)
@@ -272,7 +278,6 @@ class EventDetailsViewModel(
 
   /** Clears the displayed event and members and shows the error mapped from [exception]. */
   private fun publishLoadFailure(exception: Throwable) {
-    if (exception is CancellationException) throw exception
     clearComment()
     _uiState.update {
       it.copy(
