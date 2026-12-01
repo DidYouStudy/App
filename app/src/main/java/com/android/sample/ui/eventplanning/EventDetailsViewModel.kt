@@ -27,6 +27,7 @@ import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -122,6 +123,7 @@ class EventDetailsViewModel(
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
+  private var commentJob: Job? = null
   private val _uiState = MutableStateFlow(EventDetailsUiState())
   /** Current state of the event details UI. */
   val uiState: StateFlow<EventDetailsUiState> = _uiState.asStateFlow()
@@ -130,7 +132,7 @@ class EventDetailsViewModel(
   init {
     viewModelScope.launch {
       try {
-        authRepository.currentUser.collect {}
+        authRepository.currentUser.collect { user -> if (user == null) clearComment() }
       } catch (exception: CancellationException) {
         throw exception
       } catch (exception: Exception) {
@@ -154,6 +156,7 @@ class EventDetailsViewModel(
     val displayed = _uiState.value.event
     if (!refresh && displayed?.id == eventId && displayed.kind() == kind) return
 
+    clearComment()
     _uiState.update { it.copy(isLoading = true, error = null) }
     viewModelScope.launch {
       try {
@@ -184,8 +187,47 @@ class EventDetailsViewModel(
           _uiState.update {
             it.copy(event = event, members = emptyList(), isLoading = false, error = null)
           }
+          if (event.details.endsAt <= clock.instant()) observeComment(ownerId, event.id)
         }
         .onFailure { exception -> publishLoadFailure(exception) }
+  }
+
+  /** Observes the comment of a past personal event without affecting event loading errors. */
+  private fun observeComment(ownerId: String, eventId: String) {
+    commentJob?.cancel()
+    commentJob = viewModelScope.launch {
+      try {
+        studyLogRepository.observeLog(ownerId, eventId).collect { result ->
+          result.fold(
+              onSuccess = { log ->
+                _uiState.update {
+                  it.copy(
+                      comment =
+                          EventCommentState.Shown(
+                              log?.comment?.takeIf { text -> text.isNotBlank() }
+                          )
+                  )
+                }
+              },
+              onFailure = { exception ->
+                if (exception is CancellationException) throw exception
+                _uiState.update { it.copy(comment = EventCommentState.LoadFailed) }
+              },
+          )
+        }
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        _uiState.update { it.copy(comment = EventCommentState.LoadFailed) }
+      }
+    }
+  }
+
+  /** Stops observing and hides any comment from the previous event. */
+  private fun clearComment() {
+    commentJob?.cancel()
+    commentJob = null
+    _uiState.update { it.copy(comment = EventCommentState.Hidden) }
   }
 
   /** Reads a group session, resolves its member usernames, and publishes both in one update. */
@@ -225,6 +267,8 @@ class EventDetailsViewModel(
 
   /** Clears the displayed event and members and shows the error mapped from [exception]. */
   private fun publishLoadFailure(exception: Throwable) {
+    if (exception is CancellationException) throw exception
+    clearComment()
     _uiState.update {
       it.copy(
           event = null,
@@ -254,6 +298,7 @@ class EventDetailsViewModel(
       try {
         val ownerId = authRepository.currentUser.first()?.uid
         if (ownerId == null) {
+          clearComment()
           _uiState.update {
             it.copy(isDeleting = false, error = EventPlanningError.NO_SIGNED_IN_USER)
           }
@@ -262,6 +307,7 @@ class EventDetailsViewModel(
         eventsRepository
             .deleteEvent(ownerId, currentEvent.id)
             .onSuccess {
+              clearComment()
               _uiState.update {
                 it.copy(
                     event = null,

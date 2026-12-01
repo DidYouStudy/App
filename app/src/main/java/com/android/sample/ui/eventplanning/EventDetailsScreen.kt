@@ -34,6 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -156,6 +157,11 @@ fun EventDetailsScreen(
       },
       onDelete = viewModel::deleteEvent,
       isOffline = isOffline,
+      comment = uiState.comment,
+      onEditComment = {
+        val state = viewModel.uiState.value
+        if (!state.isBusy) state.event?.let { onEditComment(it.id) }
+      },
   )
 }
 
@@ -217,6 +223,8 @@ internal fun EventDetailsStateless(
                   display = display,
                   tasksEnabled = !isBusy,
                   onToggleTask = onToggleTask,
+                  comment = comment,
+                  onEditComment = onEditComment,
               )
           isLoading ->
               CircularProgressIndicator(
@@ -243,11 +251,14 @@ internal fun EventDetailsStateless(
   }
 }
 
+/** Displays the event metadata, tasks, participants, and personal comment. */
 @Composable
 private fun EventDetailsBody(
     display: EventDetailsDisplay,
     tasksEnabled: Boolean,
     onToggleTask: (Int) -> Unit,
+    comment: EventCommentState,
+    onEditComment: () -> Unit,
 ) {
   Column(
       modifier =
@@ -325,6 +336,56 @@ private fun EventDetailsBody(
           }
         }
       }
+    }
+    if (!display.isGroupSession && comment != EventCommentState.Hidden) {
+      EventDetailsComment(comment, tasksEnabled, onEditComment)
+    }
+  }
+}
+
+/** Shows a past personal event's comment or its loading error. */
+@Composable
+private fun EventDetailsComment(
+    comment: EventCommentState,
+    enabled: Boolean,
+    onEditComment: () -> Unit,
+) {
+  LabeledSection(
+      label = stringResource(R.string.event_details_comment_label),
+      labelTag = EventDetailsScreenTestTags.COMMENT_LABEL,
+  ) {
+    when (comment) {
+      is EventCommentState.Shown -> {
+        Text(
+            text = comment.text ?: stringResource(R.string.event_details_comment_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier.testTag(
+                    if (comment.text == null) EventDetailsScreenTestTags.COMMENT_EMPTY
+                    else EventDetailsScreenTestTags.COMMENT_TEXT
+                ),
+        )
+        TextButton(
+            onClick = onEditComment,
+            enabled = enabled,
+            modifier = Modifier.testTag(EventDetailsScreenTestTags.COMMENT_BUTTON),
+        ) {
+          Text(
+              stringResource(
+                  if (comment.text == null) R.string.event_details_comment_add
+                  else R.string.event_details_comment_edit
+              )
+          )
+        }
+      }
+      EventCommentState.LoadFailed ->
+          Text(
+              text = stringResource(R.string.event_details_comment_error),
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.testTag(EventDetailsScreenTestTags.COMMENT_LOAD_ERROR),
+          )
+      EventCommentState.Hidden -> Unit
     }
   }
 }
@@ -524,5 +585,24 @@ internal fun GroupSessionEventDetailsPreview() {
 )
 @Composable
 internal fun EventDetailsWithCommentPreview() {
-  TODO("Render the past event with a comment")
+  DidYouStudyTheme(dynamicColor = false) {
+    EventDetailsStateless(
+        display =
+            EventDetailsDisplay(
+                type = EventType.entries.first(),
+                title = "Algebra",
+                dateLabel = "Nov 2, 2026",
+                startTimeLabel = "10:15",
+                endTimeLabel = "12:00",
+                location = "CM5",
+                description = "Exercise session focusing on the new concepts of week 8.",
+                tasks =
+                    listOf(
+                        EventTaskDisplay("Solve exercises 12, 13", false),
+                        EventTaskDisplay("Read chapter 3 of textbook", false),
+                    ),
+            ),
+        comment = EventCommentState.Shown("Felt focused, finished exercises 12 and 13."),
+    )
+  }
 }
