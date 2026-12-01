@@ -235,6 +235,9 @@ class DashboardViewModel(
     val studentId = observedStudentId ?: return
     val event = latestEvents.firstOrNull { it.id == eventId } ?: return
     val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
+    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
+    val shouldSaveLogSnapshot =
+        (currentCard?.canRecord == true || latestStudyLogs[event.id] != null) && tasks.isNotEmpty()
     val now = clock.instant()
     viewModelScope.launch {
       if (event is PersonalEvent) {
@@ -246,7 +249,7 @@ class DashboardViewModel(
             hasError = true
           }
         }
-        if (tasks.isNotEmpty()) {
+        if (shouldSaveLogSnapshot) {
           studyLogRepository.saveTasks(studentId, target, tasks)
         }
         if (now.isAfter(event.details.startsAt) && now.isBefore(event.details.endsAt)) {
@@ -274,6 +277,9 @@ class DashboardViewModel(
     val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
     if (taskIndex !in event.tasks.indices) return
 
+    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
+    val shouldSaveLogSnapshot = currentCard?.canRecord == true || latestStudyLogs[event.id] != null
+
     val now = clock.instant()
     val updatedTasks =
         event.tasks.mapIndexed { idx, task ->
@@ -286,8 +292,14 @@ class DashboardViewModel(
     val target = event.toStudyLogTarget()
     viewModelScope.launch {
       val updateResult = eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
-      val saveResult = studyLogRepository.saveTasks(studentId, target, updatedTasks)
-      if (updateResult.isFailure || saveResult.isFailure) {
+      var logSaveFailed = false
+      if (shouldSaveLogSnapshot) {
+        val saveResult = studyLogRepository.saveTasks(studentId, target, updatedTasks)
+        if (saveResult.isFailure) {
+          logSaveFailed = true
+        }
+      }
+      if (updateResult.isFailure || logSaveFailed) {
         _uiState.update { it.copy(actionError = DashboardActionError.SAVE_TASKS_FAILED) }
       }
     }

@@ -54,6 +54,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -1472,6 +1473,45 @@ class DashboardViewModelCurrentSessionsTest {
     testScheduler.advanceUntilIdle()
 
     assertEquals(DashboardActionError.SAVE_TASKS_FAILED, viewModel.uiState.value.actionError)
+  }
+
+  /** Untracked sessions update eventsRepository tasks without creating empty study logs. */
+  @Test
+  fun toggleTask_untrackedSession_updatesEventsRepositoryWithoutSavingLogSnapshot() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to false))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+            tasks = listOf(EventTask("Read chapter 1")),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.success(emptyList())))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = mockStudyLogRepo,
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.toggleTask("math-1", 0)
+    testScheduler.advanceUntilIdle()
+
+    val stored = eventsRepository.getEvent("alice", "math-1").getOrThrow().tasks
+    assertTrue(stored[0].isCompleted)
+    verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
   }
 
   private fun createViewModel(
