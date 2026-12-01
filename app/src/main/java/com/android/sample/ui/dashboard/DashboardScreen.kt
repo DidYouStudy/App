@@ -3,6 +3,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.dashboard
 
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.Tab
 import com.android.sample.ui.sharedComponents.AddFabMenu
 import com.android.sample.ui.sharedComponents.MainTopAppBar
+import com.android.sample.ui.sharedComponents.rememberIsOffline
 import com.android.sample.ui.sharedComponents.rememberNotImplementedToast
 import com.android.sample.ui.theme.Spacing
 import kotlinx.coroutines.delay
@@ -67,6 +69,7 @@ fun DashboardScreen(
     },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
   // Refresh today's date and sessions at midnight when resumed
@@ -90,6 +93,7 @@ fun DashboardScreen(
       onEventClick = onEventClick,
       onGroupSessionClick = onGroupSessionClick,
       onEventCardClick = onEventCardClick,
+      isOffline = isOffline,
   )
 }
 
@@ -103,6 +107,7 @@ fun DashboardScreen(
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
+ * @param isOffline whether to show the offline banner under the top bar.
  */
 @Composable
 fun DashboardScreen(
@@ -114,10 +119,12 @@ fun DashboardScreen(
     onEventCardClick: (String) -> Unit = { eventId ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
+    isOffline: Boolean = false,
 ) {
   Scaffold(
       topBar = {
         MainTopAppBar(
+            isOffline = isOffline,
             title = stringResource(R.string.dashboard_title),
             onProfileClick = { navigationActions?.navigateTo(Screen.Settings) },
         )

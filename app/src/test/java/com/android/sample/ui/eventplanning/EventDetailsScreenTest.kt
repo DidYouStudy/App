@@ -4,6 +4,9 @@
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertCountEquals
@@ -27,10 +30,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.connectivity.withSharedConnectivity
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.profile.FakeProfileRepository
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -733,5 +738,37 @@ class EventDetailsScreenTest {
         .assertIsDisplayed()
     assertFalse(events.contains("back"))
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+  }
+
+  /** The stateless details screen shows the banner from [isOffline] alone. */
+  @Test
+  fun eventDetailsShowsOfflineBannerOnlyWhileIsOfflineIsSet() {
+    var isOffline by mutableStateOf(true)
+    composeTestRule.setContent {
+      EventDetailsStateless(display = sampleDisplay(), isOffline = isOffline)
+    }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    isOffline = false
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  }
+
+  /** The stateful screen reads the shared connectivity and passes it down as the offline flag. */
+  @Test
+  fun statefulScreenShowsOfflineBannerOnlyWhileTheSharedObserverIsOffline() {
+    withSharedConnectivity(initialOnline = false) { connectivity ->
+      stubGetEvent(Result.success(samplePersonalEvent()))
+      setStatefulContent(createViewModel())
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+      connectivity.isOnline.value = true
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+    }
   }
 }
