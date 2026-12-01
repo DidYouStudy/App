@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.navigation
 
 import androidx.activity.ComponentActivity
@@ -907,6 +908,9 @@ private class FakeProfilePictureRepository : ProfilePictureRepository {
       jpegBytes: ByteArray,
       currentUrl: String?,
   ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+  override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
+      Result.failure(UnsupportedOperationException("Not needed in this test"))
 }
 
 private class FakeProfileRepository : ProfileRepository {
