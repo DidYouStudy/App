@@ -35,6 +35,7 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.profile.FakeProfileRepository
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -135,6 +136,7 @@ class EventDetailsScreenTest {
           eventsRepository,
           InMemoryGroupSessionsRepository(),
           FakeProfileRepository(),
+          InMemoryStudyLogRepository(),
       )
 
   private fun stubGetEvent(result: Result<PersonalEvent>) {
@@ -370,6 +372,7 @@ class EventDetailsScreenTest {
             eventsRepository,
             InMemoryGroupSessionsRepository(),
             FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
         )
     composeTestRule.setContent {
       EventDetailsScreen(eventId = "missing", kind = EventKind.GROUP_SESSION, viewModel = viewModel)
@@ -408,6 +411,7 @@ class EventDetailsScreenTest {
             eventsRepository,
             groupSessions,
             FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
         )
     composeTestRule.setContent {
       EventDetailsScreen(
@@ -601,7 +605,14 @@ class EventDetailsScreenTest {
     profiles.setUsername("bob", "Bob")
     val session = sampleGroupSession(createdBy = USER_ID, memberIds = listOf(USER_ID, "bob"))
     runBlocking { groupSessions.saveSession(USER_ID, session).getOrThrow() }
-    val viewModel = EventDetailsViewModel(authRepository, eventsRepository, groupSessions, profiles)
+    val viewModel =
+        EventDetailsViewModel(
+            authRepository,
+            eventsRepository,
+            groupSessions,
+            profiles,
+            InMemoryStudyLogRepository(),
+        )
 
     composeTestRule.setContent {
       EventDetailsScreen(

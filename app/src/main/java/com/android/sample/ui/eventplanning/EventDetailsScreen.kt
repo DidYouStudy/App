@@ -82,6 +82,11 @@ object EventDetailsScreenTestTags {
   const val DELETE_BUTTON = "eventDetailsDeleteButton"
   const val DELETE_PROGRESS = "eventDetailsDeleteProgress"
   const val SNACKBAR = "eventDetailsSnackbar"
+  const val COMMENT_LABEL = "eventDetailsCommentLabel"
+  const val COMMENT_TEXT = "eventDetailsCommentText"
+  const val COMMENT_EMPTY = "eventDetailsCommentEmpty"
+  const val COMMENT_LOAD_ERROR = "eventDetailsCommentLoadError"
+  const val COMMENT_BUTTON = "eventDetailsCommentButton"
 
   fun taskCheckbox(index: Int) = "$TASK_CHECKBOX_PREFIX$index"
 
@@ -96,6 +101,7 @@ object EventDetailsScreenTestTags {
  * @param kind Kind of event to load.
  * @param onNavigateBack invoked on back press and after a successful delete.
  * @param onEdit invoked with the loaded event's ID and kind when the edit button is pressed.
+ * @param onEditComment invoked with the event's ID when "Add comment" or "Edit comment" is pressed.
  * @param viewModel Loads and manages the displayed event.
  */
 @Composable
@@ -104,6 +110,7 @@ fun EventDetailsScreen(
     kind: EventKind = EventKind.PERSONAL,
     onNavigateBack: () -> Unit = {},
     onEdit: (String, EventKind) -> Unit = { _, _ -> },
+    onEditComment: (String) -> Unit = {},
     viewModel: EventDetailsViewModel = eventDetailsViewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -157,6 +164,8 @@ fun EventDetailsScreen(
  *
  * @param fallbackActions Actions to show disabled when there is no display data.
  * @param isOffline Whether to show the offline banner under the top bar.
+ * @param comment what the "Your comment" section shows.
+ * @param onEditComment called by the "Add comment" / "Edit comment" button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +181,8 @@ internal fun EventDetailsStateless(
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     isOffline: Boolean = false,
+    comment: EventCommentState = EventCommentState.Hidden,
+    onEditComment: () -> Unit = {},
 ) {
   Scaffold(
       modifier = Modifier.testTag(EventDetailsScreenTestTags.SCREEN),
@@ -498,4 +509,20 @@ internal fun GroupSessionEventDetailsPreview() {
             ),
     )
   }
+}
+
+/** Previews a past personal event with a saved comment, in both themes. */
+@Preview(
+    name = "With comment light",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "With comment dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+internal fun EventDetailsWithCommentPreview() {
+  TODO("Render the past event with a comment")
 }
