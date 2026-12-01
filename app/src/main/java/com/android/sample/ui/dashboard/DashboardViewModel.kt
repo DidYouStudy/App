@@ -34,6 +34,7 @@ import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
 import java.time.Duration as JavaDuration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -331,9 +332,16 @@ class DashboardViewModel(
         showLoadError()
       }
     }
-    viewModelScope.launch { minuteTicks.collect { updateCurrentSessions() } }
+    viewModelScope.launch {
+      minuteTicks.collect {
+        val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+        autoCloseOvershoots(now)
+        updateCurrentSessions()
+      }
+    }
   }
 
+  private val inFlightAutoCloses = mutableSetOf<String>()
   private var preferencesJob: Job? = null
   private var decisionsJob: Job? = null
   private var scheduleJob: Job? = null
@@ -441,6 +449,8 @@ class DashboardViewModel(
         studyLogRepository.observeLogs(studentId, startOfDay, endOfDay).collect { result ->
           val logs = result.getOrDefault(emptyList())
           latestStudyLogs = latestStudyLogs + logs.associateBy { it.eventId }
+          val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+          autoCloseOvershoots(now)
           updateCurrentSessions()
         }
       } catch (e: CancellationException) {
@@ -538,6 +548,27 @@ class DashboardViewModel(
     _uiState.update { it.copy(currentSessions = currentSessions(latestEvents)) }
   }
 
+  /** Auto-closes running logs whose plannedEnd + 2h has passed. */
+  private fun autoCloseOvershoots(now: Instant) {
+    val studentId = observedStudentId ?: return
+    latestStudyLogs.values.forEach { log ->
+      if (!log.isRunning) return@forEach
+      val autoCloseTime =
+          log.plannedEnd.plus(
+              JavaDuration.ofHours(DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS)
+          )
+      if (!now.isBefore(autoCloseTime) && inFlightAutoCloses.add(log.eventId)) {
+        viewModelScope.launch {
+          try {
+            studyLogRepository.stopInterval(studentId, log.eventId, autoCloseTime)
+          } finally {
+            inFlightAutoCloses.remove(log.eventId)
+          }
+        }
+      }
+    }
+  }
+
   /** Maps events covering the current minute to sessions with their ring state. */
   private fun currentSessions(events: List<Event>): List<CurrentSession> {
     val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
@@ -560,21 +591,6 @@ class DashboardViewModel(
               )
       val isNormalCurrent = !now.isBefore(startsAt) && now.isBefore(endsAt)
       isNormalCurrent || isRunningOvertime
-    }
-
-    // Auto-close 2-hour overshoot if running past plannedEnd + 2h
-    events.forEach { event ->
-      val endsAt = event.details.endsAt
-      val log = latestStudyLogs[event.id]
-      val autoCloseTime =
-          endsAt.plus(
-              JavaDuration.ofHours(DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS)
-          )
-      if (log?.isRunning == true && !now.isBefore(autoCloseTime)) {
-        viewModelScope.launch {
-          studyLogRepository.stopInterval(studentId, event.id, autoCloseTime)
-        }
-      }
     }
 
     val mappedSessions = activeEvents.map { event ->

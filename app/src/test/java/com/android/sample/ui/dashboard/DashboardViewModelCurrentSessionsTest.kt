@@ -21,6 +21,7 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -34,6 +35,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -631,6 +633,51 @@ class DashboardViewModelCurrentSessionsTest {
     testScheduler.advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.currentSessions.none { it.session.id == "math-1" })
+    val log = studyLogRepository.observeLog("alice", "math-1").firstOrNull()?.getOrNull()!!
+    assertFalse(log.isRunning)
+    assertEquals(end.plusSeconds(2 * 3600), log.intervals.last().endedAt)
+  }
+
+  /**
+   * A running session started yesterday (e.g. 22:00-23:00) auto-closes after 2h past end when app
+   * is opened next morning.
+   */
+  @Test
+  fun yesterdayRunningEventAutoClosesAfterTwoHours() = runTest {
+    signIn()
+    val yesterdayStart = start.minusSeconds(24 * 3600)
+    val yesterdayEnd = yesterdayStart.plusSeconds(3600)
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "yesterday-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", yesterdayStart, yesterdayEnd),
+            yesterdayStart,
+        )
+    )
+
+    studyLogRepository.startInterval(
+        "alice",
+        StudyLogTarget(
+            "yesterday-1",
+            EventType.STUDY_SESSION,
+            "Math",
+            yesterdayStart,
+            yesterdayEnd,
+        ),
+        yesterdayStart,
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = yesterdayEnd.plusSeconds(2 * 3600 + 1)
+    ticks.emit(Unit)
+    testScheduler.advanceUntilIdle()
+
+    val log = studyLogRepository.observeLog("alice", "yesterday-1").firstOrNull()?.getOrNull()!!
+    assertFalse(log.isRunning)
+    assertEquals(yesterdayEnd.plusSeconds(2 * 3600), log.intervals.last().endedAt)
   }
 
   /** endEvent stops running interval and saves task snapshot. */
