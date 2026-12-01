@@ -59,4 +59,16 @@ class PreferencesValidationTest {
 
     assertFalse(canSavePreferences(draft, original, isEditing = true))
   }
+
+  @Test
+  fun editingAllowsSavingWhenOnlyOtherChangesExist() {
+    assertTrue(canSavePreferences(original, original, isEditing = true, hasOtherChanges = true))
+  }
+
+  @Test
+  fun otherChangesDoNotAllowSavingWithoutStudyTime() {
+    val draft = original.copy(preferredStudyTimes = emptyList())
+
+    assertFalse(canSavePreferences(draft, original, isEditing = true, hasOtherChanges = true))
+  }
 }

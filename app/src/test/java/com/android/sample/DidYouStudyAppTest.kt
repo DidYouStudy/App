@@ -22,6 +22,8 @@ import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.auth.SignInScreenTestTags
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -49,6 +51,7 @@ class DidYouStudyAppTest {
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(FakeProfileRepository())
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
   }
 
   @After
@@ -59,6 +62,7 @@ class DidYouStudyAppTest {
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
     OnboardingStoreProvider.setStore(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
   }
 
   /**

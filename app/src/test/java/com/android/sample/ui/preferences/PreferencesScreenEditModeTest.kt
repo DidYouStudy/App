@@ -18,6 +18,7 @@ import com.android.sample.R
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.NavigationTestTags
 import kotlinx.coroutines.CompletableDeferred
@@ -57,7 +58,7 @@ class PreferencesScreenEditModeTest {
     `when`(repository.savePreferences(any())).thenReturn(Result.success(Unit))
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    viewModel = PreferencesViewModel(repository, authRepository)
+    viewModel = PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
   @After
@@ -136,7 +137,8 @@ class PreferencesScreenEditModeTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.failure(RuntimeException("boom")))
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    val failingViewModel = PreferencesViewModel(repository, authRepository)
+    val failingViewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     composeTestRule.setContent {
       PreferencesScreen(
@@ -253,7 +255,8 @@ class PreferencesScreenEditModeTest {
         }
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    viewModel = PreferencesViewModel(slowRepository, authRepository)
+    viewModel =
+        PreferencesViewModel(slowRepository, authRepository, InMemoryTrackedSubjectRepository())
     var savedCalls = 0
     setEditModeContent(onSaved = { savedCalls++ })
     val save = composeTestRule.onNodeWithTag(PreferencesScreenTestTags.SAVE_BUTTON)

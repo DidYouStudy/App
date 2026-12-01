@@ -18,6 +18,7 @@ import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.preferences.PreferencesScreenTestsUtils.assertSelected
 import com.android.sample.ui.preferences.PreferencesScreenTestsUtils.click
@@ -74,7 +75,8 @@ class PreferencesScreenTests {
     addLocationClicks = 0
     savedCallbacks = 0
     val authRepository = FakeAuthRepository(userId)
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
     composeTestRule.setContent {
       PreferencesScreen(
           viewModel = viewModel,
