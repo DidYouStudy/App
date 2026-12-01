@@ -338,19 +338,21 @@ private fun EventDetailsBody(
         }
       }
     }
-    if (!display.isGroupSession && comment != EventCommentState.Hidden) {
+    if (!display.isGroupSession) {
       EventDetailsComment(comment, tasksEnabled, onEditComment)
     }
   }
 }
 
-/** Shows a past personal event's comment or its loading error. */
+/** Shows a past personal event's comment or its loading error. Shows nothing when Hidden. */
 @Composable
 private fun EventDetailsComment(
     comment: EventCommentState,
     enabled: Boolean,
     onEditComment: () -> Unit,
 ) {
+  if (comment == EventCommentState.Hidden) return
+
   LabeledSection(
       label = stringResource(R.string.event_details_comment_label),
       labelTag = EventDetailsScreenTestTags.COMMENT_LABEL,
@@ -380,13 +382,12 @@ private fun EventDetailsComment(
           )
         }
       }
-      EventCommentState.LoadFailed ->
+      else ->
           Text(
               text = stringResource(R.string.event_details_comment_error),
               color = MaterialTheme.colorScheme.error,
               modifier = Modifier.testTag(EventDetailsScreenTestTags.COMMENT_LOAD_ERROR),
           )
-      EventCommentState.Hidden -> Unit
     }
   }
 }
