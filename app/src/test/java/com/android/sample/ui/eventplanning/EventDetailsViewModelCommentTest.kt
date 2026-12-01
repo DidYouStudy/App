@@ -5,6 +5,8 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsError
+import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
@@ -22,14 +24,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.doSuspendableAnswer
@@ -57,9 +63,15 @@ class EventDetailsViewModelCommentTest {
       StudyLogRepository by delegate {
     val observed = mutableListOf<String>()
     var failObserve = false
+    var throwObserve = false
+    var fixedLog: StudyLog? = null
 
     override fun observeLog(ownerId: String, eventId: String): Flow<Result<StudyLog?>> {
       if (failObserve) return flowOf(Result.failure(IllegalStateException("denied")))
+      if (throwObserve) return flow { throw IllegalStateException("stream broke") }
+      fixedLog?.let {
+        return flowOf(Result.success(it))
+      }
       return delegate.observeLog(ownerId, eventId).onStart { observed += eventId }
     }
   }
@@ -285,6 +297,81 @@ class EventDetailsViewModelCommentTest {
 
     assertEquals(EventCommentState.Shown("Good"), whileLoading)
     assertEquals(EventCommentState.Shown("Good"), viewModel.uiState.value.comment)
+  }
+
+  // B22 (cold read): the log flow throws instead of emitting a failure
+  @Test
+  fun logFlowThrows_showsTheCommentError() = runTest {
+    val event = personalEvent(PAST_ID, now.minusSeconds(60))
+    studyLog.throwObserve = true
+    val viewModel = createViewModel()
+
+    viewModel.loadEvent(PAST_ID)
+
+    assertEquals(event, viewModel.uiState.value.event)
+    assertEquals(EventCommentState.LoadFailed, viewModel.uiState.value.comment)
+  }
+
+  // B23 (cold read): a failed refresh removes the section and stops following the log
+  @Test
+  fun failedRefresh_hidesTheSection() = runTest {
+    val event = personalEvent(PAST_ID, now.minusSeconds(60))
+    val viewModel = createViewModel()
+    viewModel.loadEvent(PAST_ID)
+    whenever(eventsRepository.getEvent(OWNER, PAST_ID))
+        .thenReturn(Result.failure(EventsException(EventsError.STORAGE_FAILURE)))
+
+    viewModel.loadEvent(PAST_ID, refresh = true)
+    saveComment(event, "Late write")
+
+    assertEquals(null, viewModel.uiState.value.event)
+    assertEquals(EventCommentState.Hidden, viewModel.uiState.value.comment)
+  }
+
+  // B24 (cold read): a blank stored comment counts as no comment
+  @Test
+  fun blankStoredComment_showsEmpty() = runTest {
+    val event = personalEvent(PAST_ID, now.minusSeconds(60))
+    studyLog.fixedLog =
+        StudyLog(
+            eventId = event.id,
+            eventType = event.details.type,
+            subject = event.details.subject,
+            plannedStart = event.details.startsAt,
+            plannedEnd = event.details.endsAt,
+            comment = "   ",
+        )
+    val viewModel = createViewModel()
+
+    viewModel.loadEvent(PAST_ID)
+
+    assertEquals(EventCommentState.Shown(null), viewModel.uiState.value.comment)
+  }
+
+  // B25 (cold read): edited into the future, no state ever pairs the future event with a comment
+  @Test
+  fun refreshIntoTheFuture_neverShowsTheCommentWithTheFutureEvent() = runTest {
+    val past = personalEvent(PAST_ID, now.minusSeconds(60))
+    saveComment(past, "Good")
+    val viewModel = createViewModel()
+    viewModel.loadEvent(PAST_ID)
+    val states = mutableListOf<EventDetailsUiState>()
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      viewModel.uiState.toList(states)
+    }
+    personalEvent(PAST_ID, now.plusSeconds(3600))
+
+    viewModel.loadEvent(PAST_ID, refresh = true)
+
+    val futureWithComment = states.filter {
+      val endsAt = (it.event as? PersonalEvent)?.details?.endsAt
+      endsAt != null && endsAt > now && it.comment != EventCommentState.Hidden
+    }
+    assertTrue(
+        "states pairing the future event with a comment: $futureWithComment",
+        futureWithComment.isEmpty(),
+    )
+    assertEquals(EventCommentState.Hidden, viewModel.uiState.value.comment)
   }
 
   // B9
