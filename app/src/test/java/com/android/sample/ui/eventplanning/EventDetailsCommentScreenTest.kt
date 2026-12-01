@@ -3,6 +3,7 @@ package com.android.sample.ui.eventplanning
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -121,6 +122,20 @@ class EventDetailsCommentScreenTest {
         .performScrollTo()
         .assertTextEquals(string(R.string.event_details_comment_error))
     assertMissing(EventDetailsScreenTestTags.COMMENT_BUTTON)
+  }
+
+  // B26 (cold read): the button is disabled while the screen is busy
+  @Test
+  fun busy_disablesTheCommentButton() {
+    composeTestRule.setContent {
+      EventDetailsStateless(
+          display = sampleDisplay(),
+          isBusy = true,
+          comment = EventCommentState.Shown("Good"),
+      )
+    }
+
+    node(EventDetailsScreenTestTags.COMMENT_BUTTON).performScrollTo().assertIsNotEnabled()
   }
 
   // B13 (stateless)
