@@ -2,6 +2,7 @@
 <!-- Co-authored-by: Claude Opus 5.5 -->
 <!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
+<!-- Co-authored-by: Gemini <noreply@google.com> -->
 <resources>
     <string name="app_name">DidYouStudy</string>
     <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
@@ -43,8 +44,13 @@
     <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
     <string name="dashboard_until_next_focus_period">until next focus period</string>
     <string name="dashboard_until_next_break">until next break</string>
+    <string name="dashboard_until_session_ends">until session ends</string>
     <string name="dashboard_overtime">Overtime</string>
     <string name="dashboard_past_planned_end">past planned end</string>
+    <string name="dashboard_ring_mode_study">Study</string>
+    <string name="dashboard_ring_mode_break">Break</string>
+    <!-- %1$s: ring mode label (Study, Break, or Overtime); %2$d: progress percentage -->
+    <string name="dashboard_ring_content_description">%1$s, %2$d%%</string>
     <string name="default_username">User</string>
     <string name="settings_error_failed_to_load_profile">Failed to load user profile.</string>
     <string name="settings_error_failed_to_sign_out">Failed to sign out.</string>

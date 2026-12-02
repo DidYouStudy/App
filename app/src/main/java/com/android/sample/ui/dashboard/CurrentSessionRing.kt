@@ -1,4 +1,4 @@
-// Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -174,8 +174,7 @@ fun CurrentSessionRing(
   val progressArcColor = eventColor(eventType, darkTheme = !isDarkTheme)
   val trackBackgroundColor =
       eventColor(eventType, darkTheme = isDarkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
-  val accessibilityLabel =
-      "${ring.mode.name}, ${(ring.progress * Dimens.PERCENTAGE_FACTOR).toInt()}%"
+  val accessibilityLabel = ringAccessibilityLabel(ring)
 
   val segments = calculateRingSegments(ring, now, isRecording, intervals)
 
@@ -273,10 +272,7 @@ fun CurrentSessionRing(
         val titleText =
             if (ring.mode == RingMode.BREAK) stringResource(R.string.dashboard_break_time)
             else stringResource(R.string.dashboard_time_to_focus)
-        val subtitleText =
-            if (ring.mode == RingMode.BREAK)
-                stringResource(R.string.dashboard_until_next_focus_period)
-            else stringResource(R.string.dashboard_until_next_break)
+        val subtitleText = ringSubtitleText(ring)
 
         Text(
             text = titleText,
@@ -303,3 +299,28 @@ fun CurrentSessionRing(
     }
   }
 }
+
+/**
+ * Returns the localized accessibility description combining the active ring mode and percentage.
+ */
+@Composable
+private fun ringAccessibilityLabel(ring: RingState): String {
+  val modeLabel =
+      when {
+        ring.isOvertime -> stringResource(R.string.dashboard_overtime)
+        ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_ring_mode_break)
+        else -> stringResource(R.string.dashboard_ring_mode_study)
+      }
+  val percentage = (ring.progress * Dimens.PERCENTAGE_FACTOR).toInt()
+  return stringResource(R.string.dashboard_ring_content_description, modeLabel, percentage)
+}
+
+/** Returns the localized subtitle describing what follows the current non-overtime segment. */
+@Composable
+private fun ringSubtitleText(ring: RingState): String =
+    when {
+      !ring.segmentEndsAt.isBefore(ring.sessionEndsAt) ->
+          stringResource(R.string.dashboard_until_session_ends)
+      ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_until_next_focus_period)
+      else -> stringResource(R.string.dashboard_until_next_break)
+    }

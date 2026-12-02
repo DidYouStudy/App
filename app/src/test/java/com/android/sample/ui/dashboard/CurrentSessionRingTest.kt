@@ -1,13 +1,17 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
 import android.content.Context
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.R
 import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
@@ -247,8 +251,10 @@ class CurrentSessionRingTest {
   /** CurrentSessionRing renders ring canvas and overtime header text in overtime mode. */
   @Test
   fun currentSessionRing_rendersOvertimeMode() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
     val overtimeRing =
         defaultRing.copy(
+            progress = 1f,
             isOvertime = true,
             segmentRemaining = Duration.ZERO,
             sessionRemaining = Duration.ZERO,
@@ -265,6 +271,107 @@ class CurrentSessionRingTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
         .assertIsDisplayed()
+        .assertContentDescriptionEquals(
+            context.getString(
+                R.string.dashboard_ring_content_description,
+                context.getString(R.string.dashboard_overtime),
+                100,
+            )
+        )
         .captureToImage()
+  }
+
+  /** CurrentSessionRing sets localized study accessibility label and next-break subtitle. */
+  @Test
+  fun currentSessionRing_studyingBeforeBreak_showsLocalizedDescriptionAndNextBreakSubtitle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      CurrentSessionRing(
+          ring = defaultRing,
+          eventType = EventType.STUDY_SESSION,
+          isRecording = false,
+          now = now,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertContentDescriptionEquals(
+            context.getString(
+                R.string.dashboard_ring_content_description,
+                context.getString(R.string.dashboard_ring_mode_study),
+                50,
+            )
+        )
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_until_next_break))
+        .assertIsDisplayed()
+  }
+
+  /** CurrentSessionRing sets localized break accessibility label and next-focus subtitle. */
+  @Test
+  fun currentSessionRing_breakBeforeFocus_showsLocalizedDescriptionAndNextFocusSubtitle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val breakRing = defaultRing.copy(mode = RingMode.BREAK, progress = 0.25f)
+    composeTestRule.setContent {
+      CurrentSessionRing(
+          ring = breakRing,
+          eventType = EventType.EXERCISE_SESSION,
+          isRecording = false,
+          now = now,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertContentDescriptionEquals(
+            context.getString(
+                R.string.dashboard_ring_content_description,
+                context.getString(R.string.dashboard_ring_mode_break),
+                25,
+            )
+        )
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_until_next_focus_period))
+        .assertIsDisplayed()
+  }
+
+  /** CurrentSessionRing shows "until session ends" on the final focus segment. */
+  @Test
+  fun currentSessionRing_finalFocusSegment_showsUntilSessionEndsSubtitle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val finalSegmentRing = defaultRing.copy(segmentEndsAt = end, sessionEndsAt = end)
+    composeTestRule.setContent {
+      CurrentSessionRing(
+          ring = finalSegmentRing,
+          eventType = EventType.STUDY_SESSION,
+          isRecording = false,
+          now = now,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_until_session_ends))
+        .assertIsDisplayed()
+  }
+
+  /** CurrentSessionRing shows "until session ends" on a final break segment clipped by end. */
+  @Test
+  fun currentSessionRing_finalBreakSegment_showsUntilSessionEndsSubtitle() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val finalBreakRing =
+        defaultRing.copy(mode = RingMode.BREAK, segmentEndsAt = end, sessionEndsAt = end)
+    composeTestRule.setContent {
+      CurrentSessionRing(
+          ring = finalBreakRing,
+          eventType = EventType.STUDY_SESSION,
+          isRecording = false,
+          now = now,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_until_session_ends))
+        .assertIsDisplayed()
   }
 }
