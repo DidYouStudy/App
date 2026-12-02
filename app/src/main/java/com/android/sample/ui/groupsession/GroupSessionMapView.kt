@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.res.ResourcesCompat
 import com.android.sample.R
 import com.android.sample.model.location.CampusLocation
-import com.android.sample.model.location.DistanceCalculator
 import com.android.sample.model.location.Location
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -153,8 +152,6 @@ fun GroupSessionMapView(
     }
   }
 
-  val visibleRooms =
-      remember(rooms, activeFilterArea) { roomsWithinFilterArea(rooms, activeFilterArea) }
   val activeRadius = activeFilterArea?.radiusMeters
   val cameraPaddingPx =
       with(LocalDensity.current) { Dimens.mapFilterRadiusCameraPadding.roundToPx() }
@@ -188,7 +185,7 @@ fun GroupSessionMapView(
         onMapClick = { onMapClick() },
     ) {
       activeFilterArea?.let { area -> FilterRadiusOverlay(area = area, onMapClick = onMapClick) }
-      visibleRooms.forEach { room ->
+      rooms.forEach { room ->
         key(room.name) {
           val onPinClick =
               remember(room.name) {
@@ -397,21 +394,6 @@ internal data class FilterArea(val center: Location, val radiusMeters: Int)
 internal fun filterArea(userLocation: Location?, radiusMeters: Int?): FilterArea? {
   if (userLocation == null || radiusMeters == null || radiusMeters <= 0) return null
   return FilterArea(center = userLocation, radiusMeters = radiusMeters)
-}
-
-/**
- * Filters [rooms] to those inside or on the boundary of [area], or returns [rooms] unchanged when
- * [area] is null. Keeps pins in sync with the drawn circle even across transient `null` locations
- * or two-step state updates.
- */
-internal fun roomsWithinFilterArea(
-    rooms: List<CampusLocation>,
-    area: FilterArea?,
-): List<CampusLocation> {
-  if (area == null) return rooms
-  return rooms.filter { room ->
-    DistanceCalculator.distanceMeters(area.center, room.location) <= area.radiusMeters
-  }
 }
 
 /**

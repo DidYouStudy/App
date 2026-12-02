@@ -320,30 +320,6 @@ class GroupSessionMapContentTest {
   }
 
   @Test
-  fun roomsWithinFilterArea_returnsAllRoomsWhenAreaIsNull() {
-    assertEquals(listOf(aab, cm, bc), roomsWithinFilterArea(listOf(aab, cm, bc), null))
-  }
-
-  @Test
-  fun roomsWithinFilterArea_excludesRoomsOutsideRadiusAndKeepsRoomsInside() {
-    val center = Location(46.5191, 6.5668)
-    val insideRoom =
-        CampusLocation("IN 1", "IN", CampusLocationType.LECTURE_ROOM, 0, Location(46.5195, 6.5668))
-    val outsideRoom =
-        CampusLocation(
-            "OUT 1",
-            "OUT",
-            CampusLocationType.LECTURE_ROOM,
-            0,
-            Location(46.5300, 6.5668),
-        )
-
-    val filtered = roomsWithinFilterArea(listOf(insideRoom, outsideRoom), FilterArea(center, 500))
-
-    assertEquals(listOf(insideRoom), filtered)
-  }
-
-  @Test
   fun content_beforeAnyTap_showsNoList() {
     setContent()
 
