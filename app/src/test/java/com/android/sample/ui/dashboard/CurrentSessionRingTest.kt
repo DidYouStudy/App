@@ -17,7 +17,6 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.theme.DidYouStudyTheme
-import com.android.sample.ui.theme.Dimens
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -220,7 +219,7 @@ class CurrentSessionRingTest {
     val segments = calculateRingSegments(defaultRing, overtimeNow, isRecording = false)
     assertTrue(segments.isNotEmpty())
     assertEquals(
-        Dimens.RING_FULL_SWEEP_DEG,
+        360f,
         segments.sumOf { it.sweepAngle.toDouble() }.toFloat(),
         0.01f,
     )
@@ -233,7 +232,7 @@ class CurrentSessionRingTest {
     val segments = calculateRingSegments(overtimeRing, now, isRecording = false)
     assertTrue(segments.isNotEmpty())
     assertEquals(
-        Dimens.RING_FULL_SWEEP_DEG,
+        360f,
         segments.sumOf { it.sweepAngle.toDouble() }.toFloat(),
         0.01f,
     )

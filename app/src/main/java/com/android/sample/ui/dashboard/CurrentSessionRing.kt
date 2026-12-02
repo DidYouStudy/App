@@ -37,6 +37,20 @@ import com.android.sample.ui.theme.eventColor
 import java.time.Duration
 import java.time.Instant
 
+private const val RING_START_ANGLE_DEG = -90f
+private const val RING_FULL_SWEEP_DEG = 360f
+private const val RING_TRACK_OPACITY = 0.70f
+private const val SECONDS_PER_HOUR = 3600L
+private const val SECONDS_PER_MINUTE = 60L
+private const val PERCENTAGE_FACTOR = 100
+private const val ARC_HALF_DIVISOR = 2f
+private const val DASH_PHASE_ZERO = 0f
+private const val ZERO_SECONDS = 0L
+private const val ZERO_MILLIS = 0L
+private const val MIN_DURATION_MILLIS = 1L
+private const val ZERO_SWEEP_ANGLE = 0f
+private const val MAX_SUBTITLE_LINES = 2
+
 /** Data class representing a single arc segment on the 360-degree study ring. */
 data class RingArcSegment(
     val startAngle: Float,
@@ -46,11 +60,11 @@ data class RingArcSegment(
 
 /** Formats [duration] as `H:MM:SS` or `M:SS` using localized string resources. */
 fun formatDuration(duration: Duration, context: Context): String {
-  val totalSeconds = maxOf(Dimens.ZERO_MILLIS, duration.seconds)
-  val hours = totalSeconds / Dimens.SECONDS_PER_HOUR
-  val minutes = (totalSeconds % Dimens.SECONDS_PER_HOUR) / Dimens.SECONDS_PER_MINUTE
-  val seconds = totalSeconds % Dimens.SECONDS_PER_MINUTE
-  return if (hours > Dimens.ZERO_MILLIS) {
+  val totalSeconds = maxOf(ZERO_SECONDS, duration.seconds)
+  val hours = totalSeconds / SECONDS_PER_HOUR
+  val minutes = (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
+  val seconds = totalSeconds % SECONDS_PER_MINUTE
+  return if (hours > ZERO_SECONDS) {
     context.getString(R.string.dashboard_duration_format_hms, hours, minutes, seconds)
   } else {
     context.getString(R.string.dashboard_duration_format_ms, minutes, seconds)
@@ -68,8 +82,7 @@ fun calculateRingSegments(
   val endsAt = ring.sessionEndsAt
   if (!endsAt.isAfter(startsAt)) return emptyList()
 
-  val totalMillis =
-      Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(Dimens.MIN_DURATION_MILLIS)
+  val totalMillis = Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(MIN_DURATION_MILLIS)
   val effectiveNow = if (ring.isOvertime || now.isAfter(endsAt)) endsAt else now
   if (effectiveNow.isBefore(startsAt)) return emptyList()
 
@@ -81,14 +94,14 @@ fun calculateRingSegments(
     if (!clampedTo.isAfter(clampedFrom)) return
 
     val startOffsetMillis =
-        Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+        Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(ZERO_MILLIS)
     val durationMillis =
-        Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+        Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(ZERO_MILLIS)
     val startAngle =
-        Dimens.RING_START_ANGLE_DEG +
-            (Dimens.RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
-    val sweepAngle = Dimens.RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
-    if (sweepAngle > Dimens.ZERO_SWEEP_ANGLE) {
+        RING_START_ANGLE_DEG +
+            (RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
+    val sweepAngle = RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
+    if (sweepAngle > ZERO_SWEEP_ANGLE) {
       segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
     }
   }
@@ -173,7 +186,7 @@ fun CurrentSessionRing(
 ) {
   val progressArcColor = eventColor(eventType, darkTheme = !darkTheme)
   val trackBackgroundColor =
-      eventColor(eventType, darkTheme = darkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
+      eventColor(eventType, darkTheme = darkTheme).copy(alpha = RING_TRACK_OPACITY)
   val accessibilityLabel = ringAccessibilityLabel(ring)
 
   val segments = calculateRingSegments(ring, now, isRecording, intervals)
@@ -197,13 +210,13 @@ fun CurrentSessionRing(
       val strokeWidthPx = Dimens.currentSessionRingStrokeWidth.toPx()
       val dashLengthPx = Dimens.currentSessionRingDashLength.toPx()
       val arcSize = size.minDimension - strokeWidthPx
-      val topLeftOffset = strokeWidthPx / Dimens.ARC_HALF_DIVISOR
+      val topLeftOffset = strokeWidthPx / ARC_HALF_DIVISOR
 
       // Background track ring
       drawArc(
           color = trackBackgroundColor,
-          startAngle = Dimens.RING_START_ANGLE_DEG,
-          sweepAngle = Dimens.RING_FULL_SWEEP_DEG,
+          startAngle = RING_START_ANGLE_DEG,
+          sweepAngle = RING_FULL_SWEEP_DEG,
           useCenter = false,
           topLeft = Offset(topLeftOffset, topLeftOffset),
           size = Size(arcSize, arcSize),
@@ -221,7 +234,7 @@ fun CurrentSessionRing(
                   pathEffect =
                       PathEffect.dashPathEffect(
                           floatArrayOf(dashLengthPx, dashLengthPx),
-                          Dimens.DASH_PHASE_ZERO,
+                          DASH_PHASE_ZERO,
                       ),
                   cap = StrokeCap.Butt,
               )
@@ -266,7 +279,7 @@ fun CurrentSessionRing(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = Dimens.MAX_SUBTITLE_LINES,
+            maxLines = MAX_SUBTITLE_LINES,
         )
       } else {
         val titleText =
@@ -293,7 +306,7 @@ fun CurrentSessionRing(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            maxLines = Dimens.MAX_SUBTITLE_LINES,
+            maxLines = MAX_SUBTITLE_LINES,
         )
       }
     }
@@ -311,7 +324,7 @@ private fun ringAccessibilityLabel(ring: RingState): String {
         ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_ring_mode_break)
         else -> stringResource(R.string.dashboard_ring_mode_study)
       }
-  val percentage = (ring.progress * Dimens.PERCENTAGE_FACTOR).toInt()
+  val percentage = (ring.progress * PERCENTAGE_FACTOR).toInt()
   return stringResource(R.string.dashboard_ring_content_description, modeLabel, percentage)
 }
 

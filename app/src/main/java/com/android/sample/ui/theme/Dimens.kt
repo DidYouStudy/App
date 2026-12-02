@@ -154,16 +154,4 @@ object Dimens {
   val currentSessionRingStrokeWidth = 30.dp
   val currentSessionRingDashLength = 3.dp
   val currentSessionRingCenterTextMaxWidth = 125.dp
-  const val RING_START_ANGLE_DEG = -90f
-  const val RING_FULL_SWEEP_DEG = 360f
-  const val RING_TRACK_OPACITY = 0.70f
-  const val SECONDS_PER_HOUR = 3600L
-  const val SECONDS_PER_MINUTE = 60L
-  const val PERCENTAGE_FACTOR = 100
-  const val ARC_HALF_DIVISOR = 2f
-  const val DASH_PHASE_ZERO = 0f
-  const val ZERO_MILLIS = 0L
-  const val MIN_DURATION_MILLIS = 1L
-  const val ZERO_SWEEP_ANGLE = 0f
-  const val MAX_SUBTITLE_LINES = 2
 }
