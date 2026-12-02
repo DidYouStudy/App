@@ -25,9 +25,12 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -97,6 +100,14 @@ abstract class EventPlanningViewModelTestBase {
   fun resetMainDispatcher() {
     Dispatchers.resetMain()
   }
+
+  /**
+   * Starts collecting the ViewModel's UI state for the rest of the test, like the screen does.
+   * Connectivity is tracked only while the state is observed, so tests that read
+   * [EventPlanningUiState.isOffline] must call this first.
+   */
+  protected fun TestScope.observeState(viewModel: EventPlanningViewModel): Job =
+      backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
 
   /** Creates an account with no optional profile fields. */
   protected fun account(uid: String) =
