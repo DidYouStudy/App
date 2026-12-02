@@ -78,65 +78,86 @@ fun calculateRingSegments(
   fun addSegment(from: Instant, to: Instant, isFocus: Boolean) {
     val clampedFrom = if (from.isBefore(startsAt)) startsAt else from
     val clampedTo = if (to.isAfter(effectiveNow)) effectiveNow else to
-    if (clampedTo.isAfter(clampedFrom)) {
-      val startOffsetMillis =
-          Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
-      val durationMillis =
-          Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
-      val startAngle =
-          Dimens.RING_START_ANGLE_DEG +
-              (Dimens.RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
-      val sweepAngle = Dimens.RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
-      if (sweepAngle > Dimens.ZERO_SWEEP_ANGLE) {
-        segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
-      }
+    if (!clampedTo.isAfter(clampedFrom)) return
+
+    val startOffsetMillis =
+        Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+    val durationMillis =
+        Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+    val startAngle =
+        Dimens.RING_START_ANGLE_DEG +
+            (Dimens.RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
+    val sweepAngle = Dimens.RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
+    if (sweepAngle > Dimens.ZERO_SWEEP_ANGLE) {
+      segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
     }
   }
 
   if (intervals.isNotEmpty()) {
-    var lastTime = startsAt
-    for (interval in intervals) {
-      val intStart = interval.startedAt
-      val intEnd = interval.endedAt ?: effectiveNow
-
-      if (intStart.isAfter(lastTime)) {
-        addSegment(lastTime, intStart, isFocus = false)
-      }
-      if (intEnd.isAfter(intStart)) {
-        addSegment(intStart, intEnd, isFocus = true)
-      }
-      lastTime = if (lastTime.isAfter(intEnd)) lastTime else intEnd
-    }
-    if (effectiveNow.isAfter(lastTime)) {
-      addSegment(lastTime, effectiveNow, isFocus = false)
-    }
+    buildIntervalSegments(intervals, startsAt, effectiveNow, ::addSegment)
   } else {
-    if (isRecording) {
-      addSegment(startsAt, effectiveNow, isFocus = true)
-    } else {
-      var segStart = startsAt
-      var mode = RingMode.STUDYING
-      var segDuration = ring.breakFrequency
-
-      while (segStart.isBefore(effectiveNow)) {
-        val segEnd =
-            if (segStart.plus(segDuration).isAfter(effectiveNow)) effectiveNow
-            else segStart.plus(segDuration)
-        addSegment(segStart, segEnd, isFocus = (mode == RingMode.STUDYING))
-
-        segStart = segEnd
-        if (mode == RingMode.STUDYING) {
-          mode = RingMode.BREAK
-          segDuration = ring.breakLength
-        } else {
-          mode = RingMode.STUDYING
-          segDuration = ring.breakFrequency
-        }
-      }
-    }
+    buildScheduledSegments(ring, startsAt, effectiveNow, isRecording, ::addSegment)
   }
 
   return segments
+}
+
+/** Calculates arc segments based on logged focus intervals. */
+private fun buildIntervalSegments(
+    intervals: List<StudyInterval>,
+    startsAt: Instant,
+    effectiveNow: Instant,
+    addSegment: (from: Instant, to: Instant, isFocus: Boolean) -> Unit,
+) {
+  var lastTime = startsAt
+  for (interval in intervals) {
+    val intStart = interval.startedAt
+    val intEnd = interval.endedAt ?: effectiveNow
+
+    if (intStart.isAfter(lastTime)) {
+      addSegment(lastTime, intStart, false)
+    }
+    if (intEnd.isAfter(intStart)) {
+      addSegment(intStart, intEnd, true)
+    }
+    lastTime = if (lastTime.isAfter(intEnd)) lastTime else intEnd
+  }
+  if (effectiveNow.isAfter(lastTime)) {
+    addSegment(lastTime, effectiveNow, false)
+  }
+}
+
+/** Calculates arc segments based on planned focus and break frequencies. */
+private fun buildScheduledSegments(
+    ring: RingState,
+    startsAt: Instant,
+    effectiveNow: Instant,
+    isRecording: Boolean,
+    addSegment: (from: Instant, to: Instant, isFocus: Boolean) -> Unit,
+) {
+  if (isRecording) {
+    addSegment(startsAt, effectiveNow, true)
+    return
+  }
+
+  var segStart = startsAt
+  var mode = RingMode.STUDYING
+  var segDuration = ring.breakFrequency
+
+  while (segStart.isBefore(effectiveNow)) {
+    val nextEnd = segStart.plus(segDuration)
+    val segEnd = if (nextEnd.isAfter(effectiveNow)) effectiveNow else nextEnd
+    addSegment(segStart, segEnd, mode == RingMode.STUDYING)
+
+    segStart = segEnd
+    if (mode == RingMode.STUDYING) {
+      mode = RingMode.BREAK
+      segDuration = ring.breakLength
+    } else {
+      mode = RingMode.STUDYING
+      segDuration = ring.breakFrequency
+    }
+  }
 }
 
 /** 360-degree multi-segment ring visualization with solid focus arcs and fine-dashed break arcs. */
