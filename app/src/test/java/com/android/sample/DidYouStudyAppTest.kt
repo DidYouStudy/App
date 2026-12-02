@@ -75,7 +75,7 @@ class DidYouStudyAppTest {
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(profileRepository)
     // Settings needs one, and the real one would start Cloud Storage.
-      ProfilePictureRepositoryProvider.setRepository(mock<ProfilePictureRepository>())
+    ProfilePictureRepositoryProvider.setRepository(mock<ProfilePictureRepository>())
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
