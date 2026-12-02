@@ -36,7 +36,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.android.sample.model.auth.AuthRepositoryProvider
-import com.android.sample.model.preferences.AppSettingsStoreProvider
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
 import com.android.sample.ui.app.AppUiState
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.app.appViewModel
@@ -69,8 +69,10 @@ class MainActivity : ComponentActivity() {
     setContent {
       // The chosen theme mode is read here, at the root, so that changing it in Settings restyles
       // the whole app immediately.
-      val appSettingsStore = remember { AppSettingsStoreProvider.getStore(applicationContext) }
-      val appSettings by appSettingsStore.settings.collectAsStateWithLifecycle()
+      val appSettingsRepository = remember {
+        AppSettingsRepositoryProvider.getRepository(applicationContext)
+      }
+      val appSettings by appSettingsRepository.settings.collectAsStateWithLifecycle()
       DidYouStudyTheme(darkTheme = appSettings.themeMode.isDark()) {
         // A surface container using the 'background' color from the theme
         Surface(
