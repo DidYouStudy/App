@@ -183,6 +183,7 @@ fun GroupSessionMapView(
   val mapProperties =
       remember(hasLocationPermission) { MapProperties(isMyLocationEnabled = hasLocationPermission) }
   val currentOnMarkerClick by rememberUpdatedState(onMarkerClick)
+  val pinZIndex = floatResource(R.dimen.map_pin_z_index)
 
   Box(modifier = modifier.fillMaxSize()) {
     GoogleMap(
@@ -207,6 +208,7 @@ fun GroupSessionMapView(
           MarkerComposable(
               room.name,
               state = rememberUpdatedMarkerState(position = room.location.toLatLng()),
+              zIndex = pinZIndex,
               onClick = onPinClick,
           ) {
             MarkerPin()
@@ -283,8 +285,9 @@ private suspend fun awaitMapProjection(
 }
 
 /**
- * Draws the translucent distance-filter circle and its southern-edge pill label on the map. Drawn
- * before room pins so pins stay above it; tapping the label delegates to [onMapClick].
+ * Draws the translucent distance-filter circle and its southern-edge pill label on the map. Room
+ * pins use a higher `zIndex` so they render above the pill; tapping the label delegates to
+ * [onMapClick].
  */
 @Composable
 @GoogleMapComposable

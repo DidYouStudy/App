@@ -37,4 +37,7 @@
 
     <!-- Center anchor fraction (0..1) for the filter-radius pill marker. -->
     <item name="map_center_anchor" type="dimen" format="float">0.5</item>
+
+    <!-- Z-index for room pin markers so they render above the filter-radius pill. -->
+    <item name="map_pin_z_index" type="dimen" format="float">1.0</item>
 </resources>
