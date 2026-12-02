@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.sharedComponents
 
 import androidx.compose.foundation.background
@@ -8,8 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -93,8 +95,8 @@ fun <T> SegmentedChoiceRow(
       val selected = isSelected(item)
       Box(
           modifier =
-              (if (itemWidth == null) Modifier.weight(1f) else Modifier.width(itemWidth))
-                  .height(height)
+              (if (itemWidth == null) Modifier.weight(1f) else Modifier.widthIn(min = itemWidth))
+                  .heightIn(min = height)
                   .clip(segmentShape(index, items.size, selected))
                   .background(
                       if (selected) MaterialTheme.colorScheme.secondary
@@ -104,6 +106,10 @@ fun <T> SegmentedChoiceRow(
                       selected = selected,
                       role = role,
                       onClick = { onClick(item) },
+                  )
+                  .then(
+                      if (itemWidth == null) Modifier
+                      else Modifier.padding(horizontal = Spacing.small)
                   )
                   .testTag(testTag(item)),
           contentAlignment = Alignment.Center,

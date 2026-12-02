@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: OpenAI Codex
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.background
@@ -23,17 +24,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
+import com.android.sample.model.event.EventType
+import com.android.sample.model.preferences.PreferenceDefaults
+import com.android.sample.model.preferences.TimeOfDay
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
+import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 
@@ -105,12 +114,16 @@ fun PreferencesScreen(
               }
 
           is PreferencesUiState.Success -> {
-            var draft by remember(state.preferences) { mutableStateOf(state.preferences) }
+            var draft by
+                rememberSaveable(state.preferences, stateSaver = UserPreferencesSaver) {
+                  mutableStateOf(state.preferences)
+                }
             PreferenceScreenStateless(
                 selectedStudyTimes = draft.preferredStudyTimes.map { StudyTime.from(it) },
                 selectedSessionLength = SessionLength.fromMinutes(draft.sessionLengthMinutes),
                 selectedBreakDuration = BreakDuration.fromMinutes(draft.breakLengthMinutes),
                 selectedBreakFrequency = BreakFrequency.fromMinutes(draft.breakFrequencyMinutes),
+                selectedTrackedEventTypes = draft.trackedEventTypes,
                 onImportClick = onImportClick,
                 onAddLocationClick = onAddLocationClick,
                 onStudyTimeToggle = { time ->
@@ -125,6 +138,15 @@ fun PreferencesScreen(
                 onSessionLengthSelect = { draft = draft.copy(sessionLengthMinutes = it.minutes) },
                 onBreakDurationSelect = { draft = draft.copy(breakLengthMinutes = it.minutes) },
                 onBreakFrequencySelect = { draft = draft.copy(breakFrequencyMinutes = it.minutes) },
+                onTrackedEventTypeToggle = { eventType ->
+                  draft =
+                      draft.copy(
+                          trackedEventTypes =
+                              if (eventType in draft.trackedEventTypes)
+                                  draft.trackedEventTypes - eventType
+                              else draft.trackedEventTypes + eventType
+                      )
+                },
                 onSaveClick = { viewModel.updatePreferences(draft, onSaved) },
                 saveEnabled =
                     !isSaving &&
@@ -148,12 +170,14 @@ fun PreferencesScreen(
  * @param selectedSessionLength Currently selected study session length.
  * @param selectedBreakDuration Currently selected break duration.
  * @param selectedBreakFrequency Currently selected break frequency.
+ * @param selectedTrackedEventTypes Currently selected event types to track.
  * @param onImportClick Called when the user requests to import a schedule.
  * @param onAddLocationClick Called when the user requests to add study locations.
  * @param onStudyTimeToggle Called when a study-time option is toggled.
  * @param onSessionLengthSelect Called when a session length is selected.
  * @param onBreakDurationSelect Called when a break duration is selected.
  * @param onBreakFrequencySelect Called when a break frequency is selected.
+ * @param onTrackedEventTypeToggle Called when a tracked event type chip is toggled.
  * @param onSaveClick Called when the user saves the selected preferences.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
  *   selection cannot be saved).
@@ -165,12 +189,14 @@ fun PreferenceScreenStateless(
     selectedSessionLength: SessionLength,
     selectedBreakDuration: BreakDuration,
     selectedBreakFrequency: BreakFrequency,
+    selectedTrackedEventTypes: List<EventType> = PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES,
     onImportClick: () -> Unit,
     onAddLocationClick: () -> Unit,
     onStudyTimeToggle: (StudyTime) -> Unit,
     onSessionLengthSelect: (SessionLength) -> Unit,
     onBreakDurationSelect: (BreakDuration) -> Unit,
     onBreakFrequencySelect: (BreakFrequency) -> Unit,
+    onTrackedEventTypeToggle: (EventType) -> Unit = {},
     onSaveClick: () -> Unit,
     saveEnabled: Boolean = true,
 ) {
@@ -266,6 +292,21 @@ fun PreferenceScreenStateless(
             onSelect = onBreakFrequencySelect,
         )
 
+        // tracked_event_types preference section
+        SectionLabel(
+            stringResource(id = R.string.preferences_tracked_event_types_label),
+            Tags.TRACKED_EVENT_TYPES_LABEL,
+        )
+        SegmentedChoiceRow(
+            items = TrackedEventType.entries,
+            isSelected = { it.eventType in selectedTrackedEventTypes },
+            onClick = { onTrackedEventTypeToggle(it.eventType) },
+            label = { stringResource(it.labelRes) },
+            testTag = { it.testTag },
+            role = Role.Checkbox,
+            itemWidth = Dimens.preferencesEventTypeChipWidth,
+        )
+
         // Keeps the last row clear of the pinned Save button
         Spacer(Modifier.height(Dimens.fabClearance))
       }
@@ -282,6 +323,37 @@ fun PreferenceScreenStateless(
   }
 }
 
+/**
+ * [Saver] for [UserPreferences] so unsaved draft selections on [PreferencesScreen] survive
+ * configuration changes such as screen rotation.
+ */
+private val UserPreferencesSaver: Saver<UserPreferences, Any> =
+    listSaver(
+        save = { prefs ->
+          listOf(
+              prefs.userId,
+              prefs.preferredStudyTimes.map { it.name },
+              prefs.preferredLocations,
+              prefs.sessionLengthMinutes,
+              prefs.breakLengthMinutes,
+              prefs.breakFrequencyMinutes,
+              prefs.trackedEventTypes.map { it.name },
+          )
+        },
+        restore = { saved ->
+          @Suppress("UNCHECKED_CAST")
+          UserPreferences(
+              userId = saved[0] as String,
+              preferredStudyTimes = (saved[1] as List<String>).map { TimeOfDay.valueOf(it) },
+              preferredLocations = saved[2] as List<String>,
+              sessionLengthMinutes = saved[3] as Int,
+              breakLengthMinutes = saved[4] as Int,
+              breakFrequencyMinutes = saved[5] as Int,
+              trackedEventTypes = (saved[6] as List<String>).map { EventType.valueOf(it) },
+          )
+        },
+    )
+
 /*
    Preview with the selected preferences being the ones from the mockup on Figma
 */
@@ -295,12 +367,14 @@ private fun PreferencesScreenPreview() {
         selectedSessionLength = SessionLength.ONE_HOUR,
         selectedBreakDuration = BreakDuration.TEN_MIN,
         selectedBreakFrequency = BreakFrequency.EVERY_45_MIN,
+        selectedTrackedEventTypes = PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES,
         onImportClick = {},
         onAddLocationClick = {},
         onStudyTimeToggle = {},
         onSessionLengthSelect = {},
         onBreakDurationSelect = {},
         onBreakFrequencySelect = {},
+        onTrackedEventTypeToggle = {},
         onSaveClick = {},
     )
   }

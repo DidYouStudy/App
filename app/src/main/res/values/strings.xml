@@ -74,6 +74,7 @@
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
     <string name="preferences_break_frequency_label">How often would you like to take breaks?</string>
+    <string name="preferences_tracked_event_types_label">Choose event types to track</string>
     <string name="preferences_save_button">Save</string>
     <string name="preferences_error_no_signed_in_user">No signed-in user.</string>
     <string name="preferences_error_load_failed">Failed to load preferences.</string>
