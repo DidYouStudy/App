@@ -167,6 +167,20 @@ class ProfileButtonViewModelTest {
     assertEquals(listOf(USER_ID), profileRepository.getProfileUserIds)
   }
 
+  /** A read still running when the user signs out is dropped, not shown to nobody. */
+  @Test
+  fun signOut_dropsInFlightReadCompletingAfterSignOut() {
+    val inFlight = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold(USER_ID, inFlight)
+    authRepository.currentUser.value = account(USER_ID)
+    val viewModel = createViewModel()
+
+    authRepository.currentUser.value = null
+    inFlight.complete(Result.success(profile(USER_ID, "Ann", PICTURE_URL)))
+
+    assertEquals(ProfileButtonUiState(), viewModel.uiState.value)
+  }
+
   /** The previous account's picture goes at once, before the new account's profile is read. */
   @Test
   fun accountChange_clearsThePreviousPictureAtOnce() {
