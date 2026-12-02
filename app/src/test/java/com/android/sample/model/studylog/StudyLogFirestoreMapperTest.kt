@@ -6,6 +6,7 @@ import com.android.sample.model.event.EventType
 import com.google.firebase.Timestamp
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -97,6 +98,28 @@ class StudyLogFirestoreMapperTest {
         Instant.parse("2026-12-01T09:00:00.123456Z"),
         StudyLogFirestoreMapper.decode("event", StudyLogFirestoreMapper.encode(log)).plannedStart,
     )
+  }
+
+  /** Optional interval and task fields may be absent from Firestore documents. */
+  @Test
+  fun absentOptionalKeys_decodeAsNull() {
+    val log =
+        StudyLogFirestoreMapper.decode(
+            "event",
+            validMap() +
+                ("intervals" to
+                    listOf(
+                        mapOf(
+                            "startedAt" to Timestamp(start.epochSecond, 0),
+                        )
+                    )) +
+                ("tasks" to listOf(mapOf("text" to "Read"))),
+        )
+
+    assertEquals(listOf(StudyInterval(start)), log.intervals)
+    assertEquals(listOf(EventTask("Read")), log.tasks)
+    assertNull(log.intervals.single().endedAt)
+    assertNull(log.tasks.single().completedAt)
   }
 
   /** Every malformed required field is rejected as invalid data. */

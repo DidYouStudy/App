@@ -213,7 +213,10 @@ class StudyLogRepositoryFirestoreEmulatorTest {
     repository.startInterval(uid, target(), half).getOrThrow()
     sync()
     val resumed = serverLog()!!
-    assertEquals(resumed, serverLog())
+    assertEquals(
+        listOf(StudyInterval(plannedStart, half), StudyInterval(half)),
+        resumed.intervals,
+    )
 
     val missingId = "missing-${UUID.randomUUID()}"
     assertEquals(
@@ -221,7 +224,10 @@ class StudyLogRepositoryFirestoreEmulatorTest {
         repository.stopInterval(uid, missingId, plannedStart).error(),
     )
     assertAbsent(missingId)
-    assertEquals(closed.intervals.first(), serverLog()!!.intervals.first())
+    assertEquals(
+        listOf(StudyInterval(plannedStart, half), StudyInterval(half)),
+        serverLog()!!.intervals,
+    )
   }
 
   /** Comment writes do not replace the target's frozen planned times. */
@@ -299,6 +305,31 @@ class StudyLogRepositoryFirestoreEmulatorTest {
                     Instant.parse("2026-12-01T09:00:01Z"),
                 )
             ),
+        )
+    )
+  }
+
+  /** Stopping within the same Firestore microsecond is rejected without a write. */
+  @Test
+  fun sameMicrosecondStop_isRejectedAndWritesNothing() = runBlocking {
+    val started = Instant.parse("2026-12-01T09:00:00.000000100Z")
+    val stopped = Instant.parse("2026-12-01T09:00:00.000000900Z")
+    repository.startInterval(uid, target(), started).getOrThrow()
+
+    assertEquals(
+        StudyLogError.INVALID_ARGUMENT,
+        repository.stopInterval(uid, eventId, stopped).error(),
+    )
+    sync()
+
+    assertServer(
+        StudyLog(
+            eventId,
+            EventType.OTHER,
+            "Analysis I",
+            plannedStart,
+            plannedEnd,
+            listOf(StudyInterval(Instant.parse("2026-12-01T09:00:00Z"))),
         )
     )
   }
