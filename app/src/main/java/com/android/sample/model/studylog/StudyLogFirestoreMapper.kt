@@ -37,23 +37,29 @@ internal object StudyLogFirestoreMapper {
   /** Decodes a study log document, rejecting malformed data. */
   fun decode(eventId: String, data: Map<String, Any?>?): StudyLog =
       try {
-        requireNotNull(data)
-        val subject = optionalString(data, StudyLogFirestoreFields.SUBJECT)
+        val document = requireNotNull(data)
+        val subject = EventFirestoreMapper.run {
+          document.optionalString(StudyLogFirestoreFields.SUBJECT)
+        }
         require(subject == null || subject.isNotBlank())
         val plannedStart =
-            EventFirestoreMapper.instant(data.required(StudyLogFirestoreFields.PLANNED_START))
+            EventFirestoreMapper.instant(document.required(StudyLogFirestoreFields.PLANNED_START))
         val plannedEnd =
-            EventFirestoreMapper.instant(data.required(StudyLogFirestoreFields.PLANNED_END))
+            EventFirestoreMapper.instant(document.required(StudyLogFirestoreFields.PLANNED_END))
         require(plannedEnd.isAfter(plannedStart))
         StudyLog(
             eventId = eventId,
-            eventType = EventType.valueOf(data.requiredString(StudyLogFirestoreFields.EVENT_TYPE)),
+            eventType =
+                EventType.valueOf(document.requiredString(StudyLogFirestoreFields.EVENT_TYPE)),
             subject = subject,
             plannedStart = plannedStart,
             plannedEnd = plannedEnd,
-            intervals = decodeIntervals(data.required(StudyLogFirestoreFields.INTERVALS)),
-            tasks = decodeTasks(data.required(StudyLogFirestoreFields.TASKS)),
-            comment = optionalString(data, StudyLogFirestoreFields.COMMENT),
+            intervals = decodeIntervals(document.required(StudyLogFirestoreFields.INTERVALS)),
+            tasks = decodeTasks(document.required(StudyLogFirestoreFields.TASKS)),
+            comment =
+                EventFirestoreMapper.run {
+                  document.optionalString(StudyLogFirestoreFields.COMMENT)
+                },
         )
       } catch (e: Exception) {
         if (e is StudyLogException && e.error == StudyLogError.INVALID_DATA) throw e
@@ -65,7 +71,7 @@ internal object StudyLogFirestoreMapper {
         val map = item as? Map<*, *> ?: throw IllegalArgumentException()
         StudyInterval(
             EventFirestoreMapper.instant(map.required(StudyLogFirestoreFields.STARTED_AT)),
-            map.required(StudyLogFirestoreFields.ENDED_AT)?.let(EventFirestoreMapper::instant),
+            map[StudyLogFirestoreFields.ENDED_AT]?.let(EventFirestoreMapper::instant),
         )
       } ?: throw IllegalArgumentException()
 
@@ -74,13 +80,9 @@ internal object StudyLogFirestoreMapper {
         val map = item as? Map<*, *> ?: throw IllegalArgumentException()
         EventTask(
             map.requiredString(StudyLogFirestoreFields.TASK_TEXT),
-            map.required(StudyLogFirestoreFields.TASK_COMPLETED_AT)
-                ?.let(EventFirestoreMapper::instant),
+            map[StudyLogFirestoreFields.TASK_COMPLETED_AT]?.let(EventFirestoreMapper::instant),
         )
       } ?: throw IllegalArgumentException()
-
-  private fun optionalString(data: Map<String, Any?>, key: String): String? =
-      if (!data.containsKey(key)) null else data[key]?.let { it as String }
 
   private fun Map<*, *>.required(key: String): Any? =
       if (containsKey(key)) this[key] else throw IllegalArgumentException()

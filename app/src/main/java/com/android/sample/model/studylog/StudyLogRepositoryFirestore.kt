@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Source
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,8 @@ import kotlinx.coroutines.tasks.await
 /**
  * Firestore-backed study-log repository.
  *
- * Writes complete once stored in the local cache; a later server rejection is not reported. Two
+ * Writes check the local copy of the log, which the app's listeners keep up to date. If that copy
+ * is stale or missing offline, the server may reject the write later without it being reported. Two
  * devices writing the same log offline can overwrite each other, and instants are stored at
  * microsecond precision.
  */
@@ -39,7 +41,7 @@ class StudyLogRepositoryFirestore(
       observe(ownerId, eventId) { emit ->
         logDocument(ownerId, eventId).addSnapshotListener { snapshot, error ->
           emit(
-              capture(error != null) {
+              capture {
                 if (error != null) throw error
                 if (snapshot == null || !snapshot.exists()) null
                 else StudyLogFirestoreMapper.decode(eventId, snapshot.data)
@@ -70,7 +72,7 @@ class StudyLogRepositoryFirestore(
               )
               .addSnapshotListener { snapshots, error ->
                 emit(
-                    capture(error != null) {
+                    capture {
                       if (error != null) throw error
                       snapshots
                           ?.documents
@@ -93,7 +95,7 @@ class StudyLogRepositoryFirestore(
       execute(ownerId, target.eventId) {
         writeMutex.withLock {
           write(ownerId, target.eventId) { current ->
-            StudyLogChanges.start(current, target, startedAt)
+            StudyLogChanges.start(current, target, startedAt.truncatedTo(ChronoUnit.MICROS))
           }
         }
       }
@@ -106,7 +108,9 @@ class StudyLogRepositoryFirestore(
   ): Result<Unit> =
       execute(ownerId, eventId) {
         writeMutex.withLock {
-          write(ownerId, eventId) { current -> StudyLogChanges.stop(current, stoppedAt) }
+          write(ownerId, eventId) { current ->
+            StudyLogChanges.stop(current, stoppedAt.truncatedTo(ChronoUnit.MICROS))
+          }
         }
       }
 
@@ -249,7 +253,7 @@ class StudyLogRepositoryFirestore(
   }
       .distinctUntilChanged()
 
-  private fun <T> capture(terminal: Boolean, block: () -> T): Result<T> =
+  private fun <T> capture(block: () -> T): Result<T> =
       try {
         Result.success(block())
       } catch (e: CancellationException) {

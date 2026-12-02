@@ -61,21 +61,22 @@ internal object StudyLogChanges {
 
   /** Replaces the normalized comment, preserving a missing log for an empty save. */
   fun withComment(current: StudyLog?, target: StudyLogTarget, comment: String?): StudyLog? {
-    val normalized = comment?.trim()?.takeUnless { it.isBlank() }
-    if (normalized != null && normalized.length > StudyLogLimits.COMMENT) {
-      throw StudyLogException(StudyLogError.INVALID_ARGUMENT)
-    }
+    validateComment(comment)
+    val normalized = normalizeComment(comment)
     return if (current == null && normalized == null) null
     else (current ?: create(target)).copy(comment = normalized)
   }
 
   /** Checks the comment limit without requiring a current document. */
   fun validateComment(comment: String?) {
-    val normalized = comment?.trim()?.takeUnless { it.isBlank() }
+    val normalized = normalizeComment(comment)
     if (normalized != null && normalized.length > StudyLogLimits.COMMENT) {
       throw StudyLogException(StudyLogError.INVALID_ARGUMENT)
     }
   }
+
+  private fun normalizeComment(comment: String?): String? =
+      comment?.trim()?.takeUnless { it.isBlank() }
 
   /** Checks task count and task-text limits without requiring a current document. */
   fun validateTasks(tasks: List<EventTask>) {
@@ -88,11 +89,7 @@ internal object StudyLogChanges {
 
   /** Replaces the task snapshot, preserving a missing log for an empty save. */
   fun withTasks(current: StudyLog?, target: StudyLogTarget, tasks: List<EventTask>): StudyLog? {
-    if (
-        tasks.size > StudyLogLimits.MAX_TASKS || tasks.any { it.text.length > EventTextLimits.TASK }
-    ) {
-      throw StudyLogException(StudyLogError.INVALID_ARGUMENT)
-    }
+    validateTasks(tasks)
     return if (current == null && tasks.isEmpty()) null
     else (current ?: create(target)).copy(tasks = tasks)
   }

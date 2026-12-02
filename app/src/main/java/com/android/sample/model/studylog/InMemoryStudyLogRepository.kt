@@ -59,11 +59,7 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, target.eventId) { current ->
-      try {
-        Result.success(StudyLogChanges.start(current, target, startedAt))
-      } catch (e: StudyLogException) {
-        Result.failure(e)
-      }
+      checkedChange { StudyLogChanges.start(current, target, startedAt) }
     }
   }
 
@@ -77,11 +73,7 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, eventId) { current ->
-      try {
-        Result.success(StudyLogChanges.stop(current, stoppedAt))
-      } catch (e: StudyLogException) {
-        Result.failure(e)
-      }
+      checkedChange { StudyLogChanges.stop(current, stoppedAt) }
     }
   }
 
@@ -95,11 +87,7 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, target.eventId) { current ->
-      try {
-        Result.success(StudyLogChanges.withComment(current, target, comment))
-      } catch (e: StudyLogException) {
-        Result.failure(e)
-      }
+      checkedChange { StudyLogChanges.withComment(current, target, comment) }
     }
   }
 
@@ -113,11 +101,7 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, target.eventId) { current ->
-      try {
-        Result.success(StudyLogChanges.withTasks(current, target, tasks))
-      } catch (e: StudyLogException) {
-        Result.failure(e)
-      }
+      checkedChange { StudyLogChanges.withTasks(current, target, tasks) }
     }
   }
 
@@ -132,6 +116,13 @@ class InMemoryStudyLogRepository : StudyLogRepository {
         StudyLogException(StudyLogError.INVALID_ARGUMENT)
       } else {
         null
+      }
+
+  private fun <T> checkedChange(change: () -> T): Result<T> =
+      try {
+        Result.success(change())
+      } catch (e: StudyLogException) {
+        Result.failure(e)
       }
 
   // Applies one checked mutation atomically, retaining the current record on failure.
