@@ -17,6 +17,7 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.Dimens
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -167,6 +168,8 @@ class CurrentSessionRingTest {
             ring = defaultRing,
             eventType = EventType.COURSE,
             isRecording = true,
+            now = now,
+            darkTheme = true,
         )
       }
     }
@@ -216,6 +219,24 @@ class CurrentSessionRingTest {
     val overtimeNow = end.plus(Duration.ofMinutes(20))
     val segments = calculateRingSegments(defaultRing, overtimeNow, isRecording = false)
     assertTrue(segments.isNotEmpty())
+    assertEquals(
+        Dimens.RING_FULL_SWEEP_DEG,
+        segments.sumOf { it.sweepAngle.toDouble() }.toFloat(),
+        0.01f,
+    )
+  }
+
+  /** Calculate ring segments fills the full 360-degree ring whenever isOvertime is true. */
+  @Test
+  fun calculateRingSegments_isOvertimeTrueWithEarlierNow_fillsFullRing() {
+    val overtimeRing = defaultRing.copy(isOvertime = true, progress = 1f)
+    val segments = calculateRingSegments(overtimeRing, now, isRecording = false)
+    assertTrue(segments.isNotEmpty())
+    assertEquals(
+        Dimens.RING_FULL_SWEEP_DEG,
+        segments.sumOf { it.sweepAngle.toDouble() }.toFloat(),
+        0.01f,
+    )
   }
 
   /** Calculate ring segments with zero break length generates continuous focus segments. */
