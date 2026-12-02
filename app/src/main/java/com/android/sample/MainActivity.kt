@@ -339,6 +339,8 @@ fun DidYouStudyApp(
         route = Screen.Settings.name,
     ) {
       composable(Screen.Settings.route) {
+        // Friends management are not built yet.
+        val notImplemented = rememberNotImplementedToast()
         SettingsScreen(
             onBackClick = navigationActions::goBack,
             onModifyPreferencesClick = {
@@ -347,6 +349,7 @@ fun DidYouStudyApp(
                   applicationViewModel::canNavigateTo,
               )
             },
+            onManageFriendsClick = notImplemented,
         )
       }
     }
