@@ -24,6 +24,11 @@ import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UsernamePolicy
+import com.android.sample.model.settings.AppSettings
+import com.android.sample.model.settings.AppSettingsRepository
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
+import com.android.sample.model.settings.InMemoryAppSettingsRepository
+import com.android.sample.model.settings.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +53,9 @@ import kotlinx.coroutines.launch
  * @property usernameEdit State of the "Edit username" dialog, or null while it is closed.
  * @property isOffline Whether the device has no connection; the screen then shows the offline
  *   banner. Always false when the ViewModel has no connectivity observer.
+ * @property email Google email of the signed-in user, or null when nobody is signed in or the
+ *   account has no email.
+ * @property appSettings Current device-local app settings (theme, reminders and timer feedback).
  */
 data class SettingsUiState(
     val username: String? = null,
@@ -57,6 +65,8 @@ data class SettingsUiState(
     val error: SettingsError? = null,
     val usernameEdit: UsernameEditState? = null,
     val isOffline: Boolean = false,
+    val email: String? = null,
+    val appSettings: AppSettings = AppSettings(),
 )
 
 /**
@@ -65,12 +75,16 @@ data class SettingsUiState(
  * Exposes profile information (resolving custom Firestore profile values with Google Auth fallback
  * defaults) and actions like signing out and changing the profile picture. [connectivityObserver]
  * drives [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing
- * is observed and the screen never shows the offline banner.
+ * is observed and the screen never shows the offline banner. The device-local app settings are read
+ * from and written to [appSettingsRepository], and the signed-in user's email is exposed alongside
+ * them.
  *
  * @param authRepository source of the signed-in user.
  * @param profileRepository reads the profile and saves the new picture URL in it.
  * @param profilePictureRepository stores the picture and returns the URL it can be loaded from.
  * @param imageCompressor turns a picked image into a small JPEG before the upload.
+ * @param connectivityObserver reports whether the device is online, or null to skip the banner.
+ * @param appSettingsRepository device-local settings (theme, reminders and timer feedback).
  */
 class SettingsViewModel(
     private val authRepository: AuthRepository,
@@ -78,9 +92,13 @@ class SettingsViewModel(
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository = InMemoryAppSettingsRepository(),
 ) : ViewModel() {
 
-  private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
+  private val _uiState =
+      MutableStateFlow(
+          SettingsUiState(isLoading = true, appSettings = appSettingsRepository.settings.value)
+      )
   val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
   /** ID of the signed-in user, or null when nobody is signed in; target of username changes. */
@@ -93,6 +111,7 @@ class SettingsViewModel(
 
   init {
     observeConnectivityWhileObserved()
+    observeAppSettings()
     viewModelScope.launch {
       try {
         authRepository.currentUser.collect { userAccount ->
@@ -102,7 +121,11 @@ class SettingsViewModel(
             observedUserId = null
             // Keep the connectivity indication: it does not depend on who is signed in.
             _uiState.value =
-                SettingsUiState(isLoading = false, isOffline = _uiState.value.isOffline)
+                SettingsUiState(
+                    isLoading = false,
+                    isOffline = _uiState.value.isOffline,
+                    appSettings = _uiState.value.appSettings,
+                )
             return@collect
           }
 
@@ -129,6 +152,7 @@ class SettingsViewModel(
             it.copy(
                 username = username,
                 profilePictureUrl = photoUrl,
+                email = userAccount.email,
                 isLoading = false,
                 isUploadingPicture = it.isUploadingPicture && !accountReplaced,
                 error = null,
@@ -144,6 +168,38 @@ class SettingsViewModel(
       }
     }
   }
+
+  /** Keeps [SettingsUiState.appSettings] in sync with the [appSettingsRepository]. */
+  private fun observeAppSettings() {
+    viewModelScope.launch {
+      appSettingsRepository.settings.collect { settings ->
+        _uiState.update { it.copy(appSettings = settings) }
+      }
+    }
+  }
+
+  /** Saves the appearance chosen by the user; the whole app follows it immediately. */
+  fun onThemeModeChange(mode: ThemeMode) = appSettingsRepository.setThemeMode(mode)
+
+  /** Saves whether study-session reminders are turned on. */
+  fun onNotificationsEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setNotificationsEnabled(enabled)
+
+  /**
+   * Saves how many minutes before a session the reminder is due.
+   *
+   * @param minutes Lead time in minutes; 0 means at the start.
+   */
+  fun onReminderLeadMinutesChange(minutes: Int) =
+      appSettingsRepository.setReminderLeadMinutes(minutes)
+
+  /** Saves whether the study timer plays a sound when it ends. */
+  fun onTimerSoundEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerSoundEnabled(enabled)
+
+  /** Saves whether the device vibrates when the study timer ends. */
+  fun onTimerVibrationEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerVibrationEnabled(enabled)
 
   /**
    * Tracks whether the device is offline, only while the UI state has an active observer.
@@ -364,13 +420,14 @@ class SettingsViewModel(
   }
 }
 
-/** Supplies an injected repository when Android creates the settings ViewModel. */
+/** Supplies the injected repositories when Android creates the settings ViewModel. */
 class SettingsViewModelFactory(
     private val authRepository: AuthRepository,
     private val profileRepository: ProfileRepository,
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository = InMemoryAppSettingsRepository(),
 ) : ViewModelProvider.Factory {
   /**
    * Creates a SettingsViewModel and rejects unrelated ViewModel types rather than casting blindly.
@@ -386,6 +443,7 @@ class SettingsViewModelFactory(
         profilePictureRepository,
         imageCompressor,
         connectivityObserver,
+        appSettingsRepository,
     )
         as T
   }
@@ -408,6 +466,7 @@ fun settingsViewModel(): SettingsViewModel {
               profilePictureRepository = ProfilePictureRepositoryProvider.getRepository(context),
               connectivityObserver = connectivityObserver,
               imageCompressor = AndroidImageCompressor(context),
+              appSettingsRepository = AppSettingsRepositoryProvider.getRepository(context),
           )
   )
 }
