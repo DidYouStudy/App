@@ -177,7 +177,7 @@ class StudyLogRepositoryFirestoreEmulatorTest {
     assertEquals(open, serverLog())
 
     assertEquals(
-        StudyLogError.INVALID_ARGUMENT,
+        StudyLogError.ALREADY_STARTED,
         repository.startInterval(uid, target(), plannedStart.minusSeconds(1)).error(),
     )
     assertEquals(
