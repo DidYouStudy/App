@@ -47,6 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
@@ -253,6 +255,36 @@ internal fun SessionCommentStateless(
   }
 }
 
+/**
+ * Field text and cursor for the comment, kept in step with [draft], the ViewModel's text.
+ *
+ * Works like the String overload of OutlinedTextField (the field always shows [draft]), with one
+ * difference: when [draft] changes from outside the field (dictation), the cursor moves to the end,
+ * as after keyboard dictation. The String overload would leave it where it was.
+ *
+ * @return the value to show and the handler for the field's changes.
+ */
+@Composable
+private fun rememberDraftField(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+  var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+  var lastDraft by remember { mutableStateOf(draft) }
+  if (draft != lastDraft) {
+    lastDraft = draft
+    // A change the field did not type itself: show it with the cursor at the end.
+    if (draft != field.text) field = TextFieldValue(draft, TextRange(draft.length))
+  }
+  // An edit the ViewModel rejected (the cap) shows the ViewModel's text; the cursor is coerced.
+  val shown = if (field.text == draft) field else field.copy(text = draft)
+  return shown to
+      { value: TextFieldValue ->
+        field = value
+        onDraftChange(value.text)
+      }
+}
+
 /** Shows the scrollable comment editor after the session loads. */
 @Composable
 private fun SessionCommentEditor(
@@ -275,9 +307,10 @@ private fun SessionCommentEditor(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    val (fieldValue, onFieldChange) = rememberDraftField(state.draft, onDraftChange)
     OutlinedTextField(
-        value = state.draft,
-        onValueChange = onDraftChange,
+        value = fieldValue,
+        onValueChange = onFieldChange,
         modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FIELD),
         label = { Text(stringResource(R.string.session_comment_field_label)) },
         minLines = 6,
