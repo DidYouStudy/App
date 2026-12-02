@@ -12,6 +12,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
+import com.android.sample.ui.theme.DidYouStudyTheme
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -128,6 +129,42 @@ class CurrentSessionRingTest {
           isRecording = false,
           now = now,
       )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertIsDisplayed()
+        .captureToImage()
+  }
+
+  /** CurrentSessionRing with default parameters (now, intervals, modifier) renders cleanly. */
+  @Test
+  fun currentSessionRing_usesDefaultParameters_rendersCleanly() {
+    composeTestRule.setContent {
+      CurrentSessionRing(
+          ring = defaultRing,
+          eventType = EventType.STUDY_SESSION,
+          isRecording = false,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertIsDisplayed()
+        .captureToImage()
+  }
+
+  /** CurrentSessionRing renders correctly in dark theme mode. */
+  @Test
+  fun currentSessionRing_rendersInDarkTheme() {
+    composeTestRule.setContent {
+      DidYouStudyTheme(darkTheme = true) {
+        CurrentSessionRing(
+            ring = defaultRing,
+            eventType = EventType.COURSE,
+            isRecording = true,
+        )
+      }
     }
 
     composeTestRule
