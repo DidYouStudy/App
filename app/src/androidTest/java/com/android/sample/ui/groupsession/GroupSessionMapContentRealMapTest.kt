@@ -94,6 +94,7 @@ class GroupSessionMapContentRealMapTest {
   private fun showContent(
       userLocation: Location? = null,
       filterRadiusMeters: Int? = null,
+      initialSelectedRoom: String? = null,
   ) {
     composeTestRule.setContent {
       camera = rememberCameraPositionState {
@@ -105,6 +106,7 @@ class GroupSessionMapContentRealMapTest {
           onJoin = {},
           onLeave = {},
           onEdit = {},
+          initialSelectedRoom = initialSelectedRoom,
           cameraPositionState = camera,
           userLocation = userLocation,
           filterRadiusMeters = filterRadiusMeters,
@@ -292,6 +294,30 @@ class GroupSessionMapContentRealMapTest {
     map.tapAt(LatLng(46.5194, 6.5660))
 
     composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) { !listIsShown() }
+  }
+
+  /**
+   * Opening the map on a selected room while a filter radius is active focuses the room instead of
+   * zooming out to fit the circle.
+   */
+  @Test
+  fun filterRadius_withInitialSelectedRoom_focusesRoomInsteadOfCircle() {
+    val userLocation = Location(46.5191, 6.5668)
+    val focusZoom = ResourcesCompat.getFloat(targetContext.resources, R.dimen.map_focus_zoom)
+    showContent(
+        userLocation = userLocation,
+        filterRadiusMeters = 500,
+        initialSelectedRoom = aab.name,
+    )
+
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      val position = camera.position
+      !camera.isMoving &&
+          kotlin.math.abs(position.target.latitude - aab.location.latitude) < 0.0002 &&
+          kotlin.math.abs(position.target.longitude - aab.location.longitude) < 0.0002 &&
+          position.zoom >= focusZoom - 0.05f
+    }
+    assert(listIsShown())
   }
 
   /** The preview shows no cards at first, then the session cards of whichever room is tapped. */

@@ -22,8 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -154,6 +156,7 @@ fun GroupSessionMapView(
 
   FitFilterRadiusCameraEffect(
       activeFilterArea = activeFilterArea,
+      hasCameraDestination = cameraDestination != null,
       cameraPositionState = cameraPositionState,
       projectionTimeout = projectionTimeoutMs,
       projectionPollInterval = projectionPollIntervalMs,
@@ -270,12 +273,15 @@ private suspend fun awaitMapProjection(
 
 /**
  * Animates the map camera to fit [activeFilterArea] when the filter circle first appears or when
- * its radius changes. Re-reads the latest area after the map projection becomes ready so a location
- * update during initialization is not lost.
+ * its radius changes. Skips fitting the initial radius when [hasCameraDestination] is already set
+ * (e.g. opening the map on a selected room from list view) so the room focus is not overridden,
+ * while still fitting any subsequent radius changes. Re-reads the latest area after the map
+ * projection becomes ready so a location update during initialization is not lost.
  */
 @Composable
 private fun FitFilterRadiusCameraEffect(
     activeFilterArea: FilterArea?,
+    hasCameraDestination: Boolean,
     cameraPositionState: CameraPositionState,
     projectionTimeout: Duration,
     projectionPollInterval: Duration,
@@ -285,10 +291,25 @@ private fun FitFilterRadiusCameraEffect(
   val cameraPaddingPx =
       with(LocalDensity.current) { Dimens.mapFilterRadiusCameraPadding.roundToPx() }
   val latestFilterArea by rememberUpdatedState(activeFilterArea)
+  val latestHasDestination by rememberUpdatedState(hasCameraDestination)
+  var lastHandledRadius by remember { mutableStateOf<Int?>(null) }
+  var hasConsumedInitialDestination by remember { mutableStateOf(false) }
   val resources = LocalResources.current
 
   LaunchedEffect(activeRadius) {
-    if (activeRadius == null) return@LaunchedEffect
+    if (activeRadius == null) {
+      lastHandledRadius = null
+      return@LaunchedEffect
+    }
+    if (!hasConsumedInitialDestination) {
+      hasConsumedInitialDestination = true
+      if (latestHasDestination) {
+        lastHandledRadius = activeRadius
+        return@LaunchedEffect
+      }
+    }
+    if (activeRadius == lastHandledRadius) return@LaunchedEffect
+    lastHandledRadius = activeRadius
     awaitMapProjection(cameraPositionState, projectionTimeout, projectionPollInterval)
     val area = latestFilterArea ?: return@LaunchedEffect
     cameraPositionState.animate(
