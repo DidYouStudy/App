@@ -70,7 +70,7 @@ fun calculateRingSegments(
 
   val totalMillis =
       Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(Dimens.MIN_DURATION_MILLIS)
-  val effectiveNow = if (now.isAfter(endsAt)) endsAt else now
+  val effectiveNow = if (ring.isOvertime || now.isAfter(endsAt)) endsAt else now
   if (effectiveNow.isBefore(startsAt)) return emptyList()
 
   val segments = mutableListOf<RingArcSegment>()
@@ -169,11 +169,11 @@ fun CurrentSessionRing(
     modifier: Modifier = Modifier,
     intervals: List<StudyInterval> = emptyList(),
     now: Instant = Instant.now(),
+    darkTheme: Boolean = isSystemInDarkTheme(),
 ) {
-  val isDarkTheme = isSystemInDarkTheme()
-  val progressArcColor = eventColor(eventType, darkTheme = !isDarkTheme)
+  val progressArcColor = eventColor(eventType, darkTheme = !darkTheme)
   val trackBackgroundColor =
-      eventColor(eventType, darkTheme = isDarkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
+      eventColor(eventType, darkTheme = darkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
   val accessibilityLabel = ringAccessibilityLabel(ring)
 
   val segments = calculateRingSegments(ring, now, isRecording, intervals)
