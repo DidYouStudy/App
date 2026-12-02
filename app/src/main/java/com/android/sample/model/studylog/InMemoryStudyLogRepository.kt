@@ -2,7 +2,6 @@
 package com.android.sample.model.studylog
 
 import com.android.sample.model.event.EventTask
-import com.android.sample.model.event.EventTextLimits
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +29,7 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       from: Instant,
       to: Instant,
   ): Flow<Result<List<StudyLog>>> {
-    val invalidRange = invalidId(ownerId) || !from.isBefore(to)
+    val invalidRange = StudyLogChanges.invalidId(ownerId) || !from.isBefore(to)
     if (invalidRange) {
       return flowOf(Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT)))
     }
@@ -60,20 +59,10 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, target.eventId) { current ->
-      when {
-        current?.isRunning == true ->
-            Result.failure(StudyLogException(StudyLogError.ALREADY_STARTED))
-        current != null && current.intervals.size >= StudyLogLimits.MAX_INTERVALS ->
-            Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT))
-        current != null &&
-            current.intervals.lastOrNull()?.endedAt?.let { startedAt.isBefore(it) } == true ->
-            Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT))
-        else ->
-            Result.success(
-                (current ?: newStudyLog(target)).copy(
-                    intervals = (current?.intervals ?: emptyList()) + StudyInterval(startedAt)
-                )
-            )
+      try {
+        Result.success(StudyLogChanges.start(current, target, startedAt))
+      } catch (e: StudyLogException) {
+        Result.failure(e)
       }
     }
   }
@@ -88,19 +77,10 @@ class InMemoryStudyLogRepository : StudyLogRepository {
       return Result.failure(it)
     }
     return updateRecord(ownerId, eventId) { current ->
-      val open = current?.intervals?.lastOrNull()
-      when {
-        open == null || current.isRunning != true ->
-            Result.failure(StudyLogException(StudyLogError.NOT_STARTED))
-        !stoppedAt.isAfter(open.startedAt) ->
-            Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT))
-        else ->
-            Result.success(
-                current.copy(
-                    intervals =
-                        current.intervals.dropLast(1) + StudyInterval(open.startedAt, stoppedAt)
-                )
-            )
+      try {
+        Result.success(StudyLogChanges.stop(current, stoppedAt))
+      } catch (e: StudyLogException) {
+        Result.failure(e)
       }
     }
   }
@@ -114,16 +94,11 @@ class InMemoryStudyLogRepository : StudyLogRepository {
     invalidIds(ownerId, target.eventId)?.let {
       return Result.failure(it)
     }
-    val normalized = comment?.trim()?.takeUnless { it.isBlank() }
-    if (normalized != null && normalized.length > StudyLogLimits.COMMENT) {
-      return Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT))
-    }
     return updateRecord(ownerId, target.eventId) { current ->
-      if (current == null && normalized == null) {
-        // Keep an empty delete atomic with the record lookup.
-        Result.success(null)
-      } else {
-        Result.success((current ?: newStudyLog(target)).copy(comment = normalized))
+      try {
+        Result.success(StudyLogChanges.withComment(current, target, comment))
+      } catch (e: StudyLogException) {
+        Result.failure(e)
       }
     }
   }
@@ -137,16 +112,11 @@ class InMemoryStudyLogRepository : StudyLogRepository {
     invalidIds(ownerId, target.eventId)?.let {
       return Result.failure(it)
     }
-    if (
-        tasks.size > StudyLogLimits.MAX_TASKS || tasks.any { it.text.length > EventTextLimits.TASK }
-    ) {
-      return Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT))
-    }
     return updateRecord(ownerId, target.eventId) { current ->
-      if (current == null && tasks.isEmpty()) {
-        Result.success(null)
-      } else {
-        Result.success((current ?: newStudyLog(target)).copy(tasks = tasks))
+      try {
+        Result.success(StudyLogChanges.withTasks(current, target, tasks))
+      } catch (e: StudyLogException) {
+        Result.failure(e)
       }
     }
   }
@@ -158,13 +128,11 @@ class InMemoryStudyLogRepository : StudyLogRepository {
 
   // Validates document path components before any state access or mutation.
   private fun invalidIds(ownerId: String, eventId: String): StudyLogException? =
-      if (invalidId(ownerId) || invalidId(eventId)) {
+      if (StudyLogChanges.invalidId(ownerId) || StudyLogChanges.invalidId(eventId)) {
         StudyLogException(StudyLogError.INVALID_ARGUMENT)
       } else {
         null
       }
-
-  private fun invalidId(id: String): Boolean = id.isBlank() || '/' in id
 
   // Applies one checked mutation atomically, retaining the current record on failure.
   private fun updateRecord(
@@ -187,13 +155,4 @@ class InMemoryStudyLogRepository : StudyLogRepository {
     }
     return failure?.let { Result.failure(it) } ?: Result.success(Unit)
   }
-
-  private fun newStudyLog(target: StudyLogTarget): StudyLog =
-      StudyLog(
-          eventId = target.eventId,
-          eventType = target.eventType,
-          subject = target.subject?.trim()?.takeUnless { it.isBlank() },
-          plannedStart = target.plannedStart,
-          plannedEnd = target.plannedEnd,
-      )
 }
