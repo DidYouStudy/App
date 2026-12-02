@@ -2,6 +2,7 @@
 <!-- Co-authored-by: Claude Opus 5.5 -->
 <!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
+<!-- Co-authored-by: Gemini <noreply@google.com> -->
 <resources>
     <string name="app_name">DidYouStudy</string>
     <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
