@@ -240,4 +240,12 @@ class PreferencesScreenSubjectsTest {
     composeTestRule.onNodeWithTag(Tags.subjectCard("Chemistry")).assertExists()
     assertEquals(0, saved)
   }
+
+  @Test
+  fun preview_showsTheSectionWithItsSubjects() {
+    composeTestRule.setContent { TrackedSubjectsSectionPreview() }
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_LABEL).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).assertIsDisplayed()
+  }
 }

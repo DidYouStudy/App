@@ -163,9 +163,10 @@ private fun SubjectCard(
   }
 }
 
+/** Design-time preview; internal so a test can render it too. */
 @Preview
 @Composable
-private fun TrackedSubjectsSectionPreview() {
+internal fun TrackedSubjectsSectionPreview() {
   MaterialTheme {
     TrackedSubjectsSection(
         subjects =
