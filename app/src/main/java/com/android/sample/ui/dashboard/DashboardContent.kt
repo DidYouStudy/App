@@ -340,6 +340,7 @@ fun CurrentSessionCard(
           isRecording = currentSession.isRecording,
           intervals = currentSession.intervals,
           now = now,
+          canRecord = currentSession.canRecord,
           modifier = Modifier.padding(vertical = Spacing.small),
       )
 
@@ -538,7 +539,19 @@ private fun DashboardDayCard(
   }
 }
 
-/** Applies the shared dashboard card surface and content spacing. */
+/**
+ * Applies the shared dashboard card surface and content spacing, and makes the whole card tappable
+ * when [onClick] is provided.
+ *
+ * The tap target is a separate layer drawn over the content rather than a `clickable` on the
+ * column: `clickable` merges every descendant into one accessibility node, which would make
+ * TalkBack read the whole card (every session row) as a single button and hide the inner nodes.
+ *
+ * @param testTag Tag applied to the card container.
+ * @param clickLabel Accessibility label announced for the card's tap target.
+ * @param onClick Called when the user taps anywhere on the card, or null if individual elements
+ *   handle their own clicks.
+ */
 @Composable
 private fun DashboardCard(
     testTag: String,
