@@ -18,7 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import coil3.compose.SubcomposeAsyncImage
@@ -58,20 +61,34 @@ fun UserAvatar(
 
 /**
  * Shows the picture at [pictureUrl] cropped to a circle, and [fallback] without one, while it loads
- * and if it cannot be loaded. Hidden from screen readers, so callers describe it themselves.
+ * and if it cannot be loaded. Hidden from screen readers, unless [contentDescription] is given.
  *
  * @param pictureUrl URL of the picture. When null or blank, no image is requested.
  * @param modifier sets the size of the avatar, which the picture covers.
+ * @param contentDescription what screen readers say for the avatar, whether it shows the picture or
+ *   the fallback; when null, the avatar is hidden from them and callers describe it themselves.
+ * @param onLoadingChanged called with true when the picture starts downloading, and with false once
+ *   it has loaded or failed. Never called when there is no picture to request.
  * @param fallback what stands in for the picture, centered in the avatar.
  */
 @Composable
 internal fun AvatarPicture(
     pictureUrl: String?,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    onLoadingChanged: ((Boolean) -> Unit)? = null,
     fallback: @Composable () -> Unit,
 ) {
   Box(
-      modifier = modifier.clip(CircleShape).semantics { hideFromAccessibility() },
+      modifier =
+          modifier.clip(CircleShape).semantics {
+            if (contentDescription == null) {
+              hideFromAccessibility()
+            } else {
+              this.contentDescription = contentDescription
+              role = Role.Image
+            }
+          },
       contentAlignment = Alignment.Center,
   ) {
     // The image's slots stretch their content to the avatar's size, so the fallback is wrapped to
@@ -87,6 +104,9 @@ internal fun AvatarPicture(
           contentDescription = null,
           modifier = Modifier.fillMaxSize(),
           contentScale = ContentScale.Crop,
+          onLoading = { onLoadingChanged?.invoke(true) },
+          onSuccess = { onLoadingChanged?.invoke(false) },
+          onError = { onLoadingChanged?.invoke(false) },
           loading = { centeredFallback() },
           error = { centeredFallback() },
       )
