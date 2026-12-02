@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.android.sample.DidYouStudyApp
@@ -669,6 +670,7 @@ class MainActivityNavigationTests {
   @Test
   fun loggingOutFromSettingsSignsOutAndNavigatesToSignIn() {
     composeTestRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     composeTestRule.waitUntil(timeoutMillis = 20_000) {
