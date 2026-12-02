@@ -440,7 +440,7 @@ class ProfileResolutionCoordinatorTest {
       return createProfileResult
     }
 
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 }

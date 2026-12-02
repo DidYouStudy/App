@@ -367,8 +367,8 @@ class SettingsViewModel(
     profilePictureRepository.deleteProfilePictures(userId).getOrElse {
       return Result.failure(it)
     }
-    // An empty URL is how a profile says it has no picture.
-    return profileRepository.updateProfilePictureUrl(userId, "")
+    // A null URL is how a profile says it has no picture, as when it was created.
+    return profileRepository.updateProfilePictureUrl(userId, null)
   }
 
   /** Opens the "Edit username" dialog pre-filled with the current username. */

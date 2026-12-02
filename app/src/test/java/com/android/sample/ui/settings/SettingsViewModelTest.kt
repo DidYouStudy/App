@@ -643,7 +643,7 @@ class SettingsViewModelTest {
 
     val order = Mockito.inOrder(profilePictureRepository, profileRepository)
     order.verify(profilePictureRepository).deleteProfilePictures(USER_ID)
-    order.verify(profileRepository).updateProfilePictureUrl(USER_ID, "")
+    order.verify(profileRepository).updateProfilePictureUrl(USER_ID, null)
     val state = viewModel.uiState.value
     assertNull(state.profilePictureUrl)
     assertFalse(state.isUploadingPicture)
@@ -738,8 +738,8 @@ class SettingsViewModelTest {
     assertFalse(state.isUploadingPicture)
     assertNull(state.error)
     // The removal still applies to the user who asked for it.
-    verify(profileRepository).updateProfilePictureUrl(USER_ID, "")
-    verify(profileRepository, Mockito.never()).updateProfilePictureUrl(OTHER_USER_ID, "")
+    verify(profileRepository).updateProfilePictureUrl(USER_ID, null)
+    verify(profileRepository, Mockito.never()).updateProfilePictureUrl(OTHER_USER_ID, null)
   }
 
   /** Losing the connection ends the removal at once and keeps the URL. */
@@ -781,7 +781,7 @@ class SettingsViewModelTest {
     currentUserFlow.value =
         UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
     `when`(profilePictureRepository.deleteProfilePictures(USER_ID)).thenReturn(deleted)
-    `when`(profileRepository.updateProfilePictureUrl(USER_ID, "")).thenReturn(cleared)
+    `when`(profileRepository.updateProfilePictureUrl(USER_ID, null)).thenReturn(cleared)
     return createViewModel(observer)
   }
 

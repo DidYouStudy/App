@@ -83,7 +83,7 @@ class SettingsScreenPictureTest {
           .thenReturn(Result.failure(ProfilePictureException(ProfilePictureError.INVALID_IMAGE)))
       whenever(profileRepository.getProfile(USER_ID))
           .thenReturn(Result.success(UserProfile(uid = USER_ID, profilePictureUrl = PICTURE_URL)))
-      whenever(profileRepository.updateProfilePictureUrl(USER_ID, ""))
+      whenever(profileRepository.updateProfilePictureUrl(USER_ID, null))
           .thenReturn(Result.success(Unit))
       whenever(profilePictureRepository.deleteProfilePictures(USER_ID))
           .thenReturn(Result.success(Unit))
@@ -195,7 +195,7 @@ class SettingsScreenPictureTest {
         .onNodeWithTag(SettingsScreenTestTags.DEFAULT_AVATAR_ICON, useUnmergedTree = true)
         .assertIsDisplayed()
     verifyBlocking(profilePictureRepository) { deleteProfilePictures(USER_ID) }
-    verifyBlocking(profileRepository) { updateProfilePictureUrl(USER_ID, "") }
+    verifyBlocking(profileRepository) { updateProfilePictureUrl(USER_ID, null) }
   }
 
   /** Cancelling closes the dialog and keeps the picture. */
