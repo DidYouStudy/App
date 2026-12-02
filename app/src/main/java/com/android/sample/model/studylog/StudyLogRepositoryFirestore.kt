@@ -39,16 +39,20 @@ class StudyLogRepositoryFirestore(
 
   /** Observes one stored study log. */
   override fun observeLog(ownerId: String, eventId: String): Flow<Result<StudyLog?>> =
-      observe(ownerId, eventId) { emit ->
-        logDocument(ownerId, eventId).addSnapshotListener { snapshot, error ->
-          emit(
-              capture {
-                if (error != null) throw error
-                if (snapshot == null || !snapshot.exists()) null
-                else StudyLogFirestoreMapper.decode(eventId, snapshot.data)
-              },
-              error != null,
-          )
+      if (StudyLogChanges.invalidId(ownerId) || StudyLogChanges.invalidId(eventId)) {
+        flowOf(Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT)))
+      } else {
+        observe(ownerId) { emit ->
+          logDocument(ownerId, eventId).addSnapshotListener { snapshot, error ->
+            emit(
+                capture {
+                  if (error != null) throw error
+                  if (snapshot == null || !snapshot.exists()) null
+                  else StudyLogFirestoreMapper.decode(eventId, snapshot.data)
+                },
+                error != null,
+            )
+          }
         }
       }
 
@@ -61,7 +65,7 @@ class StudyLogRepositoryFirestore(
       if (StudyLogChanges.invalidId(ownerId) || !from.isBefore(to)) {
         flowOf(Result.failure(StudyLogException(StudyLogError.INVALID_ARGUMENT)))
       } else {
-        observe(ownerId, null) { emit ->
+        observe(ownerId) { emit ->
           logsCollection(ownerId)
               .whereGreaterThanOrEqualTo(
                   StudyLogFirestoreFields.PLANNED_START,
@@ -217,7 +221,6 @@ class StudyLogRepositoryFirestore(
 
   private fun <T> observe(
       ownerId: String,
-      eventId: String?,
       subscribe: ((Result<T>, Boolean) -> Unit) -> ListenerRegistration,
   ): Flow<Result<T>> = callbackFlow {
     var registration: ListenerRegistration? = null
@@ -228,21 +231,12 @@ class StudyLogRepositoryFirestore(
       }
     }
     try {
-      if (eventId == null) {
-        if (StudyLogChanges.invalidId(ownerId)) {
-          throw StudyLogException(StudyLogError.INVALID_ARGUMENT)
-        }
-      } else {
-        StudyLogChanges.requireValidIds(ownerId, eventId)
-      }
       checkOwner(ownerId)
       registration = subscribe { result, terminal ->
         trySend(result)
         if (terminal) close()
       }
       auth.addAuthStateListener(authListener)
-    } catch (e: CancellationException) {
-      throw e
     } catch (e: Exception) {
       trySend(Result.failure(domainError(e)))
       close()
@@ -257,8 +251,6 @@ class StudyLogRepositoryFirestore(
   private fun <T> capture(block: () -> T): Result<T> =
       try {
         Result.success(block())
-      } catch (e: CancellationException) {
-        throw e
       } catch (e: Exception) {
         Result.failure(domainError(e))
       }

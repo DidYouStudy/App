@@ -62,7 +62,6 @@ internal object StudyLogFirestoreMapper {
                 },
         )
       } catch (e: Exception) {
-        if (e is StudyLogException && e.error == StudyLogError.INVALID_DATA) throw e
         throw StudyLogException(StudyLogError.INVALID_DATA, e)
       }
 
