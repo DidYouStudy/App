@@ -3,6 +3,7 @@ package com.android.sample.ui.calendar
 
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -13,12 +14,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.connectivity.withSharedConnectivity
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.ui.dashboard.DashboardContentTestTags
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.Screen
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -182,6 +185,32 @@ class CalendarRouteTest {
           GetUserScheduleUseCase(InMemoryEventsRepository(), InMemoryGroupSessionsRepository()),
           clock,
       )
+
+  /** The route reads the shared connectivity and passes it to the screen as the offline flag. */
+  @Test
+  fun routeShowsOfflineBannerOnlyWhileTheSharedObserverIsOffline() {
+    withSharedConnectivity(initialOnline = false) { connectivity ->
+      val authRepository = mock<AuthRepository>()
+      whenever(authRepository.currentUser).thenReturn(MutableStateFlow<UserAccount?>(null))
+      val viewModel = createViewModel(authRepository)
+      val lifecycleOwner = TestLifecycleOwner()
+      composeTestRule.runOnUiThread {
+        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+      }
+      composeTestRule.setContent {
+        CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+          CalendarRoute(viewModel = viewModel)
+        }
+      }
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+      connectivity.isOnline.value = true
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+    }
+  }
 
   /** A clock whose instant can be moved across midnight while the route is running. */
   private class MutableClock(

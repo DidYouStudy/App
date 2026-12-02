@@ -22,6 +22,8 @@ import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.app.AppViewModel
@@ -52,6 +54,7 @@ class DidYouStudyAppTest {
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(FakeProfileRepository())
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
 
   @After
@@ -63,6 +66,7 @@ class DidYouStudyAppTest {
     GroupSessionsRepositoryProvider.setRepository(null)
     OnboardingStoreProvider.setStore(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   /**

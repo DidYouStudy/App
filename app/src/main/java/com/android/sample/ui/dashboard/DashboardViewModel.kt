@@ -11,16 +11,29 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.Event
+import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.session.RingState
 import com.android.sample.model.session.StudyRingCalculator
 import com.android.sample.model.session.minuteTicks
+import com.android.sample.model.studylog.StudyInterval
+import com.android.sample.model.studylog.StudyLog
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.studylog.StudyLogTarget
+import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
 import java.time.Duration as JavaDuration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -30,7 +43,8 @@ import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,16 +69,44 @@ data class DashboardUiState(
     val currentSessions: List<CurrentSession> = emptyList(),
     val isLoading: Boolean = true,
     val error: DashboardViewModelError? = null,
+    val actionError: DashboardActionError? = null,
     val midnightDelay: Duration = 0.toDuration(DurationUnit.SECONDS),
 )
+
+/** Specific user action errors that can occur during time-tracking or task operations. */
+enum class DashboardActionError {
+  START_RECORDING_FAILED,
+  PAUSE_RECORDING_FAILED,
+  END_EVENT_FAILED,
+  SAVE_TASKS_FAILED,
+}
 
 /**
  * A dashboard session currently covering the injected clock time and its ring state.
  *
  * @property session dashboard display data for the current session.
  * @property ring computed study or break ring state.
+ * @property canRecord whether time tracking can be started for this session (true for tracked
+ *   personal events).
+ * @property isBlockedByOtherRunning true if another card is actively tracking time, disabling start
+ *   tracking.
+ * @property isRecording true if an interval is currently running for this session.
+ * @property studiedSeconds total seconds recorded for closed intervals in this session.
+ * @property tasks task checklist associated with this event.
+ * @property ownerId owner identifier of the event.
+ * @property intervals list of logged focus intervals for time tracking.
  */
-data class CurrentSession(val session: DashboardSession, val ring: RingState)
+data class CurrentSession(
+    val session: DashboardSession,
+    val ring: RingState,
+    val canRecord: Boolean = false,
+    val isBlockedByOtherRunning: Boolean = false,
+    val isRecording: Boolean = false,
+    val studiedSeconds: Long = 0L,
+    val tasks: List<EventTask> = emptyList(),
+    val ownerId: String = "",
+    val intervals: List<StudyInterval> = emptyList(),
+)
 
 /**
  * Owns dashboard data loading and observes the signed-in user's study sessions for today.
@@ -76,6 +118,8 @@ data class CurrentSession(val session: DashboardSession, val ring: RingState)
  * @property getUserSchedule use case combining personal events and joined group sessions.
  * @property preferencesRepository source for break settings, read in parallel with the schedule;
  *   documented defaults are used until preferences arrive.
+ * @property trackedSubjectRepository source for subject tracking decisions and priorities.
+ * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
  */
@@ -84,11 +128,22 @@ class DashboardViewModel(
     private val getUserSchedule: GetUserScheduleUseCase,
     private val preferencesRepository: PreferencesRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
-    private val minuteTicks: kotlinx.coroutines.flow.Flow<Unit> = minuteTicks(clock),
+    private val minuteTicks: Flow<Unit> = minuteTicks(clock),
+    trackedSubjectRepository: TrackedSubjectRepository? = null,
+    studyLogRepository: StudyLogRepository? = null,
+    eventsRepository: EventsRepository? = null,
 ) : ViewModel() {
+  private val trackedSubjectRepository: TrackedSubjectRepository =
+      trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository()
+  private val studyLogRepository: StudyLogRepository =
+      studyLogRepository ?: StudyLogRepositoryProvider.getRepository()
+  private val eventsRepository: EventsRepository =
+      eventsRepository ?: EventsRepositoryProvider.getRepository()
   private val currentDate = MutableStateFlow(LocalDate.now(clock))
   private val retryRequest = MutableStateFlow(0L)
   private var latestEvents: List<Event> = emptyList()
+  private var latestSubjectDecisions: SubjectDecisions = SubjectDecisions()
+  private var latestStudyLogs: Map<String, StudyLog> = emptyMap()
   private var breakFrequency = defaultBreakSettings().first
   private var breakLength = defaultBreakSettings().second
   private var observedStudentId: String? = null
@@ -108,6 +163,11 @@ class DashboardViewModel(
     retryRequest.update { it + 1 }
   }
 
+  /** Clears any active user action error state. */
+  fun clearActionError() {
+    _uiState.update { it.copy(actionError = null) }
+  }
+
   /** Updates today's date if midnight has passed. */
   fun updateToday(): LocalDate {
     val today = LocalDate.now(clock)
@@ -118,9 +178,168 @@ class DashboardViewModel(
   /** Calculates the duration until the next midnight according to [clock]. */
   fun calculateMidnightDelay(): Duration {
     val now = LocalDateTime.now(clock)
-    val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay()
-    return java.time.Duration.between(now, nextMidnight).toKotlinDuration()
+    val nextMidnight =
+        now.toLocalDate().plusDays(DashboardViewModelConstants.MIDNIGHT_ADVANCE_DAYS).atStartOfDay()
+    return JavaDuration.between(now, nextMidnight).toKotlinDuration()
   }
+
+  /** Starts recording time for the event with [eventId]. */
+  fun startRecording(eventId: String) {
+    val studentId = observedStudentId ?: return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val currentCard =
+        _uiState.value.currentSessions.firstOrNull { it.session.id == eventId } ?: return
+    if (!currentCard.canRecord || currentCard.isBlockedByOtherRunning || currentCard.isRecording)
+        return
+
+    val tasks = event.tasks
+    val target = event.toStudyLogTarget()
+    val now = clock.instant()
+    viewModelScope.launch {
+      val startResult = studyLogRepository.startInterval(studentId, target, now)
+      if (startResult.isSuccess) {
+        if (tasks.isNotEmpty()) {
+          studyLogRepository.saveTasks(studentId, target, tasks)
+        }
+      } else {
+        _uiState.update { it.copy(actionError = DashboardActionError.START_RECORDING_FAILED) }
+      }
+    }
+  }
+
+  /** Pauses recording time for the event with [eventId]. */
+  fun pauseRecording(eventId: String) {
+    val studentId = observedStudentId ?: return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val currentCard =
+        _uiState.value.currentSessions.firstOrNull { it.session.id == eventId } ?: return
+    if (!currentCard.isRecording) return
+
+    val tasks = event.tasks
+    val target = event.toStudyLogTarget()
+    val now = clock.instant()
+    viewModelScope.launch {
+      val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
+      if (stopResult.isSuccess) {
+        if (tasks.isNotEmpty()) {
+          studyLogRepository.saveTasks(studentId, target, tasks)
+        }
+      } else {
+        _uiState.update { it.copy(actionError = DashboardActionError.PAUSE_RECORDING_FAILED) }
+      }
+    }
+  }
+
+  /** Ends the event with [eventId], closing any running interval and saving the task snapshot. */
+  fun endEvent(eventId: String) {
+    val studentId = observedStudentId ?: return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val tasks = event.tasks
+    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
+    val shouldSaveSnapshot =
+        (currentCard?.canRecord == true || latestStudyLogs[event.id] != null) && tasks.isNotEmpty()
+
+    viewModelScope.launch { executeEndEvent(studentId, event, tasks, shouldSaveSnapshot) }
+  }
+
+  /** Executes coroutine actions to close running intervals, save tasks, and truncate schedule. */
+  private suspend fun executeEndEvent(
+      studentId: String,
+      event: PersonalEvent,
+      tasks: List<EventTask>,
+      shouldSaveSnapshot: Boolean,
+  ) {
+    val now = clock.instant()
+    val target = event.toStudyLogTarget()
+    var isSuccess = true
+
+    if (latestStudyLogs[event.id]?.isRunning == true) {
+      val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
+      if (stopResult.isFailure) isSuccess = false
+    }
+    if (shouldSaveSnapshot) {
+      studyLogRepository.saveTasks(studentId, target, tasks)
+    }
+    if (!truncateEventSchedule(event, now)) {
+      isSuccess = false
+    }
+    if (!isSuccess) {
+      _uiState.update { it.copy(actionError = DashboardActionError.END_EVENT_FAILED) }
+    }
+  }
+
+  /** Truncates [event]'s planned end time to [now] if currently active. */
+  private suspend fun truncateEventSchedule(event: PersonalEvent, now: Instant): Boolean {
+    if (!now.isAfter(event.details.startsAt) || !now.isBefore(event.details.endsAt)) {
+      return true
+    }
+    val endsAt =
+        now.truncatedTo(ChronoUnit.MINUTES).takeIf { it.isAfter(event.details.startsAt) } ?: now
+    val saveResult =
+        eventsRepository.saveEvent(
+            event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
+        )
+    return saveResult.isSuccess
+  }
+
+  /** Toggles completion of the task at [taskIndex] for [eventId]. */
+  fun toggleTask(eventId: String, taskIndex: Int) {
+    val studentId = observedStudentId ?: return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    if (taskIndex !in event.tasks.indices) return
+
+    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
+    val shouldSaveSnapshot = currentCard?.canRecord == true || latestStudyLogs[event.id] != null
+    val now = clock.instant()
+    val updatedTasks = toggleTaskAtIndex(event.tasks, taskIndex, now)
+
+    viewModelScope.launch { executeToggleTask(studentId, event, updatedTasks, shouldSaveSnapshot) }
+  }
+
+  /** Toggles completion timestamp for the task at [targetIndex]. */
+  private fun toggleTaskAtIndex(
+      tasks: List<EventTask>,
+      targetIndex: Int,
+      now: Instant,
+  ): List<EventTask> = tasks.mapIndexed { idx, task ->
+    if (idx == targetIndex) {
+      task.copy(completedAt = if (task.isCompleted) null else now)
+    } else {
+      task
+    }
+  }
+
+  /** Executes coroutine actions to persist updated task list in events and study logs. */
+  private suspend fun executeToggleTask(
+      studentId: String,
+      event: PersonalEvent,
+      updatedTasks: List<EventTask>,
+      shouldSaveSnapshot: Boolean,
+  ) {
+    val now = clock.instant()
+    val target = event.toStudyLogTarget()
+    val updateResult = eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
+    val saveResultSuccess =
+        if (shouldSaveSnapshot) {
+          studyLogRepository.saveTasks(studentId, target, updatedTasks).isSuccess
+        } else {
+          true
+        }
+
+    if (updateResult.isFailure || !saveResultSuccess) {
+      _uiState.update { it.copy(actionError = DashboardActionError.SAVE_TASKS_FAILED) }
+    }
+  }
+
+  /** Maps a [PersonalEvent] to a [StudyLogTarget]. */
+  private fun PersonalEvent.toStudyLogTarget(): StudyLogTarget =
+      StudyLogTarget(
+          eventId = id,
+          eventType = details.type,
+          subject = details.subject,
+          plannedStart = details.startsAt,
+          plannedEnd = details.endsAt,
+      )
 
   init {
     viewModelScope.launch {
@@ -144,29 +363,52 @@ class DashboardViewModel(
         showLoadError()
       }
     }
-    viewModelScope.launch { minuteTicks.collect { updateCurrentSessions() } }
+    viewModelScope.launch {
+      minuteTicks.collect {
+        val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+        autoCloseOvershoots(now)
+        updateCurrentSessions()
+      }
+    }
   }
 
+  private val inFlightAutoCloses = mutableSetOf<String>()
+  private var preferencesJob: Job? = null
+  private var decisionsJob: Job? = null
+  private var scheduleJob: Job? = null
+  private var logsJob: Job? = null
+
   /** Resets state or preserves error state during retry, then observes today's sessions. */
-  private suspend fun observeDate(
+  private fun observeDate(
       studentId: String?,
       date: LocalDate,
       isRetry: Boolean,
   ) {
     if (studentId.isNullOrBlank()) {
-      clearEvents()
-      observedStudentId = null
-      _uiState.value =
-          DashboardUiState(
-              sessions = emptyList(),
-              currentSessions = emptyList(),
-              isLoading = false,
-              error = null,
-              midnightDelay = calculateMidnightDelay(),
-          )
+      resetSignedOutState()
       return
     }
 
+    prepareObserveDateState(studentId, isRetry)
+    launchObservationJobs(studentId, date)
+  }
+
+  /** Clears events and resets UI state when the user is signed out. */
+  private fun resetSignedOutState() {
+    clearEvents()
+    observedStudentId = null
+    _uiState.value =
+        DashboardUiState(
+            sessions = emptyList(),
+            currentSessions = emptyList(),
+            isLoading = false,
+            error = null,
+            midnightDelay = calculateMidnightDelay(),
+        )
+  }
+
+  /** Updates observed student ID and initializes UI state before launching observation jobs. */
+  private fun prepareObserveDateState(studentId: String, isRetry: Boolean) {
     if (studentId != observedStudentId) {
       clearEvents()
       observedStudentId = studentId
@@ -184,19 +426,83 @@ class DashboardViewModel(
               midnightDelay = calculateMidnightDelay(),
           )
     }
+  }
 
-    try {
-      coroutineScope {
-        launch {
-          loadPreferences(studentId)
+  /** Launches background observation jobs for user preferences, decisions, logs, and schedule. */
+  private fun launchObservationJobs(studentId: String, date: LocalDate) {
+    launchPreferencesJob(studentId)
+    launchDecisionsJob(studentId)
+    launchLogsJob(studentId, date)
+    launchScheduleJob(studentId, date)
+  }
+
+  /** Launches job to load user break preferences. */
+  private fun launchPreferencesJob(studentId: String) {
+    preferencesJob?.cancel()
+    preferencesJob = viewModelScope.launch {
+      loadPreferences(studentId)
+      updateCurrentSessions()
+    }
+  }
+
+  /** Launches job to observe subject tracking decisions. */
+  private fun launchDecisionsJob(studentId: String) {
+    decisionsJob?.cancel()
+    decisionsJob = viewModelScope.launch {
+      try {
+        trackedSubjectRepository.observeDecisions(studentId).collect { result ->
+          latestSubjectDecisions = result.getOrDefault(SubjectDecisions())
           updateCurrentSessions()
         }
-        getUserSchedule(studentId, date).collect(::updateSessions)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Ignore decisions error
       }
-    } catch (exception: CancellationException) {
-      throw exception
-    } catch (_: Exception) {
-      showLoadError()
+    }
+  }
+
+  /** Launches job to observe study logs around the selected date. */
+  private fun launchLogsJob(studentId: String, date: LocalDate) {
+    logsJob?.cancel()
+    logsJob = viewModelScope.launch {
+      try {
+        val startOfDay =
+            date
+                .atStartOfDay(clock.zone)
+                .toInstant()
+                .minus(JavaDuration.ofDays(DashboardViewModelConstants.LOG_WINDOW_PREVIOUS_DAYS))
+        val endOfDay =
+            date
+                .plusDays(DashboardViewModelConstants.LOG_WINDOW_NEXT_DAYS)
+                .atStartOfDay(clock.zone)
+                .toInstant()
+        studyLogRepository.observeLogs(studentId, startOfDay, endOfDay).collect { result ->
+          val logs = result.getOrDefault(emptyList())
+          latestStudyLogs = logs.associateBy { it.eventId }
+          val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+          autoCloseOvershoots(now)
+          updateCurrentSessions()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Ignore logs error
+      }
+    }
+  }
+
+  /** Launches job to observe today's schedule from GetUserScheduleUseCase. */
+  private fun launchScheduleJob(studentId: String, date: LocalDate) {
+    scheduleJob?.cancel()
+    scheduleJob = viewModelScope.launch {
+      try {
+        getUserSchedule(studentId, date).collect(::updateSessions)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        showLoadError()
+      }
     }
   }
 
@@ -273,31 +579,108 @@ class DashboardViewModel(
     _uiState.update { it.copy(currentSessions = currentSessions(latestEvents)) }
   }
 
+  /** Auto-closes running logs whose plannedEnd + 2h has passed. */
+  private fun autoCloseOvershoots(now: Instant) {
+    val studentId = observedStudentId ?: return
+    latestStudyLogs.values.forEach { log ->
+      if (!log.isRunning) return@forEach
+      val autoCloseTime =
+          log.plannedEnd.plus(
+              JavaDuration.ofHours(DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS)
+          )
+      if (!now.isBefore(autoCloseTime) && inFlightAutoCloses.add(log.eventId)) {
+        viewModelScope.launch {
+          try {
+            studyLogRepository.stopInterval(studentId, log.eventId, autoCloseTime)
+          } finally {
+            inFlightAutoCloses.remove(log.eventId)
+          }
+        }
+      }
+    }
+  }
+
   /** Maps events covering the current minute to sessions with their ring state. */
   private fun currentSessions(events: List<Event>): List<CurrentSession> {
     val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
-    return events
-        .filter { event ->
-          !now.isBefore(event.details.startsAt) && now.isBefore(event.details.endsAt)
-        }
-        .map { event ->
-          CurrentSession(
-              session = toDashboardSession(event),
-              ring =
-                  StudyRingCalculator.compute(
-                      event.details.startsAt,
-                      event.details.endsAt,
-                      now,
-                      breakFrequency,
-                      breakLength,
-                  ),
-          )
-        }
+    val studentId = observedStudentId ?: return emptyList()
+
+    // Filter covering or active overtime sessions
+    val activeEvents = events.filter { event ->
+      val startsAt = event.details.startsAt
+      val endsAt = event.details.endsAt
+      val log = latestStudyLogs[event.id]
+      val isRunningOvertime =
+          log?.isRunning == true &&
+              !now.isBefore(endsAt) &&
+              now.isBefore(
+                  endsAt.plus(
+                      JavaDuration.ofHours(
+                          DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS
+                      )
+                  )
+              )
+      val isNormalCurrent = !now.isBefore(startsAt) && now.isBefore(endsAt)
+      isNormalCurrent || isRunningOvertime
+    }
+
+    val mappedSessions = activeEvents.map { event ->
+      val startsAt = event.details.startsAt
+      val endsAt = event.details.endsAt
+      val log = latestStudyLogs[event.id]
+      val canRecord =
+          event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
+      val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
+
+      CurrentSession(
+          session = toDashboardSession(event),
+          ring =
+              StudyRingCalculator.compute(
+                  startsAt,
+                  endsAt,
+                  now,
+                  breakFrequency,
+                  breakLength,
+              ),
+          canRecord = canRecord,
+          isBlockedByOtherRunning = false,
+          isRecording = log?.isRunning == true,
+          studiedSeconds = log?.studiedSeconds ?: 0L,
+          tasks = tasks,
+          ownerId = (event as? PersonalEvent)?.ownerId ?: studentId,
+          intervals = log?.intervals ?: emptyList(),
+      )
+    }
+
+    // Sort by priority descending (SubjectDecisions.priorityOf), then startTime, then id
+    val sortedSessions =
+        mappedSessions.sortedWith(
+            compareByDescending<CurrentSession> { session ->
+                  latestSubjectDecisions.priorityOf(session.session.subject)?.value
+                      ?: DashboardViewModelConstants.DEFAULT_SUBJECT_PRIORITY
+                }
+                .thenBy { it.session.startTime }
+                .thenBy { it.session.id }
+        )
+
+    // Enforce mutual exclusion
+    val anyRunning = sortedSessions.any { it.isRecording }
+    return sortedSessions.map { session ->
+      session.copy(isBlockedByOtherRunning = anyRunning && !session.isRecording)
+    }
   }
 
   /** Drops retained events so ticks cannot resurrect data from an old user or failed load. */
   private fun clearEvents() {
+    decisionsJob?.cancel()
+    decisionsJob = null
+    scheduleJob?.cancel()
+    scheduleJob = null
+    logsJob?.cancel()
+    logsJob = null
     latestEvents = emptyList()
+    latestSubjectDecisions = SubjectDecisions()
+    latestStudyLogs = emptyMap()
   }
 
   /** Clears stale sessions and sets the error state. */
@@ -314,6 +697,28 @@ class DashboardViewModel(
   }
 }
 
+private object DashboardViewModelConstants {
+  /** Number of days before the selected date to include in the study log observation window. */
+  const val LOG_WINDOW_PREVIOUS_DAYS = 1L
+
+  /**
+   * Number of days after the selected date to cap the half-open `[from, to)` study log observation
+   * window (covers today and tomorrow up to midnight).
+   */
+  const val LOG_WINDOW_NEXT_DAYS = 2L
+
+  /** Number of days to advance from today to calculate the next midnight. */
+  const val MIDNIGHT_ADVANCE_DAYS = 1L
+
+  /**
+   * Maximum hours past planned end time a session is allowed to auto-record before auto-closing.
+   */
+  const val RUNNING_SESSION_OVERSHOOT_HOURS = 2L
+
+  /** Default priority rank assigned when no subject priority decision is set. */
+  const val DEFAULT_SUBJECT_PRIORITY = 0
+}
+
 /**
  * Factory creating [DashboardViewModel] with injected dependencies.
  *
@@ -321,6 +726,8 @@ class DashboardViewModel(
  * @property getUserSchedule use case combining personal events and joined group sessions.
  * @property preferencesRepository source for break settings, read in parallel with the schedule;
  *   documented defaults are used until preferences arrive.
+ * @property trackedSubjectRepository source for subject tracking decisions and priorities.
+ * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
  */
@@ -329,7 +736,10 @@ class DashboardViewModelFactory(
     private val getUserSchedule: GetUserScheduleUseCase,
     private val preferencesRepository: PreferencesRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
-    private val minuteTicks: kotlinx.coroutines.flow.Flow<Unit> = minuteTicks(clock),
+    private val minuteTicks: Flow<Unit> = minuteTicks(clock),
+    private val trackedSubjectRepository: TrackedSubjectRepository? = null,
+    private val studyLogRepository: StudyLogRepository? = null,
+    private val eventsRepository: EventsRepository? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == DashboardViewModel::class.java) {
@@ -342,6 +752,10 @@ class DashboardViewModelFactory(
         preferencesRepository = preferencesRepository,
         clock = clock,
         minuteTicks = minuteTicks,
+        trackedSubjectRepository =
+            trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository(),
+        studyLogRepository = studyLogRepository ?: StudyLogRepositoryProvider.getRepository(),
+        eventsRepository = eventsRepository ?: EventsRepositoryProvider.getRepository(),
     )
         as T
   }
@@ -356,5 +770,8 @@ fun dashboardViewModel(): DashboardViewModel =
                 authRepository = AuthRepositoryProvider.getRepository(LocalContext.current),
                 getUserSchedule = GetUserScheduleUseCase(),
                 preferencesRepository = PreferencesRepositoryProvider.getRepository(),
+                trackedSubjectRepository = TrackedSubjectRepositoryProvider.getRepository(),
+                studyLogRepository = StudyLogRepositoryProvider.getRepository(),
+                eventsRepository = EventsRepositoryProvider.getRepository(),
             )
     )

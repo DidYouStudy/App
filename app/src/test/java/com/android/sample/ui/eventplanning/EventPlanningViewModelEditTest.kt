@@ -481,6 +481,7 @@ class EventPlanningViewModelEditTest : EventPlanningViewModelTestBase() {
     whenever(groupSessionsRepository.getSession("session-1")).thenReturn(Result.success(initial))
     val connectivity = FakeConnectivityObserver(initialOnline = false)
     val viewModel = createViewModel(connectivityObserver = connectivity)
+    observeState(viewModel)
     viewModel.loadEvent("session-1", EventKind.GROUP_SESSION)
 
     viewModel.editEvent()

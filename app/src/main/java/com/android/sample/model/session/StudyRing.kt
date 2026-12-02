@@ -34,6 +34,12 @@ data class RingState(
      * [sessionRemaining] is computed at the start of the current minute.
      */
     val sessionEndsAt: Instant,
+    /** Exact start of the session. */
+    val sessionStartsAt: Instant,
+    /** Configured focus period duration between breaks. */
+    val breakFrequency: Duration,
+    /** Configured break period duration. */
+    val breakLength: Duration,
 )
 
 /** Computes the ring state for a timed study session. */
@@ -60,6 +66,9 @@ object StudyRingCalculator {
           isOvertime = true,
           segmentEndsAt = end,
           sessionEndsAt = end,
+          sessionStartsAt = start,
+          breakFrequency = breakFrequency,
+          breakLength = breakLength,
       )
     }
 
@@ -79,6 +88,9 @@ object StudyRingCalculator {
             isOvertime = false,
             segmentEndsAt = segmentEnd,
             sessionEndsAt = end,
+            sessionStartsAt = start,
+            breakFrequency = breakFrequency,
+            breakLength = breakLength,
         )
       }
       segmentStart = segmentEnd
