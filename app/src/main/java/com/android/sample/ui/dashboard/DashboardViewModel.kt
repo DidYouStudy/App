@@ -192,7 +192,7 @@ class DashboardViewModel(
     if (!currentCard.canRecord || currentCard.isBlockedByOtherRunning || currentCard.isRecording)
         return
 
-    val tasks = currentCard.tasks.ifEmpty { event.tasks }
+    val tasks = event.tasks
     val target = event.toStudyLogTarget()
     val now = clock.instant()
     viewModelScope.launch {
@@ -215,7 +215,7 @@ class DashboardViewModel(
         _uiState.value.currentSessions.firstOrNull { it.session.id == eventId } ?: return
     if (!currentCard.isRecording) return
 
-    val tasks = currentCard.tasks
+    val tasks = event.tasks
     val target = event.toStudyLogTarget()
     val now = clock.instant()
     viewModelScope.launch {
@@ -233,30 +233,53 @@ class DashboardViewModel(
   /** Ends the event with [eventId], closing any running interval and saving the task snapshot. */
   fun endEvent(eventId: String) {
     val studentId = observedStudentId ?: return
-    val event = latestEvents.firstOrNull { it.id == eventId } ?: return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val tasks = event.tasks
     val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
-    val tasks = (event as? PersonalEvent)?.tasks ?: currentCard?.tasks ?: emptyList()
+    val shouldSaveSnapshot =
+        (currentCard?.canRecord == true || latestStudyLogs[event.id] != null) && tasks.isNotEmpty()
+
+    viewModelScope.launch { executeEndEvent(studentId, event, tasks, shouldSaveSnapshot) }
+  }
+
+  /** Executes coroutine actions to close running intervals, save tasks, and truncate schedule. */
+  private suspend fun executeEndEvent(
+      studentId: String,
+      event: PersonalEvent,
+      tasks: List<EventTask>,
+      shouldSaveSnapshot: Boolean,
+  ) {
     val now = clock.instant()
-    viewModelScope.launch {
-      if (event is PersonalEvent) {
-        val target = event.toStudyLogTarget()
-        val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
-        if (tasks.isNotEmpty()) {
-          studyLogRepository.saveTasks(studentId, target, tasks)
-        }
-        if (now.isAfter(event.details.startsAt) && now.isBefore(event.details.endsAt)) {
-          val endsAt =
-              now.truncatedTo(ChronoUnit.MINUTES).takeIf { it.isAfter(event.details.startsAt) }
-                  ?: now
-          eventsRepository.saveEvent(
-              event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
-          )
-        }
-        if (stopResult.isFailure) {
-          _uiState.update { it.copy(actionError = DashboardActionError.END_EVENT_FAILED) }
-        }
-      }
+    val target = event.toStudyLogTarget()
+    var isSuccess = true
+
+    if (latestStudyLogs[event.id]?.isRunning == true) {
+      val stopResult = studyLogRepository.stopInterval(studentId, event.id, now)
+      if (stopResult.isFailure) isSuccess = false
     }
+    if (shouldSaveSnapshot) {
+      studyLogRepository.saveTasks(studentId, target, tasks)
+    }
+    if (!truncateEventSchedule(event, now)) {
+      isSuccess = false
+    }
+    if (!isSuccess) {
+      _uiState.update { it.copy(actionError = DashboardActionError.END_EVENT_FAILED) }
+    }
+  }
+
+  /** Truncates [event]'s planned end time to [now] if currently active. */
+  private suspend fun truncateEventSchedule(event: PersonalEvent, now: Instant): Boolean {
+    if (!now.isAfter(event.details.startsAt) || !now.isBefore(event.details.endsAt)) {
+      return true
+    }
+    val endsAt =
+        now.truncatedTo(ChronoUnit.MINUTES).takeIf { it.isAfter(event.details.startsAt) } ?: now
+    val saveResult =
+        eventsRepository.saveEvent(
+            event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
+        )
+    return saveResult.isSuccess
   }
 
   /** Toggles completion of the task at [taskIndex] for [eventId]. */
@@ -265,22 +288,46 @@ class DashboardViewModel(
     val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
     if (taskIndex !in event.tasks.indices) return
 
+    val currentCard = _uiState.value.currentSessions.firstOrNull { it.session.id == eventId }
+    val shouldSaveSnapshot = currentCard?.canRecord == true || latestStudyLogs[event.id] != null
     val now = clock.instant()
-    val updatedTasks =
-        event.tasks.mapIndexed { idx, task ->
-          if (idx == taskIndex) {
-            task.copy(completedAt = if (task.isCompleted) null else now)
-          } else {
-            task
-          }
-        }
+    val updatedTasks = toggleTaskAtIndex(event.tasks, taskIndex, now)
+
+    viewModelScope.launch { executeToggleTask(studentId, event, updatedTasks, shouldSaveSnapshot) }
+  }
+
+  /** Toggles completion timestamp for the task at [targetIndex]. */
+  private fun toggleTaskAtIndex(
+      tasks: List<EventTask>,
+      targetIndex: Int,
+      now: Instant,
+  ): List<EventTask> = tasks.mapIndexed { idx, task ->
+    if (idx == targetIndex) {
+      task.copy(completedAt = if (task.isCompleted) null else now)
+    } else {
+      task
+    }
+  }
+
+  /** Executes coroutine actions to persist updated task list in events and study logs. */
+  private suspend fun executeToggleTask(
+      studentId: String,
+      event: PersonalEvent,
+      updatedTasks: List<EventTask>,
+      shouldSaveSnapshot: Boolean,
+  ) {
+    val now = clock.instant()
     val target = event.toStudyLogTarget()
-    viewModelScope.launch {
-      val updateResult = eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
-      val saveResult = studyLogRepository.saveTasks(studentId, target, updatedTasks)
-      if (updateResult.isFailure || saveResult.isFailure) {
-        _uiState.update { it.copy(actionError = DashboardActionError.SAVE_TASKS_FAILED) }
-      }
+    val updateResult = eventsRepository.updateEventTasks(studentId, event.id, updatedTasks, now)
+    val saveResultSuccess =
+        if (shouldSaveSnapshot) {
+          studyLogRepository.saveTasks(studentId, target, updatedTasks).isSuccess
+        } else {
+          true
+        }
+
+    if (updateResult.isFailure || !saveResultSuccess) {
+      _uiState.update { it.copy(actionError = DashboardActionError.SAVE_TASKS_FAILED) }
     }
   }
 
@@ -583,8 +630,7 @@ class DashboardViewModel(
       val log = latestStudyLogs[event.id]
       val canRecord =
           event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
-      val tasks =
-          log?.tasks?.takeIf { it.isNotEmpty() } ?: (event as? PersonalEvent)?.tasks ?: emptyList()
+      val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
           session = toDashboardSession(event),
