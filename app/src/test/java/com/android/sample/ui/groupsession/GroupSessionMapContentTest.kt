@@ -311,27 +311,6 @@ class GroupSessionMapContentTest {
   }
 
   @Test
-  fun resolveStableLocation_retainsLastKnownOnTransientNullWhenPermitted() {
-    val first = Location(46.5191, 6.5668)
-    val moved = Location(46.5200, 6.5675)
-
-    // Transient null keeps last known location when permission is granted.
-    assertEquals(first, resolveStableLocation(first, null, hasLocationPermission = true))
-    // New non-null location updates so the circle follows the user.
-    assertEquals(moved, resolveStableLocation(first, moved, hasLocationPermission = true))
-    // Never fabricates a location when none was known yet.
-    assertNull(resolveStableLocation(null, null, hasLocationPermission = true))
-  }
-
-  @Test
-  fun resolveStableLocation_usesCurrentDirectlyWhenPermissionNotGranted() {
-    val first = Location(46.5191, 6.5668)
-
-    assertNull(resolveStableLocation(first, null, hasLocationPermission = false))
-    assertEquals(first, resolveStableLocation(null, first, hasLocationPermission = false))
-  }
-
-  @Test
   fun toLatLng_preservesLatitudeAndLongitude() {
     val location = Location(46.5191, 6.5668)
     val latLng = location.toLatLng()

@@ -102,20 +102,14 @@ fun GroupSessionMapView(
     campusCenter: Location = defaultCampusCenter(),
     filterRadiusMeters: Int? = null,
 ) {
-  // Remember the last known location while permission is granted so transient null emissions
-  // keep the circle, visible pins, and camera-fit effect stable without flickering.
-  val lastKnownLocation = remember { arrayOfNulls<Location>(1) }
-  val stableUserLocation =
-      resolveStableLocation(lastKnownLocation[0], userLocation, hasLocationPermission)
-  lastKnownLocation[0] = stableUserLocation
-  val activeFilterArea = filterArea(stableUserLocation, filterRadiusMeters)
+  val activeFilterArea = filterArea(userLocation, filterRadiusMeters)
 
   // The real map cannot load in the IDE preview, so it shows a stand-in.
   if (LocalInspectionMode.current) {
     MapPlaceholder(
         onMapClick,
         modifier,
-        stableUserLocation,
+        userLocation,
         hasLocationPermission,
         activeFilterArea,
     )
@@ -395,16 +389,6 @@ private fun MapPlaceholder(
 
 /** Area covered by the active distance filter around the user's position. */
 internal data class FilterArea(val center: Location, val radiusMeters: Int)
-
-/**
- * Returns the last known [Location] while [hasLocationPermission] is granted so transient `null`
- * emissions do not drop the user's position; returns [current] directly when permission is revoked.
- */
-internal fun resolveStableLocation(
-    lastKnown: Location?,
-    current: Location?,
-    hasLocationPermission: Boolean,
-): Location? = if (hasLocationPermission) current ?: lastKnown else current
 
 /**
  * Returns the [FilterArea] to draw on the map, or null when no distance filter is active (either
