@@ -16,6 +16,9 @@ import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -34,6 +37,7 @@ import org.junit.rules.ExternalResource
  * @param credentialManager optional fake behind the Google account picker; `null` keeps the
  *   platform one.
  * @param onboardingStore optional fake onboarding flag store.
+ * @param studyLogs repository used by screens for personal study logs.
  */
 class RepositoryOverridesRule(
     private val auth: AuthRepository,
@@ -43,6 +47,7 @@ class RepositoryOverridesRule(
     private val events: EventsRepository,
     private val groupSessions: GroupSessionsRepository,
     private val trackedSubjects: TrackedSubjectRepository = InMemoryTrackedSubjectRepository(),
+    private val studyLogs: StudyLogRepository = InMemoryStudyLogRepository(),
     private val credentialManager: CredentialManager? = null,
     private val onboardingStore: OnboardingStore? = null,
 ) : ExternalResource() {
@@ -57,6 +62,7 @@ class RepositoryOverridesRule(
     EventsRepositoryProvider.setRepository(events)
     GroupSessionsRepositoryProvider.setRepository(groupSessions)
     TrackedSubjectRepositoryProvider.setRepository(trackedSubjects)
+    StudyLogRepositoryProvider.setRepository(studyLogs)
     OnboardingStoreProvider.setStore(onboardingStore)
   }
 
@@ -70,6 +76,7 @@ class RepositoryOverridesRule(
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
     OnboardingStoreProvider.setStore(null)
   }
 }
