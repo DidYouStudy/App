@@ -74,9 +74,9 @@ class SharedPreferencesAppSettingsRepository(
    * Names under which the settings are saved on the device.
    *
    * These are internal storage identifiers, never shown to the user, so they are not user-facing
-   * strings and do not belong in `strings.xml`. They are kept as named constants in one place.
-   * Do not rename them once released: a changed key makes the app forget the values users saved
-   * under the old one, resetting their settings to the defaults.
+   * strings and do not belong in `strings.xml`. They are kept as named constants in one place. Do
+   * not rename them once released: a changed key makes the app forget the values users saved under
+   * the old one, resetting their settings to the defaults.
    */
   private companion object {
     const val DEFAULT_PREFS_NAME = "app_settings_preferences"
