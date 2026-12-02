@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.android.sample.R
@@ -111,6 +112,11 @@ class SettingsScreenTest {
     }
   }
 
+  /** Scrolls the settings content until the logout button is visible. */
+  private fun scrollToLogoutButton() {
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
+  }
+
   @Before
   fun setUp() {
     authRepository = mock()
@@ -157,6 +163,7 @@ class SettingsScreenTest {
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOADING_INDICATOR).assertIsDisplayed()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.GREETING).assertDoesNotExist()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_USERNAME_BUTTON).assertIsDisplayed()
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).assertIsDisplayed()
   }
 
@@ -190,6 +197,7 @@ class SettingsScreenTest {
         .onNodeWithTag(SettingsScreenTestTags.PREFERENCES_BUTTON)
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_preferences_button))
+    scrollToLogoutButton()
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON)
         .assertIsDisplayed()
@@ -262,6 +270,7 @@ class SettingsScreenTest {
     val events = mutableListOf<String>()
     setStatelessContent(events)
 
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     assertEquals(listOf("logout"), events)
@@ -320,6 +329,7 @@ class SettingsScreenTest {
   fun logoutButtonSignsOutThroughTheRepository() {
     setStatefulContent(createViewModel())
 
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
     composeTestRule.waitForIdle()
 
@@ -331,6 +341,7 @@ class SettingsScreenTest {
     makeSignOutFail(RuntimeException(SIGN_OUT_ERROR))
     setStatefulContent(createViewModel())
 
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     waitForText(signOutFailedMessage())
@@ -344,6 +355,7 @@ class SettingsScreenTest {
     makeSignOutFail(RuntimeException())
     setStatefulContent(createViewModel())
 
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     waitForText(signOutFailedMessage())
@@ -356,6 +368,7 @@ class SettingsScreenTest {
     val viewModel = createViewModel()
     setStatefulContent(viewModel)
 
+    scrollToLogoutButton()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
     waitForText(signOutFailedMessage())
 
