@@ -152,20 +152,13 @@ fun GroupSessionMapView(
     }
   }
 
-  val activeRadius = activeFilterArea?.radiusMeters
-  val cameraPaddingPx =
-      with(LocalDensity.current) { Dimens.mapFilterRadiusCameraPadding.roundToPx() }
-  val latestFilterArea by rememberUpdatedState(activeFilterArea)
-  val resources = LocalResources.current
-
-  LaunchedEffect(activeRadius) {
-    val area = latestFilterArea ?: return@LaunchedEffect
-    awaitMapProjection(cameraPositionState, projectionTimeoutMs, projectionPollIntervalMs)
-    cameraPositionState.animate(
-        CameraUpdateFactory.newLatLngBounds(circleBounds(area, resources), cameraPaddingPx),
-        cameraAnimationMs,
-    )
-  }
+  FitFilterRadiusCameraEffect(
+      activeFilterArea = activeFilterArea,
+      cameraPositionState = cameraPositionState,
+      projectionTimeout = projectionTimeoutMs,
+      projectionPollInterval = projectionPollIntervalMs,
+      cameraAnimationMs = cameraAnimationMs,
+  )
 
   // Disable on-screen zoom and default my-location buttons so they do not overlap with floating UI.
   val uiSettings = remember {
@@ -272,6 +265,36 @@ private suspend fun awaitMapProjection(
     while (cameraPositionState.projection == null) {
       delay(pollInterval)
     }
+  }
+}
+
+/**
+ * Animates the map camera to fit [activeFilterArea] when the filter circle first appears or when
+ * its radius changes. Re-reads the latest area after the map projection becomes ready so a location
+ * update during initialization is not lost.
+ */
+@Composable
+private fun FitFilterRadiusCameraEffect(
+    activeFilterArea: FilterArea?,
+    cameraPositionState: CameraPositionState,
+    projectionTimeout: Duration,
+    projectionPollInterval: Duration,
+    cameraAnimationMs: Int,
+) {
+  val activeRadius = activeFilterArea?.radiusMeters
+  val cameraPaddingPx =
+      with(LocalDensity.current) { Dimens.mapFilterRadiusCameraPadding.roundToPx() }
+  val latestFilterArea by rememberUpdatedState(activeFilterArea)
+  val resources = LocalResources.current
+
+  LaunchedEffect(activeRadius) {
+    if (activeRadius == null) return@LaunchedEffect
+    awaitMapProjection(cameraPositionState, projectionTimeout, projectionPollInterval)
+    val area = latestFilterArea ?: return@LaunchedEffect
+    cameraPositionState.animate(
+        CameraUpdateFactory.newLatLngBounds(circleBounds(area, resources), cameraPaddingPx),
+        cameraAnimationMs,
+    )
   }
 }
 
