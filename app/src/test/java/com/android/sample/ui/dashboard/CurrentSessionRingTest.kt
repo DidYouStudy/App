@@ -71,15 +71,53 @@ class CurrentSessionRingTest {
   }
 
   /**
-   * Calculate ring segments divides session into study and break segments according to preferences.
+   * Calculate ring segments divides untracked sessions into planned study and break segments
+   * according to preferences.
    */
   @Test
   fun calculateRingSegments_standardMode_generatesFocusAndBreakArcs() {
     val pastBreakNow = start.plus(Duration.ofMinutes(50))
-    val segments = calculateRingSegments(defaultRing, pastBreakNow, isRecording = false)
+    val segments =
+        calculateRingSegments(defaultRing, pastBreakNow, isRecording = false, canRecord = false)
     assertTrue(segments.isNotEmpty())
     assertTrue(segments.any { it.isFocus })
     assertTrue(segments.any { !it.isFocus })
+  }
+
+  /**
+   * Calculate ring segments renders elapsed time as dashed break before a trackable session starts
+   * recording, matching the leading break segment once recording starts.
+   */
+  @Test
+  fun calculateRingSegments_trackableNotStarted_rendersDashedBreakUntilRecordingStarts() {
+    val startTrackingAt = start.plus(Duration.ofMinutes(15))
+    val beforeStart =
+        calculateRingSegments(
+            defaultRing,
+            startTrackingAt,
+            isRecording = false,
+            intervals = emptyList(),
+            canRecord = true,
+        )
+    assertEquals(1, beforeStart.size)
+    assertEquals(false, beforeStart.single().isFocus)
+    assertEquals(-90f, beforeStart.single().startAngle, 0.01f)
+    assertEquals(90f, beforeStart.single().sweepAngle, 0.01f)
+
+    val afterStartNow = start.plus(Duration.ofMinutes(30))
+    val afterStart =
+        calculateRingSegments(
+            defaultRing,
+            afterStartNow,
+            isRecording = true,
+            intervals = listOf(StudyInterval(startedAt = startTrackingAt, endedAt = null)),
+            canRecord = true,
+        )
+    assertEquals(2, afterStart.size)
+    assertEquals(beforeStart.single(), afterStart[0])
+    assertEquals(true, afterStart[1].isFocus)
+    assertEquals(0f, afterStart[1].startAngle, 0.01f)
+    assertEquals(90f, afterStart[1].sweepAngle, 0.01f)
   }
 
   /** Calculate ring segments in recording mode uses logged intervals to build focus segments. */
@@ -242,7 +280,13 @@ class CurrentSessionRingTest {
   @Test
   fun calculateRingSegments_zeroBreakLength_generatesFocusSegmentsOnly() {
     val noBreakRing = defaultRing.copy(breakLength = Duration.ZERO)
-    val segments = calculateRingSegments(noBreakRing, now, isRecording = false)
+    val segments =
+        calculateRingSegments(
+            noBreakRing,
+            start.plus(Duration.ofMinutes(50)),
+            isRecording = false,
+            canRecord = false,
+        )
     assertTrue(segments.isNotEmpty())
     assertTrue(segments.all { it.isFocus })
   }

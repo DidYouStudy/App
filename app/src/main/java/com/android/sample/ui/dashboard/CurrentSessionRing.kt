@@ -71,12 +71,19 @@ fun formatDuration(duration: Duration, context: Context): String {
   }
 }
 
-/** Computes arc segments around the session ring based on logged intervals or active status. */
+/**
+ * Computes arc segments around the session ring based on logged intervals or active status.
+ *
+ * When [canRecord] is true and no focus intervals have been logged yet while [isRecording] is
+ * false, the elapsed portion renders as a dashed break segment until recording starts. When
+ * [canRecord] is false, the ring follows the planned focus/break schedule.
+ */
 fun calculateRingSegments(
     ring: RingState,
     now: Instant,
     isRecording: Boolean,
     intervals: List<StudyInterval> = emptyList(),
+    canRecord: Boolean = true,
 ): List<RingArcSegment> {
   val startsAt = ring.sessionStartsAt
   val endsAt = ring.sessionEndsAt
@@ -106,10 +113,11 @@ fun calculateRingSegments(
     }
   }
 
-  if (intervals.isNotEmpty()) {
-    buildIntervalSegments(intervals, startsAt, effectiveNow, ::addSegment)
-  } else {
-    buildScheduledSegments(ring, startsAt, effectiveNow, isRecording, ::addSegment)
+  when {
+    intervals.isNotEmpty() -> buildIntervalSegments(intervals, startsAt, effectiveNow, ::addSegment)
+    isRecording -> addSegment(startsAt, effectiveNow, true)
+    canRecord -> addSegment(startsAt, effectiveNow, false)
+    else -> buildScheduledSegments(ring, startsAt, effectiveNow, ::addSegment)
   }
 
   return segments
@@ -145,14 +153,8 @@ private fun buildScheduledSegments(
     ring: RingState,
     startsAt: Instant,
     effectiveNow: Instant,
-    isRecording: Boolean,
     addSegment: (from: Instant, to: Instant, isFocus: Boolean) -> Unit,
 ) {
-  if (isRecording) {
-    addSegment(startsAt, effectiveNow, true)
-    return
-  }
-
   var segStart = startsAt
   var mode = RingMode.STUDYING
   var segDuration = ring.breakFrequency
@@ -183,13 +185,14 @@ fun CurrentSessionRing(
     intervals: List<StudyInterval> = emptyList(),
     now: Instant = Instant.now(),
     darkTheme: Boolean = isSystemInDarkTheme(),
+    canRecord: Boolean = true,
 ) {
   val progressArcColor = eventColor(eventType, darkTheme = !darkTheme)
   val trackBackgroundColor =
       eventColor(eventType, darkTheme = darkTheme).copy(alpha = RING_TRACK_OPACITY)
   val accessibilityLabel = ringAccessibilityLabel(ring)
 
-  val segments = calculateRingSegments(ring, now, isRecording, intervals)
+  val segments = calculateRingSegments(ring, now, isRecording, intervals, canRecord)
 
   val liveSegmentRemaining =
       if (ring.isOvertime) {
