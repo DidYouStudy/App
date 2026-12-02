@@ -40,9 +40,9 @@ import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import java.time.Duration
 import java.time.Instant
-import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

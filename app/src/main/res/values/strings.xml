@@ -2,6 +2,7 @@
 <!-- Co-authored-by: Claude Opus 5.5 -->
 <!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
+<!-- Co-authored-by: Gemini <noreply@google.com> -->
 <resources>
     <string name="app_name">DidYouStudy</string>
     <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
@@ -32,13 +33,6 @@
     <string name="dashboard_end_event_dialog_confirm">End event</string>
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
-    <string name="dashboard_break_time">Break time!</string>
-    <string name="dashboard_time_to_focus">Time to focus!</string>
-    <string name="dashboard_until_next_focus_period">until next focus period</string>
-    <string name="dashboard_until_next_break">until next break</string>
-    <string name="dashboard_until_session_ends">until study session ends</string>
-    <string name="dashboard_overtime">Overtime</string>
-    <string name="dashboard_past_planned_end">past planned end</string>
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Stats</string>
@@ -54,6 +48,19 @@
     <string name="dashboard_fab_group_session">Group session</string>
     <string name="dashboard_load_sessions_error">Could not load study sessions.</string>
     <string name="dashboard_retry_button">Retry</string>
+    <string name="dashboard_break_time">Break time!</string>
+    <string name="dashboard_time_to_focus">Time to focus!</string>
+    <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
+    <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
+    <string name="dashboard_until_next_focus_period">until next focus period</string>
+    <string name="dashboard_until_next_break">until next break</string>
+    <string name="dashboard_until_session_ends">until session ends</string>
+    <string name="dashboard_overtime">Overtime</string>
+    <string name="dashboard_past_planned_end">past planned end</string>
+    <string name="dashboard_ring_mode_study">Study</string>
+    <string name="dashboard_ring_mode_break">Break</string>
+    <!-- %1$s: ring mode label (Study, Break, or Overtime); %2$d: progress percentage -->
+    <string name="dashboard_ring_content_description">%1$s, %2$d%%</string>
     <string name="default_username">User</string>
     <string name="settings_error_failed_to_load_profile">Failed to load user profile.</string>
     <string name="settings_error_failed_to_sign_out">Failed to sign out.</string>

@@ -3,11 +3,9 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -49,11 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,19 +60,16 @@ import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
-import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.sharedComponents.TaskCheckRow
 import com.android.sample.ui.theme.CardTitleTextStyle
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
-import com.android.sample.ui.theme.eventColor
 import com.android.sample.ui.theme.label
 import com.android.sample.ui.theme.onColor
 import java.time.Duration
 import java.time.Instant
-import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -108,68 +98,6 @@ data class DashboardStats(
     val totalSessions: String? = null,
     val averageFocusDuration: String? = null,
 )
-
-/** Test tags for the dashboard content, shared by the UI and its tests. */
-object DashboardContentTestTags {
-  const val CONTENT = "dashboard_content"
-  const val YOUR_DAY_CARD = "dashboard_yourDayCard"
-  const val YOUR_DAY_TITLE = "dashboard_yourDayTitle"
-  const val EMPTY_DAY = "dashboard_emptyDay"
-  const val STATS_CARD = "dashboard_statsCard"
-  const val STATS_TITLE = "dashboard_statsTitle"
-  const val ADD_BUTTON = "dashboard_addButton"
-  const val FAB_MENU_EVENT_BUTTON = "dashboard_fabMenuEventButton"
-  const val FAB_MENU_GROUP_SESSION_BUTTON = "dashboard_fabMenuGroupSessionButton"
-  const val STAT_AVERAGE_DAILY = "dashboard_statAverageDaily"
-  const val STAT_TOTAL_SESSIONS = "dashboard_statTotalSessions"
-  const val STAT_AVERAGE_FOCUS = "dashboard_statAverageFocus"
-  const val STATS_HINT = "dashboard_statsHint"
-  const val LOADING_INDICATOR = "dashboard_loadingIndicator"
-  const val ERROR_CONTAINER = "dashboard_errorContainer"
-  const val ERROR_TEXT = "dashboard_errorText"
-  const val RETRY_BUTTON = "dashboard_retryButton"
-
-  const val CURRENT_EVENT_CARD_SECTION = "dashboard_currentEventCardSection"
-  const val CURRENT_EVENT_TITLE = "dashboard_currentEventTitle"
-  const val CURRENT_EVENT_PAGER = "dashboard_currentEventPager"
-  const val CURRENT_EVENT_PAGER_INDICATOR = "dashboard_currentEventPagerIndicator"
-  const val CURRENT_EVENT_CARD = "dashboard_currentEventCard"
-  const val CURRENT_EVENT_RING = "dashboard_currentEventRing"
-  const val START_TRACKING_BUTTON = "dashboard_startTrackingButton"
-  const val PAUSE_TRACKING_BUTTON = "dashboard_pauseTrackingButton"
-  const val END_EVENT_BUTTON = "dashboard_endEventButton"
-  const val END_EVENT_DIALOG = "dashboard_endEventDialog"
-  const val END_EVENT_DIALOG_CONFIRM = "dashboard_endEventDialogConfirm"
-  const val END_EVENT_DIALOG_CANCEL = "dashboard_endEventDialogCancel"
-  const val UNTRACKED_HELPER_TEXT = "dashboard_untrackedHelperText"
-  const val TASKS_CONTAINER = "dashboard_tasksContainer"
-
-  /** Tag for current event card at [index]. */
-  fun currentEventCard(index: Int) = "dashboard_currentEventCard_$index"
-
-  /**
-   * Tag of the session row at [index], one per row, so tests can target and order individual rows.
-   */
-  fun sessionItem(index: Int) = "dashboard_sessionItem_$index"
-
-  /** Tag for the time range text within the session row at [index]. */
-  fun sessionTime(index: Int) = "dashboard_sessionTime_$index"
-
-  /** Tag for the optional location text within the session row at [index]. */
-  fun sessionLocation(index: Int) = "dashboard_sessionLocation_$index"
-
-  /** Tag for the subject text within the session row at [index]. */
-  fun sessionSubject(index: Int) = "dashboard_sessionSubject_$index"
-
-  /** Tag for the event type label within the session row at [index]. */
-  fun sessionType(index: Int) = "dashboard_sessionType_$index"
-
-  /** Tag for task item at [index]. */
-  fun taskItem(index: Int) = "dashboard_taskItem_$index"
-
-  /** Tag for task checkbox at [index]. */
-  fun taskCheckbox(index: Int) = "dashboard_taskCheckbox_$index"
-}
 
 /**
  * Displays today's planned sessions, active current event card, and study statistics.
@@ -416,11 +344,12 @@ fun CurrentSessionCard(
       )
 
       // Remaining Session Duration or Overtime Text below ring
+      val context = LocalContext.current
       val remainingText =
           if (currentSession.ring.isOvertime) {
             stringResource(R.string.dashboard_overtime)
           } else {
-            val formattedTime = formatDuration(liveSessionRemaining)
+            val formattedTime = formatDuration(liveSessionRemaining, context)
             "$formattedTime ${stringResource(R.string.dashboard_until_session_ends)}"
           }
       Text(
@@ -562,251 +491,6 @@ fun CurrentSessionCard(
         }
       }
     }
-  }
-}
-
-/** Describes a calculated arc segment around the session ring. */
-private data class RingArcSegment(
-    val startAngle: Float,
-    val sweepAngle: Float,
-    val isFocus: Boolean,
-)
-
-/** Computes arc segments around the session ring based on logged intervals or active status. */
-private fun calculateRingSegments(
-    ring: RingState,
-    now: Instant,
-    isRecording: Boolean,
-    intervals: List<StudyInterval>,
-): List<RingArcSegment> {
-  val startsAt = ring.sessionStartsAt
-  val endsAt = ring.sessionEndsAt
-  if (!endsAt.isAfter(startsAt)) return emptyList()
-
-  val totalMillis =
-      Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(Dimens.MIN_DURATION_MILLIS)
-  val effectiveNow = minOf(now, endsAt)
-  if (effectiveNow.isBefore(startsAt)) return emptyList()
-
-  val segments = mutableListOf<RingArcSegment>()
-
-  fun addSegment(from: Instant, to: Instant, isFocus: Boolean) {
-    val clampedFrom = maxOf(from, startsAt)
-    val clampedTo = minOf(to, effectiveNow)
-    if (clampedTo.isAfter(clampedFrom)) {
-      val startOffsetMillis =
-          Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
-      val durationMillis =
-          Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
-      val startAngle =
-          Dimens.RING_START_ANGLE_DEG +
-              (Dimens.RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
-      val sweepAngle = Dimens.RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
-      if (sweepAngle > Dimens.ZERO_SWEEP_ANGLE) {
-        segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
-      }
-    }
-  }
-
-  if (intervals.isNotEmpty()) {
-    var lastTime = startsAt
-    for (interval in intervals) {
-      val intStart = interval.startedAt
-      val intEnd = interval.endedAt ?: effectiveNow
-
-      if (intStart.isAfter(lastTime)) {
-        addSegment(lastTime, intStart, isFocus = false)
-      }
-      if (intEnd.isAfter(intStart)) {
-        addSegment(intStart, intEnd, isFocus = true)
-      }
-      lastTime = maxOf(lastTime, intEnd)
-    }
-    if (effectiveNow.isAfter(lastTime)) {
-      addSegment(lastTime, effectiveNow, isFocus = false)
-    }
-  } else {
-    if (isRecording) {
-      addSegment(startsAt, effectiveNow, isFocus = true)
-    } else {
-      var segStart = startsAt
-      var mode = RingMode.STUDYING
-      var segDuration = ring.breakFrequency
-
-      while (segStart.isBefore(effectiveNow)) {
-        val segEnd = minOf(segStart.plus(segDuration), effectiveNow)
-        addSegment(segStart, segEnd, isFocus = false)
-
-        segStart = segEnd
-        if (mode == RingMode.STUDYING) {
-          mode = RingMode.BREAK
-          segDuration = ring.breakLength
-        } else {
-          mode = RingMode.STUDYING
-          segDuration = ring.breakFrequency
-        }
-      }
-    }
-  }
-
-  return segments
-}
-
-/**
- * Single Ring visualization composable.
- *
- * Renders focus periods (solid arcs) and break/paused periods (dashed/striped arcs) around the
- * single session ring based on logged study intervals.
- */
-@Composable
-fun CurrentSessionRing(
-    ring: RingState,
-    eventType: EventType,
-    isRecording: Boolean,
-    modifier: Modifier = Modifier,
-    intervals: List<StudyInterval> = emptyList(),
-    now: Instant = Instant.now(),
-) {
-  val isDarkTheme = isSystemInDarkTheme()
-  val progressArcColor = eventColor(eventType, darkTheme = !isDarkTheme)
-  val trackBackgroundColor =
-      eventColor(eventType, darkTheme = isDarkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
-  val accessibilityLabel =
-      "${ring.mode.name}, ${(ring.progress * Dimens.PERCENTAGE_FACTOR).toInt()}%"
-
-  val liveSegmentRemaining =
-      if (ring.isOvertime) {
-        Duration.between(ring.sessionEndsAt, now).coerceAtLeast(Duration.ZERO)
-      } else {
-        Duration.between(now, ring.segmentEndsAt).coerceAtLeast(Duration.ZERO)
-      }
-
-  Box(
-      modifier =
-          modifier
-              .size(Dimens.currentSessionRingSize)
-              .testTag(DashboardContentTestTags.CURRENT_EVENT_RING)
-              .semantics { contentDescription = accessibilityLabel },
-      contentAlignment = Alignment.Center,
-  ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val strokeWidthPx = Dimens.currentSessionRingStrokeWidth.toPx()
-      val dashLengthPx = Dimens.currentSessionRingDashLength.toPx()
-      val arcSize = size.minDimension - strokeWidthPx
-      val topLeftOffset = strokeWidthPx / Dimens.ARC_HALF_DIVISOR
-
-      // Draw outer background track arc
-      drawArc(
-          color = trackBackgroundColor,
-          startAngle = Dimens.RING_START_ANGLE_DEG,
-          sweepAngle = Dimens.RING_FULL_SWEEP_DEG,
-          useCenter = false,
-          topLeft = Offset(topLeftOffset, topLeftOffset),
-          size = Size(arcSize, arcSize),
-          style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
-      )
-
-      // Draw each focus / break segment around the single session ring
-      val segments = calculateRingSegments(ring, now, isRecording, intervals)
-      segments.forEach { segment ->
-        val pathEffect =
-            if (segment.isFocus) null
-            else
-                PathEffect.dashPathEffect(
-                    floatArrayOf(dashLengthPx, dashLengthPx),
-                    Dimens.DASH_PHASE_ZERO,
-                )
-
-        drawArc(
-            color = progressArcColor,
-            startAngle = segment.startAngle,
-            sweepAngle = segment.sweepAngle,
-            useCenter = false,
-            topLeft = Offset(topLeftOffset, topLeftOffset),
-            size = Size(arcSize, arcSize),
-            style =
-                Stroke(
-                    width = strokeWidthPx,
-                    cap = StrokeCap.Butt,
-                    pathEffect = pathEffect,
-                ),
-        )
-      }
-    }
-
-    // Center timer content
-    Column(
-        modifier = Modifier.widthIn(max = Dimens.currentSessionRingCenterTextMaxWidth),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-      if (ring.isOvertime) {
-        Text(
-            text = stringResource(R.string.dashboard_overtime),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = formatDuration(liveSegmentRemaining),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = stringResource(R.string.dashboard_past_planned_end),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = Dimens.MAX_SUBTITLE_LINES,
-        )
-      } else {
-        val titleText =
-            if (ring.mode == RingMode.BREAK) stringResource(R.string.dashboard_break_time)
-            else stringResource(R.string.dashboard_time_to_focus)
-        val subtitleText =
-            if (ring.mode == RingMode.BREAK)
-                stringResource(R.string.dashboard_until_next_focus_period)
-            else stringResource(R.string.dashboard_until_next_break)
-
-        Text(
-            text = titleText,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = formatDuration(liveSegmentRemaining),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = subtitleText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = Dimens.MAX_SUBTITLE_LINES,
-        )
-      }
-    }
-  }
-}
-
-/** Formats java.time.Duration into MM:SS or H:MM:SS format. */
-private fun formatDuration(duration: Duration): String {
-  val totalSeconds = duration.seconds.coerceAtLeast(Dimens.ZERO_MILLIS)
-  val hours = totalSeconds / Dimens.SECONDS_PER_HOUR
-  val minutes = (totalSeconds % Dimens.SECONDS_PER_HOUR) / Dimens.SECONDS_PER_MINUTE
-  val seconds = totalSeconds % Dimens.SECONDS_PER_MINUTE
-  return if (hours > Dimens.ZERO_MILLIS) {
-    String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
-  } else {
-    String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
   }
 }
 
