@@ -8,6 +8,7 @@ import android.content.pm.ResolveInfo
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,7 +20,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
@@ -150,6 +154,35 @@ class SessionCommentScreenTest {
   }
 
   private fun node(tag: String) = composeTestRule.onNodeWithTag(tag)
+
+  /** Makes a fake speech app visible, so Dictate launches it instead of showing the snackbar. */
+  private fun installFakeSpeechApp() {
+    val info =
+        ResolveInfo().apply {
+          activityInfo =
+              ActivityInfo().apply {
+                packageName = "com.example.speech"
+                name = "com.example.speech.RecognizeActivity"
+              }
+        }
+    shadowOf(composeTestRule.activity.packageManager)
+        .addResolveInfoForIntent(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), info)
+  }
+
+  /** Taps Dictate and answers the speech request with [phrase]. Needs [installFakeSpeechApp]. */
+  private fun dictate(phrase: String) {
+    click(SessionCommentScreenTestTags.DICTATE_BUTTON)
+    val request = shadowOf(composeTestRule.activity).nextStartedActivityForResult.intent
+    val data = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(phrase))
+    shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_OK, data)
+    settle()
+  }
+
+  /** The field's cursor or selection, as Compose semantics report it. */
+  private fun fieldSelection() =
+      node(SessionCommentScreenTestTags.FIELD)
+          .fetchSemanticsNode()
+          .config[SemanticsProperties.TextSelectionRange]
 
   // A24
   @Test
@@ -445,24 +478,10 @@ class SessionCommentScreenTest {
   // A43 (review F5): a recognized phrase ends up in the field
   @Test
   fun dictatedText_isAddedToTheField() {
-    val info =
-        ResolveInfo().apply {
-          activityInfo =
-              ActivityInfo().apply {
-                packageName = "com.example.speech"
-                name = "com.example.speech.RecognizeActivity"
-              }
-        }
-    shadowOf(composeTestRule.activity.packageManager)
-        .addResolveInfoForIntent(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), info)
+    installFakeSpeechApp()
     setStatefulContent()
 
-    click(SessionCommentScreenTestTags.DICTATE_BUTTON)
-    val request = shadowOf(composeTestRule.activity).nextStartedActivityForResult.intent
-    val data =
-        Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("hello world"))
-    shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_OK, data)
-    settle()
+    dictate("hello world")
 
     node(SessionCommentScreenTestTags.FIELD).assertTextContains("Hello world")
     node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("11 / 500")
@@ -480,6 +499,56 @@ class SessionCommentScreenTest {
     node(SessionCommentScreenTestTags.CANCEL_BUTTON).assertIsDisplayed()
     node(SessionCommentScreenTestTags.DICTATE_BUTTON).performScrollTo().assertIsDisplayed()
     node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
+  }
+
+  // A45: after dictation the cursor is at the end, so the next typed words follow the phrase
+  @Test
+  fun dictatedText_movesTheCursorToTheEnd() {
+    installFakeSpeechApp()
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("Good focus today.")
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(4))
+    settle()
+
+    dictate("need to review chapter 3")
+    val expected = "Good focus today. Need to review chapter 3"
+    assertEquals(TextRange(expected.length), fieldSelection())
+
+    typeAndSettle(".")
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("$expected.")
+  }
+
+  // A45 guard: typing in the middle keeps the cursor there (no jump to the end)
+  @Test
+  fun typingInTheMiddle_keepsTheCursorAfterTheTypedText() {
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("Hello world")
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(5))
+    settle()
+
+    typeAndSettle(",")
+
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("Hello, world")
+    assertEquals(TextRange(6), fieldSelection())
+  }
+
+  // A45 guard: at the 500-character cap a typed letter is rejected and the text stays
+  @Test
+  fun typingAtTheCap_isRejected() {
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    val full = "a".repeat(500)
+    typeAndSettle(full)
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(10))
+    settle()
+
+    typeAndSettle("x")
+
+    node(SessionCommentScreenTestTags.FIELD)
+        .assertTextEquals(string(R.string.session_comment_field_label), full)
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
   }
 }
 
