@@ -3,6 +3,7 @@ package com.android.sample.ui.dashboard
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CurrentSessionRingTest {
   @get:Rule val composeTestRule = createComposeRule()
 
@@ -118,7 +120,6 @@ class CurrentSessionRingTest {
 
   /** CurrentSessionRing renders ring canvas in studying mode. */
   @Test
-  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun currentSessionRing_rendersStudyingMode() {
     composeTestRule.setContent {
       CurrentSessionRing(
@@ -129,12 +130,14 @@ class CurrentSessionRingTest {
       )
     }
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertIsDisplayed()
+        .captureToImage()
   }
 
   /** CurrentSessionRing renders ring canvas in break mode and recording mode. */
   @Test
-  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun currentSessionRing_rendersBreakModeAndRecording() {
     val breakRing = defaultRing.copy(mode = RingMode.BREAK)
     val intervals =
@@ -152,7 +155,10 @@ class CurrentSessionRingTest {
       )
     }
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertIsDisplayed()
+        .captureToImage()
   }
 
   /** Calculate ring segments returns empty list if now is before session startsAt. */
@@ -203,7 +209,6 @@ class CurrentSessionRingTest {
 
   /** CurrentSessionRing renders ring canvas and overtime header text in overtime mode. */
   @Test
-  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun currentSessionRing_rendersOvertimeMode() {
     val overtimeRing =
         defaultRing.copy(
@@ -220,6 +225,9 @@ class CurrentSessionRingTest {
       )
     }
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+        .assertIsDisplayed()
+        .captureToImage()
   }
 }
