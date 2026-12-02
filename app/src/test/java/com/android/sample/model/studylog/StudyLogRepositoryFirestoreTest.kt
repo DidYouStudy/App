@@ -14,6 +14,8 @@ import com.google.firebase.firestore.EventListener
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -27,8 +29,11 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
@@ -188,6 +193,56 @@ class StudyLogRepositoryFirestoreTest {
     assertError(repository.observeLog("owner", "event-1").first(), StudyLogError.INVALID_DATA)
   }
 
+  /** Ranges with no positive width are rejected before Firestore is accessed. */
+  @Test
+  fun observeLogs_rejectsEmptyAndReversedRangesWithoutFirestore() = runTest {
+    assertError(
+        repository.observeLogs("owner", target.plannedStart, target.plannedStart).first(),
+        StudyLogError.INVALID_ARGUMENT,
+    )
+    assertError(
+        repository.observeLogs("owner", target.plannedEnd, target.plannedStart).first(),
+        StudyLogError.INVALID_ARGUMENT,
+    )
+    verifyNoInteractions(db)
+  }
+
+  /** Planned-range listener errors map permission and unavailable failures exactly. */
+  @Test
+  fun observeLogs_mapsListenerErrors() = runTest {
+    val query = mock(Query::class.java)
+    `when`(logs.whereGreaterThanOrEqualTo(anyString(), any())).thenReturn(query)
+    `when`(query.whereLessThan(anyString(), any())).thenReturn(query)
+    val permission = queryResult(query, FirebaseFirestoreException.Code.PERMISSION_DENIED)
+    assertError(permission, StudyLogError.PERMISSION_DENIED)
+    val unavailable = queryResult(query, FirebaseFirestoreException.Code.UNAVAILABLE)
+    assertError(unavailable, StudyLogError.STORAGE_FAILURE)
+  }
+
+  /** A malformed document in a planned range maps to INVALID_DATA. */
+  @Test
+  fun observeLogs_mapsInvalidDocumentData() = runTest {
+    val query = mock(Query::class.java)
+    val snapshots = mock(QuerySnapshot::class.java)
+    val document = mock(DocumentSnapshot::class.java)
+    `when`(logs.whereGreaterThanOrEqualTo(anyString(), any())).thenReturn(query)
+    `when`(query.whereLessThan(anyString(), any())).thenReturn(query)
+    `when`(snapshots.documents).thenReturn(listOf(document))
+    `when`(document.id).thenReturn("event-1")
+    `when`(document.data).thenReturn(mapOf("bad" to true))
+    doAnswer { invocation ->
+          invocation.getArgument<EventListener<QuerySnapshot>>(0).onEvent(snapshots, null)
+          mock(ListenerRegistration::class.java)
+        }
+        .`when`(query)
+        .addSnapshotListener(any())
+
+    assertError(
+        repository.observeLogs("owner", target.plannedStart, target.plannedEnd).first(),
+        StudyLogError.INVALID_DATA,
+    )
+  }
+
   /** Auth changes terminate observation and remove both listeners. */
   @Test
   fun observeLog_authChangeEmitsPermissionAndRemovesListeners() = runTest {
@@ -220,6 +275,87 @@ class StudyLogRepositoryFirestoreTest {
     assertError(repository.saveComment("owner", target, "note"), StudyLogError.PERMISSION_DENIED)
   }
 
+  /** A cache and server read failure prevents a comment write. */
+  @Test
+  fun saveComment_readFailure_doesNotWrite() = runTest {
+    `when`(logDoc.get(com.google.firebase.firestore.Source.CACHE))
+        .thenReturn(
+            Tasks.forException(
+                FirebaseFirestoreException(
+                    "cache unavailable",
+                    FirebaseFirestoreException.Code.UNAVAILABLE,
+                )
+            )
+        )
+    `when`(logDoc.get())
+        .thenReturn(
+            Tasks.forException(
+                FirebaseFirestoreException(
+                    "permission denied",
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                )
+            )
+        )
+
+    assertError(repository.saveComment("owner", target, "note"), StudyLogError.PERMISSION_DENIED)
+    verify(logDoc, never()).set(any())
+  }
+
+  /** Unexpected set failures map to UNKNOWN and INVALID_ARGUMENT. */
+  @Test
+  fun saveComment_mapsSetExceptions() = runTest {
+    stubMissingDocumentInCache()
+    `when`(logDoc.set(any())).thenThrow(IllegalStateException("state"))
+    assertError(repository.saveComment("owner", target, "note"), StudyLogError.UNKNOWN)
+
+    doThrow(IllegalArgumentException("argument")).`when`(logDoc).set(any())
+    assertError(repository.saveComment("owner", target, "note"), StudyLogError.INVALID_ARGUMENT)
+  }
+
+  /** A failed completed write with no exception maps to STORAGE_FAILURE. */
+  @Test
+  fun failedWriteAcknowledgement_withNullException_mapsStorageFailure() = runTest {
+    stubMissingDocumentInCache()
+    val failed = mock(Task::class.java) as Task<Void>
+    `when`(failed.isComplete).thenReturn(true)
+    `when`(failed.isSuccessful).thenReturn(false)
+    `when`(failed.exception).thenReturn(null)
+    `when`(logDoc.set(any())).thenReturn(failed)
+
+    assertError(repository.saveComment("owner", target, "note"), StudyLogError.STORAGE_FAILURE)
+  }
+
+  /** Completed successful and still-pending writes both complete successfully. */
+  @Test
+  fun writeAcknowledgement_successfulOrPending_returnsSuccess() = runTest {
+    stubMissingDocumentInCache()
+    val successful = mock(Task::class.java) as Task<Void>
+    `when`(successful.isComplete).thenReturn(true)
+    `when`(successful.isSuccessful).thenReturn(true)
+    `when`(logDoc.set(any())).thenReturn(successful)
+    assertTrue(repository.saveComment("owner", target, "note").isSuccess)
+
+    val pending = mock(Task::class.java) as Task<Void>
+    `when`(pending.isComplete).thenReturn(false)
+    `when`(logDoc.set(any())).thenReturn(pending)
+    assertTrue(repository.saveComment("owner", target, "note").isSuccess)
+  }
+
+  /** A changed owner after storage is acknowledged as PERMISSION_DENIED. */
+  @Test
+  fun write_ownerChangeAfterStorage_returnsPermissionDenied() = runTest {
+    stubMissingDocumentInCache()
+    val otherUser = mock(FirebaseUser::class.java)
+    `when`(otherUser.uid).thenReturn("other")
+    `when`(auth.currentUser).thenReturn(user, otherUser)
+    val successful = mock(Task::class.java) as Task<Void>
+    `when`(successful.isComplete).thenReturn(true)
+    `when`(successful.isSuccessful).thenReturn(true)
+    `when`(logDoc.set(any())).thenReturn(successful)
+
+    assertError(repository.saveComment("owner", target, "note"), StudyLogError.PERMISSION_DENIED)
+  }
+
   /** Firestore task cancellation is propagated instead of wrapped in a Result. */
   @Test
   fun cancellation_isRethrown() = runTest {
@@ -243,6 +379,23 @@ class StudyLogRepositoryFirestoreTest {
         .`when`(logDoc)
         .addSnapshotListener(any())
     return kotlinx.coroutines.runBlocking { repository.observeLog("owner", "event-1").first() }
+  }
+
+  private fun queryResult(
+      query: Query,
+      code: FirebaseFirestoreException.Code,
+  ): Result<List<StudyLog>> {
+    doAnswer { invocation ->
+          invocation
+              .getArgument<EventListener<QuerySnapshot>>(0)
+              .onEvent(null, FirebaseFirestoreException("failure", code))
+          mock(ListenerRegistration::class.java)
+        }
+        .`when`(query)
+        .addSnapshotListener(any())
+    return kotlinx.coroutines.runBlocking {
+      repository.observeLogs("owner", target.plannedStart, target.plannedEnd).first()
+    }
   }
 
   private fun stubMissingDocumentInCache() {

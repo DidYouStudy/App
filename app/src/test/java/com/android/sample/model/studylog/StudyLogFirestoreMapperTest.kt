@@ -151,6 +151,7 @@ class StudyLogFirestoreMapperTest {
                         )
                     )),
             base + ("tasks" to "tasks"),
+            base + ("tasks" to listOf("task")),
             base + ("tasks" to listOf(mapOf("completedAt" to null))),
             base + ("tasks" to listOf(mapOf("text" to " ", "completedAt" to null))),
             base + ("subject" to " "),
