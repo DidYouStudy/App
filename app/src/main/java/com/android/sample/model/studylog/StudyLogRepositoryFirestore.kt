@@ -25,10 +25,11 @@ import kotlinx.coroutines.tasks.await
 /**
  * Firestore-backed study-log repository.
  *
- * Writes check the local copy of the log, which the app's listeners keep up to date. If that copy
- * is stale or missing offline, the server may reject the write later without it being reported. Two
- * devices writing the same log offline can overwrite each other, and instants are stored at
- * microsecond precision.
+ * Writes complete once stored in the local cache; a later server rejection is not reported. Writes
+ * check the local copy of the log, which the app's listeners keep up to date. If that copy is stale
+ * or missing offline, the server may reject the write later without it being reported. Two devices
+ * writing the same log offline can overwrite each other, and instants are stored at microsecond
+ * precision.
  */
 class StudyLogRepositoryFirestore(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
