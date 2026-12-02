@@ -202,6 +202,7 @@ class StudyLogRepositoryFirestoreTest {
         async(start = CoroutineStart.UNDISPATCHED) {
           repository.observeLog("owner", "event-1").first()
         }
+    testScheduler.runCurrent()
     assertTrue(authListener != null)
     `when`(auth.currentUser).thenReturn(null)
     authListener?.onAuthStateChanged(auth)
