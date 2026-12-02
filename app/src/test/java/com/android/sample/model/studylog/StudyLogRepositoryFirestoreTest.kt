@@ -4,6 +4,7 @@ package com.android.sample.model.studylog
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.CollectionReference
@@ -15,6 +16,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -25,12 +27,18 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 
-/** Tests Firestore repository behavior that emulator tests cannot isolate. */
+/**
+ * Tests Firestore repository behavior that emulator tests cannot isolate.
+ *
+ * Writes read the cache, write with set/delete, then read the cache as a barrier. Observation uses
+ * one-argument document and auth-state listeners; all of those collaborators are mocked here.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StudyLogRepositoryFirestoreTest {
   private lateinit var db: FirebaseFirestore
@@ -171,6 +179,7 @@ class StudyLogRepositoryFirestoreTest {
   @Test
   fun observeLog_mapsInvalidSnapshotData() = runTest {
     val snapshot = mock(DocumentSnapshot::class.java)
+    `when`(snapshot.exists()).thenReturn(true)
     `when`(snapshot.data).thenReturn(mapOf("bad" to true))
     `when`(logDoc.addSnapshotListener(any())).thenAnswer { invocation ->
       invocation.getArgument<EventListener<DocumentSnapshot>>(0).onEvent(snapshot, null)
@@ -189,7 +198,11 @@ class StudyLogRepositoryFirestoreTest {
       authListener = it.getArgument<FirebaseAuth.AuthStateListener>(0)
       null
     }
-    val result = async { repository.observeLog("owner", "event-1").first() }
+    val result =
+        async(start = CoroutineStart.UNDISPATCHED) {
+          repository.observeLog("owner", "event-1").first()
+        }
+    assertTrue(authListener != null)
     `when`(auth.currentUser).thenReturn(null)
     authListener?.onAuthStateChanged(auth)
     assertError(result.await(), StudyLogError.PERMISSION_DENIED)
@@ -200,6 +213,7 @@ class StudyLogRepositoryFirestoreTest {
   /** An already failed write acknowledgement maps Firestore permission errors. */
   @Test
   fun failedWriteAcknowledgement_mapsPermissionDenied() = runTest {
+    stubMissingDocumentInCache()
     val failed = failedTask(FirebaseFirestoreException.Code.PERMISSION_DENIED)
     `when`(logDoc.set(any())).thenReturn(failed)
     assertError(repository.saveComment("owner", target, "note"), StudyLogError.PERMISSION_DENIED)
@@ -208,6 +222,7 @@ class StudyLogRepositoryFirestoreTest {
   /** Firestore task cancellation is propagated instead of wrapped in a Result. */
   @Test
   fun cancellation_isRethrown() = runTest {
+    stubMissingDocumentInCache()
     `when`(logDoc.set(any())).thenThrow(CancellationException("cancelled"))
     try {
       repository.saveComment("owner", target, "note")
@@ -218,13 +233,23 @@ class StudyLogRepositoryFirestoreTest {
   }
 
   private fun snapshotResult(code: FirebaseFirestoreException.Code): Result<StudyLog?> {
-    `when`(logDoc.addSnapshotListener(any())).thenAnswer { invocation ->
-      invocation
-          .getArgument<EventListener<DocumentSnapshot>>(0)
-          .onEvent(null, FirebaseFirestoreException("failure", code))
-      mock(ListenerRegistration::class.java)
-    }
+    doAnswer { invocation ->
+          invocation
+              .getArgument<EventListener<DocumentSnapshot>>(0)
+              .onEvent(null, FirebaseFirestoreException("failure", code))
+          mock(ListenerRegistration::class.java)
+        }
+        .`when`(logDoc)
+        .addSnapshotListener(any())
     return kotlinx.coroutines.runBlocking { repository.observeLog("owner", "event-1").first() }
+  }
+
+  private fun stubMissingDocumentInCache() {
+    val snapshot = mock(DocumentSnapshot::class.java)
+    `when`(snapshot.exists()).thenReturn(false)
+    `when`(snapshot.data).thenReturn(null)
+    `when`(logDoc.get(com.google.firebase.firestore.Source.CACHE))
+        .thenReturn(Tasks.forResult(snapshot))
   }
 
   private fun failedTask(code: FirebaseFirestoreException.Code): Task<Void> {
