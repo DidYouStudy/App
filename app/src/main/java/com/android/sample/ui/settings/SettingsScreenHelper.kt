@@ -75,9 +75,9 @@ object SettingsScreenTestTags {
   const val LOADING_INDICATOR = "settings_loading_indicator"
   const val PICTURE_UPLOADING_INDICATOR = "settings_picture_uploading_indicator"
   const val EDIT_USERNAME_BUTTON = "settings_edit_username_button"
+  const val EDIT_PICTURE_BUTTON = "settings_edit_picture_button"
   const val CHANGE_PROFILE_PICTURE_BUTTON = "settings_change_profile_picture_button"
-  const val UPLOAD_PHOTO_MENU_ITEM = "settings_upload_photo_menu_item"
-  const val REMOVE_PHOTO_MENU_ITEM = "settings_remove_photo_menu_item"
+  const val REMOVE_PROFILE_PICTURE_BUTTON = "settings_remove_profile_picture_button"
 
   // Remove picture confirmation dialog
   const val REMOVE_PICTURE_DIALOG = "settings_remove_picture_dialog"
@@ -126,8 +126,8 @@ internal fun SettingsHeader(onBackClick: () -> Unit, isOffline: Boolean = false)
  * @param isUploadingPicture Whether the picture is being changed: the avatar then shows a progress
  *   indicator and the profile-picture action is disabled.
  * @param onEditUsernameClick Called when the username edit action is tapped.
- * @param onUploadPhotoClick Called when "Change profile picture" is chosen in the menu.
- * @param onRemovePhotoClick Called when "Remove profile picture" is chosen in the menu, which
+ * @param onChangePictureClick Called when "Change profile picture" is chosen in the menu.
+ * @param onRemovePictureClick Called when "Remove profile picture" is chosen in the menu, which
  *   offers it only when there is a picture.
  */
 @Composable
@@ -137,8 +137,8 @@ internal fun ProfileCard(
     isLoading: Boolean,
     isUploadingPicture: Boolean,
     onEditUsernameClick: () -> Unit,
-    onUploadPhotoClick: () -> Unit,
-    onRemovePhotoClick: () -> Unit,
+    onChangePictureClick: () -> Unit,
+    onRemovePictureClick: () -> Unit,
 ) {
   val avatarSize = Dimens.settingsAvatarSize
 
@@ -189,8 +189,8 @@ internal fun ProfileCard(
         EditPictureButton(
             enabled = !isUploadingPicture,
             hasPicture = !profilePictureUrl.isNullOrBlank(),
-            onUploadPhotoClick = onUploadPhotoClick,
-            onRemovePhotoClick = onRemovePhotoClick,
+            onChangePictureClick = onChangePictureClick,
+            onRemovePictureClick = onRemovePictureClick,
         )
       }
     }
@@ -239,24 +239,26 @@ internal fun ProfileCard(
  *
  * @param enabled Whether the menu can be opened; when false the action is greyed out.
  * @param hasPicture Whether there is a picture to remove; the remove item is hidden without one.
- * @param onUploadPhotoClick Called when "Change profile picture" is chosen; the menu closes first.
- * @param onRemovePhotoClick Called when "Remove profile picture" is chosen; the menu closes first.
+ * @param onChangePictureClick Called when "Change profile picture" is chosen; the menu closes
+ *   first.
+ * @param onRemovePictureClick Called when "Remove profile picture" is chosen; the menu closes
+ *   first.
  */
 @Composable
 private fun EditPictureButton(
     enabled: Boolean,
     hasPicture: Boolean,
-    onUploadPhotoClick: () -> Unit,
-    onRemovePhotoClick: () -> Unit,
+    onChangePictureClick: () -> Unit,
+    onRemovePictureClick: () -> Unit,
 ) {
   var isMenuOpen by remember { mutableStateOf(false) }
 
   // The box anchors the menu to the button rather than to the whole card.
   Box {
     SmallEditButton(
-        text = stringResource(R.string.settings_change_profile_picture),
+        text = stringResource(R.string.settings_edit_profile_picture),
         onClick = { isMenuOpen = true },
-        testTag = SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
+        testTag = SettingsScreenTestTags.EDIT_PICTURE_BUTTON,
         enabled = enabled,
     )
     DropdownMenu(
@@ -270,9 +272,9 @@ private fun EditPictureButton(
           leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
           onClick = {
             isMenuOpen = false
-            onUploadPhotoClick()
+            onChangePictureClick()
           },
-          modifier = Modifier.testTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM),
+          modifier = Modifier.testTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON),
       )
       if (hasPicture) {
         HorizontalDivider()
@@ -287,9 +289,9 @@ private fun EditPictureButton(
                 ),
             onClick = {
               isMenuOpen = false
-              onRemovePhotoClick()
+              onRemovePictureClick()
             },
-            modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM),
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON),
         )
       }
     }

@@ -95,12 +95,12 @@ fun SettingsScreen(
       snackbarHostState = snackbarHostState,
       onBackClick = onBackClick,
       onEditUsernameClick = viewModel::openUsernameEditor,
-      onUploadPhotoClick = {
+      onChangePictureClick = {
         pickPicture.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
       },
-      onRemovePhotoClick = { isConfirmingRemoval = true },
+      onRemovePictureClick = { isConfirmingRemoval = true },
       onModifyPreferencesClick = onModifyPreferencesClick,
       onManageFriendsClick = onManageFriendsClick,
       onLogoutClick = { viewModel.signOut() },
@@ -143,8 +143,8 @@ fun SettingsScreen(
  * @param snackbarHostState State used to display screen snackbars.
  * @param onBackClick Called when the user taps the back button.
  * @param onEditUsernameClick Called when the user requests to edit their username.
- * @param onUploadPhotoClick Called when the user chooses to upload a new profile picture.
- * @param onRemovePhotoClick Called when the user chooses to remove their profile picture; nothing
+ * @param onChangePictureClick Called when the user chooses to upload a new profile picture.
+ * @param onRemovePictureClick Called when the user chooses to remove their profile picture; nothing
  *   is confirmed yet.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
  * @param onManageFriendsClick Called when the user opens friend management.
@@ -161,8 +161,8 @@ fun SettingsScreenStateless(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBackClick: () -> Unit = {},
     onEditUsernameClick: () -> Unit = {},
-    onUploadPhotoClick: () -> Unit = {},
-    onRemovePhotoClick: () -> Unit = {},
+    onChangePictureClick: () -> Unit = {},
+    onRemovePictureClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
     onManageFriendsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -194,8 +194,8 @@ fun SettingsScreenStateless(
           isLoading = isLoading,
           isUploadingPicture = isUploadingPicture,
           onEditUsernameClick = onEditUsernameClick,
-          onUploadPhotoClick = onUploadPhotoClick,
-          onRemovePhotoClick = onRemovePhotoClick,
+          onChangePictureClick = onChangePictureClick,
+          onRemovePictureClick = onRemovePictureClick,
       )
 
       Spacer(Modifier.height(Spacing.large))

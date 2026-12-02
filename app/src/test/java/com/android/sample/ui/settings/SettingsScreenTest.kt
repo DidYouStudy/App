@@ -74,8 +74,8 @@ class SettingsScreenTest {
           isUploadingPicture = isUploadingPicture,
           onBackClick = { events += "back" },
           onEditUsernameClick = { events += "editUsername" },
-          onUploadPhotoClick = { events += "uploadPhoto" },
-          onRemovePhotoClick = { events += "removePhoto" },
+          onChangePictureClick = { events += "changePicture" },
+          onRemovePictureClick = { events += "removePicture" },
           onModifyPreferencesClick = { events += "preferences" },
           onManageFriendsClick = { events += "friends" },
           onLogoutClick = { events += "logout" },
@@ -195,9 +195,9 @@ class SettingsScreenTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_edit_username))
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.settings_change_profile_picture))
+        .assertTextEquals(context.getString(R.string.settings_edit_profile_picture))
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.PREFERENCES_BUTTON)
         .assertIsDisplayed()
@@ -242,23 +242,21 @@ class SettingsScreenTest {
     val events = mutableListOf<String>()
     setStatelessContent(events)
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .assertDoesNotExist()
 
-    composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
-        .performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
 
     assertEquals(emptyList<String>(), events)
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_change_profile_picture))
         .performClick()
 
-    assertEquals(listOf("uploadPhoto"), events)
+    assertEquals(listOf("changePicture"), events)
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .assertDoesNotExist()
   }
 
@@ -267,13 +265,13 @@ class SettingsScreenTest {
   fun menuHidesTheRemoveItemWithoutAPicture() {
     setStatelessContent(mutableListOf())
 
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
+
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
-        .performClick()
-
-    composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM).assertIsDisplayed()
+        .assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM)
+        .onNodeWithTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON)
         .assertDoesNotExist()
   }
 
@@ -282,18 +280,16 @@ class SettingsScreenTest {
   fun menuOffersRemovalBelowChangeWhenThereIsAPicture() {
     val events = mutableListOf<String>()
     setStatelessContent(events, profilePictureUrl = "https://example.test/avatar.jpg")
-    composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
-        .performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
 
-    val change = composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM)
-    val remove = composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM)
+    val change = composeTestRule.onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+    val remove = composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON)
     assertTrue(change.getUnclippedBoundsInRoot().top < remove.getUnclippedBoundsInRoot().top)
     remove
         .assertTextEquals(context.getString(R.string.settings_remove_profile_picture))
         .performClick()
 
-    assertEquals(listOf("removePhoto"), events)
+    assertEquals(listOf("removePicture"), events)
     remove.assertDoesNotExist()
   }
 
@@ -307,9 +303,7 @@ class SettingsScreenTest {
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.PICTURE_UPLOADING_INDICATOR)
         .assertIsDisplayed()
-    composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
-        .assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).assertIsNotEnabled()
   }
 
   @Test
@@ -349,8 +343,8 @@ class SettingsScreenTest {
     listOf(
             NavigationTestTags.GO_BACK_BUTTON,
             SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
+            SettingsScreenTestTags.EDIT_PICTURE_BUTTON,
             SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
-            SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM,
             SettingsScreenTestTags.PREFERENCES_BUTTON,
             SettingsScreenTestTags.FRIENDS_BUTTON,
             SettingsScreenTestTags.LOGOUT_BUTTON,

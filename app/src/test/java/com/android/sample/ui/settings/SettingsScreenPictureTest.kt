@@ -103,10 +103,10 @@ class SettingsScreenPictureTest {
     currentUser.value =
         UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .onNodeWithTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON)
         .performClick()
-    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMOVE_PHOTO_MENU_ITEM).performClick()
   }
 
   /** Checks that no stored file was deleted and the profile was left as it was. */
@@ -117,10 +117,10 @@ class SettingsScreenPictureTest {
 
   /** Chooses the menu's change item and returns the picker request the system would receive. */
   private fun chooseUploadPhotoAndGetPickerRequest(): Intent {
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
         .performClick()
-    composeTestRule.onNodeWithTag(SettingsScreenTestTags.UPLOAD_PHOTO_MENU_ITEM).performClick()
     return checkNotNull(shadowOf(composeTestRule.activity).nextStartedActivityForResult).intent
   }
 
