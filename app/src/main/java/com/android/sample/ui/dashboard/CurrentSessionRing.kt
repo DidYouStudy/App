@@ -1,0 +1,284 @@
+// Co-authored-by: Gemini 3.6 Flash
+package com.android.sample.ui.dashboard
+
+import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.android.sample.R
+import com.android.sample.model.event.EventType
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.RingState
+import com.android.sample.model.studylog.StudyInterval
+import com.android.sample.ui.theme.Dimens
+import com.android.sample.ui.theme.eventColor
+import java.time.Duration
+import java.time.Instant
+
+/** Data class representing a single arc segment on the 360-degree study ring. */
+data class RingArcSegment(
+    val startAngle: Float,
+    val sweepAngle: Float,
+    val isFocus: Boolean,
+)
+
+/** Formats [duration] as `H:MM:SS` or `M:SS` using localized string resources. */
+fun formatDuration(duration: Duration, context: Context): String {
+  val totalSeconds = maxOf(Dimens.ZERO_MILLIS, duration.seconds)
+  val hours = totalSeconds / Dimens.SECONDS_PER_HOUR
+  val minutes = (totalSeconds % Dimens.SECONDS_PER_HOUR) / Dimens.SECONDS_PER_MINUTE
+  val seconds = totalSeconds % Dimens.SECONDS_PER_MINUTE
+  return if (hours > Dimens.ZERO_MILLIS) {
+    context.getString(R.string.dashboard_duration_format_hms, hours, minutes, seconds)
+  } else {
+    context.getString(R.string.dashboard_duration_format_ms, minutes, seconds)
+  }
+}
+
+/** Computes arc segments around the session ring based on logged intervals or active status. */
+fun calculateRingSegments(
+    ring: RingState,
+    now: Instant,
+    isRecording: Boolean,
+    intervals: List<StudyInterval> = emptyList(),
+): List<RingArcSegment> {
+  val startsAt = ring.sessionStartsAt
+  val endsAt = ring.sessionEndsAt
+  if (!endsAt.isAfter(startsAt)) return emptyList()
+
+  val totalMillis =
+      Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(Dimens.MIN_DURATION_MILLIS)
+  val effectiveNow = if (now.isAfter(endsAt)) endsAt else now
+  if (effectiveNow.isBefore(startsAt)) return emptyList()
+
+  val segments = mutableListOf<RingArcSegment>()
+
+  fun addSegment(from: Instant, to: Instant, isFocus: Boolean) {
+    val clampedFrom = if (from.isBefore(startsAt)) startsAt else from
+    val clampedTo = if (to.isAfter(effectiveNow)) effectiveNow else to
+    if (clampedTo.isAfter(clampedFrom)) {
+      val startOffsetMillis =
+          Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+      val durationMillis =
+          Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(Dimens.ZERO_MILLIS)
+      val startAngle =
+          Dimens.RING_START_ANGLE_DEG +
+              (Dimens.RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
+      val sweepAngle = Dimens.RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
+      if (sweepAngle > Dimens.ZERO_SWEEP_ANGLE) {
+        segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
+      }
+    }
+  }
+
+  if (intervals.isNotEmpty()) {
+    var lastTime = startsAt
+    for (interval in intervals) {
+      val intStart = interval.startedAt
+      val intEnd = interval.endedAt ?: effectiveNow
+
+      if (intStart.isAfter(lastTime)) {
+        addSegment(lastTime, intStart, isFocus = false)
+      }
+      if (intEnd.isAfter(intStart)) {
+        addSegment(intStart, intEnd, isFocus = true)
+      }
+      lastTime = if (lastTime.isAfter(intEnd)) lastTime else intEnd
+    }
+    if (effectiveNow.isAfter(lastTime)) {
+      addSegment(lastTime, effectiveNow, isFocus = false)
+    }
+  } else {
+    if (isRecording) {
+      addSegment(startsAt, effectiveNow, isFocus = true)
+    } else {
+      var segStart = startsAt
+      var mode = RingMode.STUDYING
+      var segDuration = ring.breakFrequency
+
+      while (segStart.isBefore(effectiveNow)) {
+        val segEnd =
+            if (segStart.plus(segDuration).isAfter(effectiveNow)) effectiveNow
+            else segStart.plus(segDuration)
+        addSegment(segStart, segEnd, isFocus = (mode == RingMode.STUDYING))
+
+        segStart = segEnd
+        if (mode == RingMode.STUDYING) {
+          mode = RingMode.BREAK
+          segDuration = ring.breakLength
+        } else {
+          mode = RingMode.STUDYING
+          segDuration = ring.breakFrequency
+        }
+      }
+    }
+  }
+
+  return segments
+}
+
+/** 360-degree multi-segment ring visualization with solid focus arcs and fine-dashed break arcs. */
+@Composable
+fun CurrentSessionRing(
+    ring: RingState,
+    eventType: EventType,
+    isRecording: Boolean,
+    modifier: Modifier = Modifier,
+    intervals: List<StudyInterval> = emptyList(),
+    now: Instant = Instant.now(),
+) {
+  val isDarkTheme = isSystemInDarkTheme()
+  val progressArcColor = eventColor(eventType, darkTheme = !isDarkTheme)
+  val trackBackgroundColor =
+      eventColor(eventType, darkTheme = isDarkTheme).copy(alpha = Dimens.RING_TRACK_OPACITY)
+  val accessibilityLabel =
+      "${ring.mode.name}, ${(ring.progress * Dimens.PERCENTAGE_FACTOR).toInt()}%"
+
+  val segments = calculateRingSegments(ring, now, isRecording, intervals)
+
+  val liveSegmentRemaining =
+      if (ring.isOvertime) {
+        Duration.between(ring.sessionEndsAt, now).coerceAtLeast(Duration.ZERO)
+      } else {
+        Duration.between(now, ring.segmentEndsAt).coerceAtLeast(Duration.ZERO)
+      }
+
+  Box(
+      modifier =
+          modifier
+              .size(Dimens.currentSessionRingSize)
+              .testTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+              .semantics { contentDescription = accessibilityLabel },
+      contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val strokeWidthPx = Dimens.currentSessionRingStrokeWidth.toPx()
+      val dashLengthPx = Dimens.currentSessionRingDashLength.toPx()
+      val arcSize = size.minDimension - strokeWidthPx
+      val topLeftOffset = strokeWidthPx / Dimens.ARC_HALF_DIVISOR
+
+      // Background track ring
+      drawArc(
+          color = trackBackgroundColor,
+          startAngle = Dimens.RING_START_ANGLE_DEG,
+          sweepAngle = Dimens.RING_FULL_SWEEP_DEG,
+          useCenter = false,
+          topLeft = Offset(topLeftOffset, topLeftOffset),
+          size = Size(arcSize, arcSize),
+          style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt),
+      )
+
+      // Draw active segments
+      for (segment in segments) {
+        val style =
+            if (segment.isFocus) {
+              Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+            } else {
+              Stroke(
+                  width = strokeWidthPx,
+                  pathEffect =
+                      PathEffect.dashPathEffect(
+                          floatArrayOf(dashLengthPx, dashLengthPx),
+                          Dimens.DASH_PHASE_ZERO,
+                      ),
+                  cap = StrokeCap.Butt,
+              )
+            }
+
+        drawArc(
+            color = progressArcColor,
+            startAngle = segment.startAngle,
+            sweepAngle = segment.sweepAngle,
+            useCenter = false,
+            topLeft = Offset(topLeftOffset, topLeftOffset),
+            size = Size(arcSize, arcSize),
+            style = style,
+        )
+      }
+    }
+
+    // Center Timer Text and Mode Label
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.widthIn(max = Dimens.currentSessionRingCenterTextMaxWidth),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+      if (ring.isOvertime) {
+        Text(
+            text = stringResource(R.string.dashboard_overtime),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = formatDuration(liveSegmentRemaining, context),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.dashboard_past_planned_end),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = Dimens.MAX_SUBTITLE_LINES,
+        )
+      } else {
+        val titleText =
+            if (ring.mode == RingMode.BREAK) stringResource(R.string.dashboard_break_time)
+            else stringResource(R.string.dashboard_time_to_focus)
+        val subtitleText =
+            if (ring.mode == RingMode.BREAK)
+                stringResource(R.string.dashboard_until_next_focus_period)
+            else stringResource(R.string.dashboard_until_next_break)
+
+        Text(
+            text = titleText,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = formatDuration(liveSegmentRemaining, context),
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = subtitleText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = Dimens.MAX_SUBTITLE_LINES,
+        )
+      }
+    }
+  }
+}
