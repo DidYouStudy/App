@@ -75,6 +75,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 private const val TRACKING_TOGGLE_COOLDOWN_MS = 600L
+private const val WEIGHT_FULL = 1f
+private const val PREVIEW_STUDY_PROGRESS = 0.4f
+private const val PREVIEW_BREAK_PROGRESS = 0.7f
+private const val PREVIEW_UNTRACKED_PROGRESS = 0.5f
+private const val PREVIEW_OVERTIME_PROGRESS = 1.0f
 
 /**
  * One planned study slot shown in 'Your day' (display model with preformatted times, not a domain
@@ -304,11 +309,11 @@ fun CurrentSessionCard(
       // Header: Subject, Event Type, and Location
       Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          horizontalArrangement = Arrangement.spacedBy(Spacing.small),
           verticalAlignment = Alignment.Top,
       ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(WEIGHT_FULL),
             verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
         ) {
           Text(
@@ -325,6 +330,7 @@ fun CurrentSessionCard(
         }
         if (!currentSession.session.location.isNullOrBlank()) {
           Row(
+              modifier = Modifier.weight(WEIGHT_FULL, fill = false),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
           ) {
@@ -396,7 +402,7 @@ fun CurrentSessionCard(
                 contentPadding =
                     PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
                 modifier =
-                    Modifier.weight(1f, fill = false)
+                    Modifier.weight(WEIGHT_FULL, fill = false)
                         .testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
             ) {
               Icon(
@@ -430,7 +436,7 @@ fun CurrentSessionCard(
                 contentPadding =
                     PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
                 modifier =
-                    Modifier.weight(1f, fill = false)
+                    Modifier.weight(WEIGHT_FULL, fill = false)
                         .testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
             ) {
               Icon(
@@ -663,7 +669,7 @@ private fun DashboardSessionRow(
     }
     // Right: subject in bold and event type label, left-aligned in the remaining row space.
     Column(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(WEIGHT_FULL),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
     ) {
@@ -717,13 +723,13 @@ private fun DashboardStatsCard(
           label = stringResource(R.string.dashboard_stat_average_daily),
           value = stats.averageDailyStudyTime ?: emptyValue,
           testTag = DashboardContentTestTags.STAT_AVERAGE_DAILY,
-          modifier = Modifier.weight(1f).fillMaxHeight(),
+          modifier = Modifier.weight(WEIGHT_FULL).fillMaxHeight(),
       )
       DashboardStatTile(
           label = stringResource(R.string.dashboard_stat_total_sessions),
           value = stats.totalSessions ?: emptyValue,
           testTag = DashboardContentTestTags.STAT_TOTAL_SESSIONS,
-          modifier = Modifier.weight(1f).fillMaxHeight(),
+          modifier = Modifier.weight(WEIGHT_FULL).fillMaxHeight(),
       )
     }
     // Below: one full-width tile.
@@ -796,7 +802,7 @@ internal fun DashboardCurrentSessionStudyPreview() {
   val ring =
       RingState(
           mode = RingMode.STUDYING,
-          progress = 0.4f,
+          progress = PREVIEW_STUDY_PROGRESS,
           segmentRemaining = Duration.ofMinutes(25),
           sessionRemaining = Duration.ofMinutes(65),
           isOvertime = false,
@@ -830,7 +836,7 @@ internal fun DashboardCurrentSessionBreakPreview() {
   val ring =
       RingState(
           mode = RingMode.BREAK,
-          progress = 0.7f,
+          progress = PREVIEW_BREAK_PROGRESS,
           segmentRemaining = Duration.ofMinutes(8),
           sessionRemaining = Duration.ofMinutes(30),
           isOvertime = false,
@@ -865,7 +871,7 @@ internal fun DashboardCurrentSessionUntrackedPreview() {
   val ring =
       RingState(
           mode = RingMode.STUDYING,
-          progress = 0.5f,
+          progress = PREVIEW_UNTRACKED_PROGRESS,
           segmentRemaining = Duration.ofMinutes(15),
           sessionRemaining = Duration.ofMinutes(45),
           isOvertime = false,
@@ -898,7 +904,7 @@ internal fun DashboardCurrentSessionOvertimePreview() {
   val ring =
       RingState(
           mode = RingMode.STUDYING,
-          progress = 1.0f,
+          progress = PREVIEW_OVERTIME_PROGRESS,
           segmentRemaining = Duration.ofMinutes(14),
           sessionRemaining = Duration.ZERO,
           isOvertime = true,

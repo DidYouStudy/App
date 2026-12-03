@@ -946,6 +946,45 @@ class DashboardContentTest {
     composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).assertIsEnabled()
   }
 
+  /** A very long location must not squeeze the subject out of view on a 411 dp screen. */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_longLocation_keepsSubjectVisibleOnSingleLine() {
+    val longLocation = "Rolex Learning Center, study room 3, second floor near the cafeteria"
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Linear Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    location = longLocation,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      Box(Modifier.requiredSize(width = 411.dp, height = 800.dp)) {
+        DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+      }
+    }
+
+    val subjectNode = composeTestRule.onNodeWithText("Linear Algebra").assertIsDisplayed()
+    val subjectBounds = subjectNode.getUnclippedBoundsInRoot()
+    assertTrue("Subject must have positive width", subjectBounds.right - subjectBounds.left > 0.dp)
+
+    val subjectLayouts = mutableListOf<TextLayoutResult>()
+    subjectNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+      assertTrue(it(subjectLayouts))
+    }
+    assertEquals(1, subjectLayouts.single().lineCount)
+    composeTestRule.onNodeWithText(longLocation).assertIsDisplayed()
+  }
+
   /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
