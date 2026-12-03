@@ -877,6 +877,54 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
         .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /**
+   * Group sessions hide End event, tracking buttons, and untracked helper, and are not clickable.
+   */
+  @Test
+  fun currentSessionCard_groupSession_hidesEndEventAndTrackingControls() {
+    val groupSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "group-1",
+                    startTime = "14:00",
+                    endTime = "15:30",
+                    subject = "Algorithms",
+                    eventType = EventType.STUDY_SESSION,
+                    isClickable = false,
+                ),
+            ring = createTestRing(),
+            canRecord = false,
+            isRecording = false,
+        )
+
+    var clickedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(groupSession),
+          onEventCardClick = { clickedId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.currentEventCard(0))
+        .assertIsDisplayed()
+        .assertHasNoClickAction()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT)
+        .assertDoesNotExist()
+    assertNull(clickedId)
   }
 
   /** Rapid double taps on Start/Pause within the cooldown window ignore the second tap. */

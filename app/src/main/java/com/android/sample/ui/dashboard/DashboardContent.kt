@@ -377,101 +377,109 @@ fun CurrentSessionCard(
           textAlign = TextAlign.Center,
       )
 
-      // Tracking Control Buttons
-      Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
-          verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (currentSession.canRecord) {
-          if (currentSession.isRecording) {
-            Button(
-                onClick = {
-                  if (!isTrackingToggleCoolingDown) {
-                    isTrackingToggleCoolingDown = true
-                    onPauseTracking()
-                  }
-                },
-                enabled = !isTrackingToggleCoolingDown,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary,
-                    ),
-                shape = RoundedCornerShape(Dimens.cornerMedium),
-                contentPadding =
-                    PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                modifier =
-                    Modifier.weight(WEIGHT_FULL, fill = false)
-                        .testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
-            ) {
-              Icon(
-                  imageVector = Icons.Default.Pause,
-                  contentDescription = null,
-                  modifier = Modifier.size(Dimens.iconSizeSmall),
-              )
-              Spacer(modifier = Modifier.width(Spacing.extraSmall))
-              Text(
-                  text = stringResource(R.string.dashboard_pause_tracking_time),
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-              )
+      // Tracking Control Buttons (hidden on group sessions where neither tracking nor ending
+      // applies)
+      val canEndEvent = currentSession.session.isClickable
+      if (currentSession.canRecord || canEndEvent) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement =
+                Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (currentSession.canRecord) {
+            if (currentSession.isRecording) {
+              Button(
+                  onClick = {
+                    if (!isTrackingToggleCoolingDown) {
+                      isTrackingToggleCoolingDown = true
+                      onPauseTracking()
+                    }
+                  },
+                  enabled = !isTrackingToggleCoolingDown,
+                  colors =
+                      ButtonDefaults.buttonColors(
+                          containerColor = MaterialTheme.colorScheme.secondary,
+                          contentColor = MaterialTheme.colorScheme.onSecondary,
+                      ),
+                  shape = RoundedCornerShape(Dimens.cornerMedium),
+                  contentPadding =
+                      PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+                  modifier =
+                      Modifier.weight(WEIGHT_FULL, fill = false)
+                          .testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
+              ) {
+                Icon(
+                    imageVector = Icons.Default.Pause,
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimens.iconSizeSmall),
+                )
+                Spacer(modifier = Modifier.width(Spacing.extraSmall))
+                Text(
+                    text = stringResource(R.string.dashboard_pause_tracking_time),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+              }
+            } else {
+              Button(
+                  onClick = {
+                    if (!isTrackingToggleCoolingDown) {
+                      isTrackingToggleCoolingDown = true
+                      onStartTracking()
+                    }
+                  },
+                  enabled = !currentSession.isBlockedByOtherRunning && !isTrackingToggleCoolingDown,
+                  colors =
+                      ButtonDefaults.buttonColors(
+                          containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                      ),
+                  shape = CircleShape,
+                  contentPadding =
+                      PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+                  modifier =
+                      Modifier.weight(WEIGHT_FULL, fill = false)
+                          .testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
+              ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimens.iconSizeSmall),
+                )
+                Spacer(modifier = Modifier.width(Spacing.extraSmall))
+                Text(
+                    text = stringResource(R.string.dashboard_start_tracking_time),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
-          } else {
+          }
+
+          if (canEndEvent) {
             Button(
-                onClick = {
-                  if (!isTrackingToggleCoolingDown) {
-                    isTrackingToggleCoolingDown = true
-                    onStartTracking()
-                  }
-                },
-                enabled = !currentSession.isBlockedByOtherRunning && !isTrackingToggleCoolingDown,
+                onClick = onEndEvent,
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 shape = CircleShape,
                 contentPadding =
                     PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                modifier =
-                    Modifier.weight(WEIGHT_FULL, fill = false)
-                        .testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
+                modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_BUTTON),
             ) {
-              Icon(
-                  imageVector = Icons.Default.PlayArrow,
-                  contentDescription = null,
-                  modifier = Modifier.size(Dimens.iconSizeSmall),
-              )
-              Spacer(modifier = Modifier.width(Spacing.extraSmall))
               Text(
-                  text = stringResource(R.string.dashboard_start_tracking_time),
+                  text = stringResource(R.string.dashboard_end_event),
                   style = MaterialTheme.typography.labelLarge,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
               )
             }
           }
-        }
-
-        Button(
-            onClick = onEndEvent,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-            modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_BUTTON),
-        ) {
-          Text(
-              text = stringResource(R.string.dashboard_end_event),
-              style = MaterialTheme.typography.labelLarge,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
         }
       }
 
