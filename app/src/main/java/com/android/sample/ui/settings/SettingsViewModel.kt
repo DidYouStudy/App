@@ -142,7 +142,7 @@ class SettingsViewModel(
           val pictureUrl = profile?.profilePictureUrl?.takeIf { it.isNotBlank() }
 
           // Another account replacing the shown one does not inherit its picture upload: that
-          // upload's result is discarded when it arrives (see onPictureSelected), so the indicator
+          // upload's result is discarded when it arrives (see changePicture), so the indicator
           // must not wait for it. The first account seen is not a replacement: a pick made before
           // the profile loaded is still its own.
           val previousUserId = observedUserId

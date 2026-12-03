@@ -230,10 +230,7 @@ internal fun ProfileCard(
   }
 }
 
-/**
- * Displays the generic person icon used as the avatar placeholder. It has no description of its
- * own: the avatar it sits in describes both the placeholder and the picture.
- */
+
 /**
  * Displays the "Edit profile picture" action, which opens a menu of the ways to edit it.
  *
@@ -336,7 +333,10 @@ internal fun RemovePictureDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
   )
 }
 
-/** Displays the generic person icon used as the avatar placeholder. */
+/**
+ * Displays the generic person icon used as the avatar placeholder. It has no description of its
+ * own: the avatar it sits in describes both the placeholder and the picture.
+ */
 @Composable
 internal fun DefaultAvatarIcon() {
   // The tag tells the placeholder apart from a loaded picture.
