@@ -4,6 +4,7 @@ package com.android.sample.model.studylog
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -11,11 +12,13 @@ import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.EventListener
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -79,6 +82,7 @@ class StudyLogRepositoryFirestoreTest {
     `when`(users.document("owner")).thenReturn(userDoc)
     `when`(userDoc.collection("studyLogs")).thenReturn(logs)
     `when`(logs.document("event-1")).thenReturn(logDoc)
+    `when`(logDoc.id).thenReturn("event-1")
     repository = StudyLogRepositoryFirestore(db, auth)
   }
 
@@ -339,6 +343,136 @@ class StudyLogRepositoryFirestoreTest {
     `when`(pending.isComplete).thenReturn(false)
     `when`(logDoc.set(any())).thenReturn(pending)
     assertTrue(repository.saveComment("owner", target, "note").isSuccess)
+  }
+
+  /** A write remains active until its cache barrier completes. */
+  @Test
+  fun write_waitsForCacheBarrier() = runTest {
+    val missing = mock(DocumentSnapshot::class.java)
+    `when`(missing.exists()).thenReturn(false)
+    val barrier = TaskCompletionSource<DocumentSnapshot>()
+    `when`(logDoc.get(Source.CACHE)).thenReturn(Tasks.forResult(missing), barrier.task)
+    val pendingWrite = mock(Task::class.java) as Task<Void>
+    `when`(pendingWrite.isComplete).thenReturn(false)
+    `when`(logDoc.set(any())).thenReturn(pendingWrite)
+
+    val call =
+        async(start = CoroutineStart.UNDISPATCHED) {
+          repository.saveComment("owner", target, "note")
+        }
+    testScheduler.runCurrent()
+    verify(logDoc).set(any())
+    assertTrue(!call.isCompleted)
+
+    barrier.setResult(missing)
+    assertTrue(call.await().isSuccess)
+  }
+
+  /** A cached miss falls back to the server and rejects starting an already open interval. */
+  @Test
+  fun startInterval_cacheMissWithServerCopy_returnsAlreadyStarted() = runTest {
+    val server = mock(DocumentSnapshot::class.java)
+    val current =
+        StudyLog(
+            "event-1",
+            EventType.OTHER,
+            null,
+            target.plannedStart,
+            target.plannedEnd,
+            listOf(StudyInterval(target.plannedStart)),
+        )
+    `when`(server.exists()).thenReturn(true)
+    `when`(server.data).thenReturn(StudyLogFirestoreMapper.encode(current))
+    `when`(logDoc.get(Source.CACHE))
+        .thenReturn(
+            Tasks.forException(
+                FirebaseFirestoreException(
+                    "cache unavailable",
+                    FirebaseFirestoreException.Code.UNAVAILABLE,
+                )
+            )
+        )
+    `when`(logDoc.get()).thenReturn(Tasks.forResult(server))
+
+    val result = repository.startInterval("owner", target, target.plannedStart)
+    assertError(result, StudyLogError.ALREADY_STARTED)
+    verify(logDoc, never()).set(any())
+  }
+
+  /** When both reads miss offline, starting still writes locally and waits for its barrier. */
+  @Test
+  fun startInterval_cacheMissOffline_writesLocally() = runTest {
+    val unavailable =
+        FirebaseFirestoreException("offline", FirebaseFirestoreException.Code.UNAVAILABLE)
+    `when`(logDoc.get(Source.CACHE))
+        .thenReturn(
+            Tasks.forException(unavailable),
+            Tasks.forResult(mock(DocumentSnapshot::class.java)),
+        )
+    `when`(logDoc.get()).thenReturn(Tasks.forException(unavailable))
+    val barrier = mock(Query::class.java)
+    `when`(logs.whereEqualTo(FieldPath.documentId(), "event-1")).thenReturn(barrier)
+    val empty = mock(QuerySnapshot::class.java)
+    `when`(barrier.get(Source.CACHE)).thenReturn(Tasks.forResult(empty))
+    val pendingWrite = mock(Task::class.java) as Task<Void>
+    `when`(pendingWrite.isComplete).thenReturn(false)
+    `when`(logDoc.set(any())).thenReturn(pendingWrite)
+
+    assertTrue(repository.startInterval("owner", target, target.plannedStart).isSuccess)
+    verify(logDoc).set(any())
+  }
+
+  /** Deletion uses the delete operation directly and never decodes the existing log. */
+  @Test
+  fun deleteLog_deletesWithoutReadingLog() = runTest {
+    stubMissingDocumentInCache()
+    val deleted = mock(Task::class.java) as Task<Void>
+    `when`(deleted.isComplete).thenReturn(true)
+    `when`(deleted.isSuccessful).thenReturn(true)
+    `when`(logDoc.delete()).thenReturn(deleted)
+    val barrier = mock(Query::class.java)
+    `when`(logs.whereEqualTo(FieldPath.documentId(), "event-1")).thenReturn(barrier)
+    `when`(barrier.get(Source.CACHE)).thenReturn(Tasks.forResult(mock(QuerySnapshot::class.java)))
+
+    assertTrue(repository.deleteLog("owner", "event-1").isSuccess)
+    verify(logDoc).delete()
+    verify(logDoc, never()).get(any<Source>())
+  }
+
+  /** A sign-out observed before a document snapshot prevents the snapshot from being emitted. */
+  @Test
+  fun observeLog_signOutBeforeSnapshot_emitsPermissionDenied() = runTest {
+    val snapshot = mock(DocumentSnapshot::class.java)
+    `when`(snapshot.exists()).thenReturn(false)
+    `when`(logDoc.addSnapshotListener(any())).thenAnswer { invocation ->
+      `when`(auth.currentUser).thenReturn(null)
+      invocation.getArgument<EventListener<DocumentSnapshot>>(0).onEvent(snapshot, null)
+      mock(ListenerRegistration::class.java)
+    }
+
+    assertError(
+        repository.observeLog("owner", "event-1").first(),
+        StudyLogError.PERMISSION_DENIED,
+    )
+  }
+
+  /** A sign-out observed before a range snapshot prevents any log from being emitted. */
+  @Test
+  fun observeLogs_signOutBeforeSnapshot_emitsPermissionDenied() = runTest {
+    val query = mock(Query::class.java)
+    val snapshots = mock(QuerySnapshot::class.java)
+    `when`(logs.whereGreaterThanOrEqualTo(anyString(), any())).thenReturn(query)
+    `when`(query.whereLessThan(anyString(), any())).thenReturn(query)
+    `when`(query.addSnapshotListener(any())).thenAnswer { invocation ->
+      `when`(auth.currentUser).thenReturn(null)
+      invocation.getArgument<EventListener<QuerySnapshot>>(0).onEvent(snapshots, null)
+      mock(ListenerRegistration::class.java)
+    }
+
+    assertError(
+        repository.observeLogs("owner", target.plannedStart, target.plannedEnd).first(),
+        StudyLogError.PERMISSION_DENIED,
+    )
   }
 
   /** A changed owner after storage is acknowledged as PERMISSION_DENIED. */

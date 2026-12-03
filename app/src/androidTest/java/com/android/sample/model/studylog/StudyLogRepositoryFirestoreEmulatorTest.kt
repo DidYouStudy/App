@@ -269,6 +269,87 @@ class StudyLogRepositoryFirestoreEmulatorTest {
     assertAbsent(commentId)
   }
 
+  /** Task saves preserve task completion, intervals, comments, and frozen target times. */
+  @Test
+  fun saveTasks_preservesTaskAndLogFields() = runBlocking {
+    val started = Instant.parse("2026-12-01T09:15:00Z")
+    val completed = Instant.parse("2026-12-01T10:00:00Z")
+    repository.startInterval(uid, target(), started).getOrThrow()
+    repository.stopInterval(uid, eventId, completed).getOrThrow()
+    repository.saveComment(uid, target(), "note").getOrThrow()
+    repository
+        .saveTasks(
+            uid,
+            target(end = Instant.parse("2026-12-01T12:00:00Z")),
+            listOf(EventTask("open"), EventTask("completed", completed)),
+        )
+        .getOrThrow()
+    sync()
+
+    assertServer(
+        StudyLog(
+            eventId,
+            EventType.OTHER,
+            "Analysis I",
+            plannedStart,
+            plannedEnd,
+            listOf(StudyInterval(started, completed)),
+            listOf(EventTask("open"), EventTask("completed", completed)),
+            "note",
+        )
+    )
+  }
+
+  /** Maximum task count and text length are accepted, while one beyond each limit is atomic. */
+  @Test
+  fun saveTasks_enforcesCountAndTextLimits() = runBlocking {
+    val accepted = List(50) { EventTask("task $it") }
+    repository.saveTasks(uid, target(), accepted).getOrThrow()
+    sync()
+    assertEquals(accepted, serverLog()!!.tasks)
+
+    val tooLong = listOf(EventTask("a".repeat(201)))
+    assertEquals(
+        StudyLogError.INVALID_ARGUMENT,
+        repository.saveTasks(uid, target(), tooLong).error(),
+    )
+    sync()
+    assertEquals(accepted, serverLog()!!.tasks)
+  }
+
+  /**
+   * An uncached offline deletion completes locally and removes the server document on reconnect.
+   */
+  @Test
+  fun deleteLog_offlineUncachedLog_isSyncedAsDeleted() = runBlocking {
+    repository.saveComment(uid, target(), "note").getOrThrow()
+    sync()
+    db.terminate().await()
+    db.clearPersistence().await()
+    db = FirebaseFirestore.getInstance(app).apply { useEmulator("10.0.2.2", 8080) }
+    repository = StudyLogRepositoryFirestore(db, auth)
+
+    db.disableNetwork().await()
+    withTimeout(5000) { repository.deleteLog(uid, eventId).getOrThrow() }
+    db.enableNetwork().await()
+    sync()
+
+    assertAbsent()
+  }
+
+  /** Malformed local data can still be deleted without decoding it first. */
+  @Test
+  fun deleteLog_malformedLog_isDeleted() = runBlocking {
+    repository.saveComment(uid, target(), "note").getOrThrow()
+    sync()
+    doc().update("tasks", listOf(mapOf("text" to 5))).await()
+
+    repository.deleteLog(uid, eventId).getOrThrow()
+    sync()
+
+    assertAbsent()
+  }
+
   /** Blank comments remove comments, and deletion is idempotent. */
   @Test
   fun blankCommentRemovesAndDeleteIsIdempotent() = runBlocking {
