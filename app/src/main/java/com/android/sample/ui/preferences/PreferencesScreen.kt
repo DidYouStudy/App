@@ -307,6 +307,7 @@ fun PreferenceScreenStateless(
             label = { stringResource(it.labelRes) },
             testTag = { it.testTag },
             role = Role.Checkbox,
+            modifier = Modifier.testTag(Tags.TRACKED_EVENT_TYPES_ROW),
             itemWidth = Dimens.preferencesEventTypeChipWidth,
         )
 

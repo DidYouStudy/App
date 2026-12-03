@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,14 +19,15 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -94,13 +96,21 @@ class PreferencesTrackedEventTypesTest {
   }
 
   /**
-   * Scrolls the outer vertical container to the bottom so the tracked-event-types row sits above
-   * the pinned Save button, then scrolls horizontally to [tag].
+   * Scrolls the outer vertical container so the tracked-event-types row sits above the pinned Save
+   * button, then scrolls horizontally to [tag].
    */
   private fun scrollToChip(tag: String) {
-    repeat(2) {
+    composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPES_ROW).performScrollTo()
+    val rowBounds = composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPES_ROW).getBoundsInRoot()
+    val saveBounds = composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).getBoundsInRoot()
+    if (rowBounds.bottom > saveBounds.top) {
+      val overlap = rowBounds.bottom - saveBounds.top + 16.dp
       composeTestRule.onNodeWithTag(Tags.PREFERENCE_SCROLL_CONTAINER).performTouchInput {
-        swipeUp()
+        val start = Offset(center.x, bottom * 0.75f)
+        down(start)
+        moveBy(Offset(0f, -viewConfiguration.touchSlop))
+        moveBy(Offset(0f, -overlap.toPx()))
+        up()
       }
     }
     composeTestRule.onNodeWithTag(tag).performScrollTo()
@@ -381,16 +391,10 @@ class PreferencesTrackedEventTypesTest {
       }
     }
 
-    // At 2.0x font scale the content is taller, so scroll further vertically before checking chips.
-    repeat(4) {
-      composeTestRule.onNodeWithTag(Tags.PREFERENCE_SCROLL_CONTAINER).performTouchInput {
-        swipeUp()
-      }
-    }
     TrackedEventType.entries.forEach { option ->
+      scrollToChip(option.testTag)
       composeTestRule
           .onNodeWithTag(option.testTag)
-          .performScrollTo()
           .assertIsDisplayed()
           .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
     }

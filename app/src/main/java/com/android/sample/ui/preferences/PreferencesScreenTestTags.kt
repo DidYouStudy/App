@@ -44,6 +44,7 @@ object PreferencesScreenTestTags {
 
   // tracked_event_types preferences
   const val TRACKED_EVENT_TYPES_LABEL = "trackedEventTypesLabel"
+  const val TRACKED_EVENT_TYPES_ROW = "trackedEventTypesRow"
   const val TRACKED_EVENT_TYPE_STUDY = "trackedEventTypeStudy"
   const val TRACKED_EVENT_TYPE_COURSE = "trackedEventTypeCourse"
   const val TRACKED_EVENT_TYPE_EXERCISE = "trackedEventTypeExercise"
