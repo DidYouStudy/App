@@ -16,6 +16,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -114,6 +115,41 @@ class ProfilePictureStorageRulesEmulatorTest {
     denied { upload(pictureRef(owner, owner.uid), bytes(size = ONE_MEGABYTE)) }
   }
 
+  /** The owner can delete each of their two slots, after which the file no longer exists. */
+  @Test
+  fun ownerCanDeleteOwnPicture() = runBlocking {
+    listOf("a", "b").forEach { slot ->
+      val picture = pictureRef(owner, owner.uid, slot)
+      upload(picture, bytes(size = 1_024))
+
+      timed { picture.delete().await() }
+
+      missing { download(picture) }
+    }
+  }
+
+  /** Neither another signed-in user nor a signed-out client can delete the owner's pictures. */
+  @Test
+  fun onlyOwnerCanDeleteOwnPicture() = runBlocking {
+    val stored = bytes(size = 1_024)
+    listOf("a", "b").forEach { slot ->
+      upload(pictureRef(owner, owner.uid, slot), stored)
+
+      denied { timed { pictureRef(reader, owner.uid, slot).delete().await() } }
+      denied { timed { pictureRef(signedOut, owner.uid, slot).delete().await() } }
+
+      assertArrayEquals(stored, download(pictureRef(owner, owner.uid, slot)))
+    }
+  }
+
+  /** Deleting is limited to the two slot names, like uploading. */
+  @Test
+  fun deletingOtherFileNamesIsDenied() = runBlocking {
+    listOf("${owner.uid}.jpg", "${owner.uid}_c.jpg", "${owner.uid}_a.jpg.bak").forEach { name ->
+      denied { timed { owner.storage.reference.child("profilePictures/$name").delete().await() } }
+    }
+  }
+
   /** Signs a new user up in the Auth emulator and wraps it in an isolated client. */
   private suspend fun newClient(label: String): Client {
     val client = newSignedOutClient(label)
@@ -186,6 +222,16 @@ class ProfilePictureStorageRulesEmulatorTest {
           "Expected a 401/403 denial but got HTTP ${error.httpResultCode}: ${error.message}",
           error.httpResultCode == 401 || error.httpResultCode == 403,
       )
+    }
+  }
+
+  /** Expects [action] to fail because the object it targets does not exist. */
+  private suspend fun missing(action: suspend () -> Unit) {
+    try {
+      action()
+      fail("Expected the object to be missing")
+    } catch (error: StorageException) {
+      assertEquals(StorageException.ERROR_OBJECT_NOT_FOUND, error.errorCode)
     }
   }
 

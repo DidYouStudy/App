@@ -725,6 +725,18 @@ class ProfileRepositoryFirestoreTest {
     verify(document).update("profilePictureUrl", "https://example.test/a.jpg")
   }
 
+  // A null URL clears the picture: the field goes back to null, as in a newly created profile.
+  @Test
+  fun updateProfilePictureUrl_withNullUrl_clearsThePictureUrlField() = runTest {
+    `when`(document.update("profilePictureUrl", null)).thenReturn(Tasks.forResult<Void>(null))
+
+    val result = repository.updateProfilePictureUrl("user123", null)
+
+    assertTrue(result.isSuccess)
+    verify(collection).document("user123")
+    verify(document).update("profilePictureUrl", null)
+  }
+
   // Rejects a blank user ID without accessing Firestore.
   @Test
   fun updateProfilePictureUrl_returnsInvalidUserIdFailure_whenUserIdIsBlank() = runTest {

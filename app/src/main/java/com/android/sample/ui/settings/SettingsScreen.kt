@@ -25,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,9 +42,10 @@ import com.android.sample.ui.theme.Spacing
 /**
  * Collects the settings UI state and connects screen actions to the [SettingsViewModel].
  *
- * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Changing
- * the profile picture opens the system photo picker, restricted to images, and hands the chosen
- * image to the ViewModel.
+ * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
+ * "Change profile picture" opens the system photo picker, restricted to images, and hands the
+ * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
+ * ViewModel removes it.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out and picture actions.
  * @param modifier Modifier applied to the settings screen.
@@ -59,6 +63,10 @@ fun SettingsScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+
+  // Whether the removal awaits confirmation. It survives rotation, and is reset when the picture
+  // changes, so a confirmation never applies to a picture the user was not asked about.
+  var isConfirmingRemoval by rememberSaveable(uiState.profilePictureUrl) { mutableStateOf(false) }
 
   // The photo picker needs no storage permission; it returns null when the user closes it.
   val pickPicture =
@@ -87,16 +95,28 @@ fun SettingsScreen(
       snackbarHostState = snackbarHostState,
       onBackClick = onBackClick,
       onEditUsernameClick = viewModel::openUsernameEditor,
-      onChangeProfilePictureClick = {
+      onChangePictureClick = {
         pickPicture.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
       },
+      onRemovePictureClick = { isConfirmingRemoval = true },
       onModifyPreferencesClick = onModifyPreferencesClick,
       onManageFriendsClick = onManageFriendsClick,
       onLogoutClick = { viewModel.signOut() },
       isOffline = uiState.isOffline,
   )
+
+  // Nothing is removed until the user confirms.
+  if (isConfirmingRemoval) {
+    RemovePictureDialog(
+        onConfirm = {
+          isConfirmingRemoval = false
+          viewModel.onRemovePicture()
+        },
+        onDismiss = { isConfirmingRemoval = false },
+    )
+  }
 
   // The dialog is driven by the ViewModel, so its content survives recomposition and rotation.
   uiState.usernameEdit?.let { edit ->
@@ -118,12 +138,14 @@ fun SettingsScreen(
  * @param username Name displayed in the profile card.
  * @param profilePictureUrl URL of the user's profile picture, if available.
  * @param isLoading Whether profile information is still loading.
- * @param isUploadingPicture Whether a new profile picture is being uploaded; the avatar then shows
- *   a progress indicator and the change button is disabled.
+ * @param isUploadingPicture Whether the profile picture is being changed; the avatar then shows a
+ *   progress indicator and the edit button is disabled.
  * @param snackbarHostState State used to display screen snackbars.
  * @param onBackClick Called when the user taps the back button.
  * @param onEditUsernameClick Called when the user requests to edit their username.
- * @param onChangeProfilePictureClick Called when the user requests to change their profile picture.
+ * @param onChangePictureClick Called when the user chooses to upload a new profile picture.
+ * @param onRemovePictureClick Called when the user chooses to remove their profile picture; nothing
+ *   is confirmed yet.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
  * @param onManageFriendsClick Called when the user opens friend management.
  * @param onLogoutClick Called when the user taps the logout button.
@@ -139,7 +161,8 @@ fun SettingsScreenStateless(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBackClick: () -> Unit = {},
     onEditUsernameClick: () -> Unit = {},
-    onChangeProfilePictureClick: () -> Unit = {},
+    onChangePictureClick: () -> Unit = {},
+    onRemovePictureClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
     onManageFriendsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
@@ -171,7 +194,8 @@ fun SettingsScreenStateless(
           isLoading = isLoading,
           isUploadingPicture = isUploadingPicture,
           onEditUsernameClick = onEditUsernameClick,
-          onChangeProfilePictureClick = onChangeProfilePictureClick,
+          onChangePictureClick = onChangePictureClick,
+          onRemovePictureClick = onRemovePictureClick,
       )
 
       Spacer(Modifier.height(Spacing.large))
