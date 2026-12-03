@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.preferences.UserPreferences
@@ -25,10 +26,12 @@ internal fun canSavePreferences(
 }
 
 /**
- * Compares preferences ignoring the order of study times: deselecting then reselecting a time
- * appends it at the end, which is not a real change.
+ * Compares preferences ignoring the order of multi-select lists (`preferredStudyTimes` and
+ * `trackedEventTypes`): deselecting then reselecting an item appends it at the end, which is not a
+ * real change.
  */
 private fun hasChanges(draft: UserPreferences, original: UserPreferences): Boolean =
     draft.preferredStudyTimes.toSet() != original.preferredStudyTimes.toSet() ||
-        draft.copy(preferredStudyTimes = emptyList()) !=
-            original.copy(preferredStudyTimes = emptyList())
+        draft.trackedEventTypes.toSet() != original.trackedEventTypes.toSet() ||
+        draft.copy(preferredStudyTimes = emptyList(), trackedEventTypes = emptyList()) !=
+            original.copy(preferredStudyTimes = emptyList(), trackedEventTypes = emptyList())
