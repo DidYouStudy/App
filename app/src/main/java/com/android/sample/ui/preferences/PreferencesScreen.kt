@@ -25,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -326,33 +326,43 @@ fun PreferenceScreenStateless(
   }
 }
 
+private const val KEY_USER_ID = "userId"
+private const val KEY_PREFERRED_STUDY_TIMES = "preferredStudyTimes"
+private const val KEY_PREFERRED_LOCATIONS = "preferredLocations"
+private const val KEY_SESSION_LENGTH_MINUTES = "sessionLengthMinutes"
+private const val KEY_BREAK_LENGTH_MINUTES = "breakLengthMinutes"
+private const val KEY_BREAK_FREQUENCY_MINUTES = "breakFrequencyMinutes"
+private const val KEY_TRACKED_EVENT_TYPES = "trackedEventTypes"
+
 /**
  * [Saver] for [UserPreferences] so unsaved draft selections on [PreferencesScreen] survive
  * configuration changes such as screen rotation.
  */
 private val UserPreferencesSaver: Saver<UserPreferences, Any> =
-    listSaver(
+    mapSaver(
         save = { prefs ->
-          listOf(
-              prefs.userId,
-              prefs.preferredStudyTimes.map { it.name },
-              prefs.preferredLocations,
-              prefs.sessionLengthMinutes,
-              prefs.breakLengthMinutes,
-              prefs.breakFrequencyMinutes,
-              prefs.trackedEventTypes.map { it.name },
+          mapOf(
+              KEY_USER_ID to prefs.userId,
+              KEY_PREFERRED_STUDY_TIMES to ArrayList(prefs.preferredStudyTimes.map { it.name }),
+              KEY_PREFERRED_LOCATIONS to ArrayList(prefs.preferredLocations),
+              KEY_SESSION_LENGTH_MINUTES to prefs.sessionLengthMinutes,
+              KEY_BREAK_LENGTH_MINUTES to prefs.breakLengthMinutes,
+              KEY_BREAK_FREQUENCY_MINUTES to prefs.breakFrequencyMinutes,
+              KEY_TRACKED_EVENT_TYPES to ArrayList(prefs.trackedEventTypes.map { it.name }),
           )
         },
         restore = { saved ->
           @Suppress("UNCHECKED_CAST")
           UserPreferences(
-              userId = saved[0] as String,
-              preferredStudyTimes = (saved[1] as List<String>).map { TimeOfDay.valueOf(it) },
-              preferredLocations = saved[2] as List<String>,
-              sessionLengthMinutes = saved[3] as Int,
-              breakLengthMinutes = saved[4] as Int,
-              breakFrequencyMinutes = saved[5] as Int,
-              trackedEventTypes = (saved[6] as List<String>).map { EventType.valueOf(it) },
+              userId = saved[KEY_USER_ID] as String,
+              preferredStudyTimes =
+                  (saved[KEY_PREFERRED_STUDY_TIMES] as List<String>).map { TimeOfDay.valueOf(it) },
+              preferredLocations = saved[KEY_PREFERRED_LOCATIONS] as List<String>,
+              sessionLengthMinutes = saved[KEY_SESSION_LENGTH_MINUTES] as Int,
+              breakLengthMinutes = saved[KEY_BREAK_LENGTH_MINUTES] as Int,
+              breakFrequencyMinutes = saved[KEY_BREAK_FREQUENCY_MINUTES] as Int,
+              trackedEventTypes =
+                  (saved[KEY_TRACKED_EVENT_TYPES] as List<String>).map { EventType.valueOf(it) },
           )
         },
     )
