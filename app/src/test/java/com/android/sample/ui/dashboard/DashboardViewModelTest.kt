@@ -1,10 +1,13 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
+import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.InMemoryEventsRepository
@@ -12,6 +15,12 @@ import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import java.time.Clock
 import java.time.Duration
@@ -20,7 +29,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,6 +48,8 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 /** Unit tests for [DashboardViewModel]. */
@@ -64,17 +77,25 @@ class DashboardViewModelTest {
             clock = clock,
         )
     preferencesRepository = FakePreferencesRepository()
+    EventsRepositoryProvider.setRepository(eventsRepository)
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
 
   @After
   fun tearDown() {
     Dispatchers.resetMain()
+    EventsRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   private fun createViewModel(
       scheduleUseCase: GetUserScheduleUseCase = getUserScheduleUseCase,
       clockToUse: Clock = clock,
       ticks: kotlinx.coroutines.flow.Flow<Unit> = MutableSharedFlow(),
+      trackedSubjectRepo: TrackedSubjectRepository? = null,
+      studyLogRepo: StudyLogRepository? = null,
   ): DashboardViewModel =
       DashboardViewModel(
           authRepository = authRepository,
@@ -82,6 +103,8 @@ class DashboardViewModelTest {
           preferencesRepository = preferencesRepository,
           clock = clockToUse,
           minuteTicks = ticks,
+          trackedSubjectRepository = trackedSubjectRepo,
+          studyLogRepository = studyLogRepo,
       )
 
   @Test
@@ -351,6 +374,132 @@ class DashboardViewModelTest {
     assertEquals(LocalDate.of(2026, 10, 28), today)
   }
 
+  /** Stream exception in study log repository is caught silently without setting an error. */
+  @Test
+  fun exceptionInLogsStream_isIgnoredSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockStudyLogRepository = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
+        .thenReturn(flow { throw RuntimeException("Logs stream crash") })
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepository)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Failure result in study log repository stream is handled gracefully. */
+  @Test
+  fun failureResultInLogsStream_isHandledGracefully() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockStudyLogRepository = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.failure(RuntimeException("Logs failure"))))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepository)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Stream exception in tracked subject decisions stream is caught safely. */
+  @Test
+  fun exceptionInDecisionsStream_isHandledSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
+    whenever(mockTrackedSubjectRepo.observeDecisions(any()))
+        .thenReturn(flow { throw RuntimeException("Decisions stream crash") })
+
+    val viewModel = createViewModel(trackedSubjectRepo = mockTrackedSubjectRepo)
+    testScheduler.advanceUntilIdle()
+  }
+
+  /** Failure result in tracked subject decisions stream uses default decisions. */
+  @Test
+  fun failureResultInDecisionsStream_usesDefaultDecisions() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
+    whenever(mockTrackedSubjectRepo.observeDecisions(any()))
+        .thenReturn(flowOf(Result.failure(RuntimeException("Decisions failure"))))
+
+    val viewModel = createViewModel(trackedSubjectRepo = mockTrackedSubjectRepo)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Exception in loadPreferences falls back to defaults. */
+  @Test
+  fun preferencesException_handlesRuntimeError() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockPreferencesRepo = mock<PreferencesRepository>()
+    whenever(mockPreferencesRepo.getPreferences(any()))
+        .thenThrow(RuntimeException("Preferences error"))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = getUserScheduleUseCase,
+            preferencesRepository = mockPreferencesRepo,
+            clock = clock,
+            minuteTicks = MutableSharedFlow(),
+        )
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Failed startInterval does not trigger saveTasks. */
+  @Test
+  fun failedStartInterval_doesNotSaveTasks() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
+    trackedRepo.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(
+                EventType.STUDY_SESSION,
+                "Math",
+                Instant.parse("2026-10-28T08:00:00Z"),
+                Instant.parse("2026-10-28T09:00:00Z"),
+            ),
+            Instant.parse("2026-10-28T08:00:00Z"),
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Start failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
+  }
+
+  /** Exception during StateFlow collection in init calls showLoadError. */
+  @Test
+  fun exceptionInInitCombine_callsShowLoadError() = runTest {
+    val mockAuthRepo = mock<AuthRepository>()
+    whenever(mockAuthRepo.currentUser).thenReturn(ThrowingStateFlow())
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = mockAuthRepo,
+            getUserSchedule = getUserScheduleUseCase,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = MutableSharedFlow(),
+            trackedSubjectRepository = TrackedSubjectRepositoryProvider.getRepository(),
+            studyLogRepository = StudyLogRepositoryProvider.getRepository(),
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, viewModel.uiState.value.error)
+  }
+
   @Test
   fun factoryCreatesDashboardViewModel() {
     val factory =
@@ -377,5 +526,18 @@ class DashboardViewModelTest {
     override suspend fun savePreferences(
         preferences: com.android.sample.model.preferences.UserPreferences
     ): Result<Unit> = Result.success(Unit)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private class ThrowingStateFlow : StateFlow<UserAccount?> {
+    override val replayCache: List<UserAccount?>
+      get() = emptyList()
+
+    override val value: UserAccount?
+      get() = null
+
+    override suspend fun collect(collector: FlowCollector<UserAccount?>): Nothing {
+      throw RuntimeException("Combine flow crash")
+    }
   }
 }

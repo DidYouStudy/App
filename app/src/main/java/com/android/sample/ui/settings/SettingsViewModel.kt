@@ -13,8 +13,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
-import com.android.sample.model.connectivity.AndroidConnectivityObserver
 import com.android.sample.model.connectivity.ConnectivityObserver
+import com.android.sample.model.connectivity.ConnectivityObserverProvider
+import com.android.sample.model.connectivity.collectWhileObserved
 import com.android.sample.model.connectivity.runOnlineWrite
 import com.android.sample.model.profile.AndroidImageCompressor
 import com.android.sample.model.profile.ImageCompressor
@@ -24,14 +25,15 @@ import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UsernamePolicy
+import com.android.sample.model.settings.AppSettings
+import com.android.sample.model.settings.AppSettingsRepository
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
+import com.android.sample.model.settings.InMemoryAppSettingsRepository
+import com.android.sample.model.settings.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -40,7 +42,7 @@ import kotlinx.coroutines.launch
  *
  * @property username Name to greet the user with, or null when none is known; the screen then shows
  *   the translated default name.
- * @property profilePictureUrl URL of the user's profile picture, if any.
+ * @property profilePictureUrl URL of the picture the user uploaded, or null without one.
  * @property isLoading Whether the profile is still loading.
  * @property isUploadingPicture Whether a newly picked profile picture is being prepared, uploaded
  *   and saved.
@@ -48,6 +50,9 @@ import kotlinx.coroutines.launch
  * @property usernameEdit State of the "Edit username" dialog, or null while it is closed.
  * @property isOffline Whether the device has no connection; the screen then shows the offline
  *   banner. Always false when the ViewModel has no connectivity observer.
+ * @property email Google email of the signed-in user, or null when nobody is signed in or the
+ *   account has no email.
+ * @property appSettings Current device-local app settings (theme, reminders and timer feedback).
  */
 data class SettingsUiState(
     val username: String? = null,
@@ -57,20 +62,27 @@ data class SettingsUiState(
     val error: SettingsError? = null,
     val usernameEdit: UsernameEditState? = null,
     val isOffline: Boolean = false,
+    val email: String? = null,
+    val appSettings: AppSettings = AppSettings(),
 )
 
 /**
  * Manages Settings screen state by observing the authenticated user and fetching their profile.
  *
- * Exposes profile information (resolving custom Firestore profile values with Google Auth fallback
- * defaults) and actions like signing out and changing the profile picture. [connectivityObserver]
- * drives [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing
- * is observed and the screen never shows the offline banner.
+ * Exposes profile information and actions like signing out and changing the profile picture. The
+ * username falls back to Google Auth values when the profile has none; the picture is only the one
+ * saved in the profile, never the Google account photo. [connectivityObserver] drives
+ * [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing is
+ * observed and the screen never shows the offline banner.The device-local app settings are read
+ * from and written to [appSettingsRepository], and the signed-in user's email is exposed alongside
+ * them.
  *
  * @param authRepository source of the signed-in user.
  * @param profileRepository reads the profile and saves the new picture URL in it.
  * @param profilePictureRepository stores the picture and returns the URL it can be loaded from.
  * @param imageCompressor turns a picked image into a small JPEG before the upload.
+ * @param connectivityObserver reports whether the device is online, or null to skip the banner.
+ * @param appSettingsRepository device-local settings (theme, reminders and timer feedback).
  */
 class SettingsViewModel(
     private val authRepository: AuthRepository,
@@ -78,9 +90,13 @@ class SettingsViewModel(
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository = InMemoryAppSettingsRepository(),
 ) : ViewModel() {
 
-  private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
+  private val _uiState =
+      MutableStateFlow(
+          SettingsUiState(isLoading = true, appSettings = appSettingsRepository.settings.value)
+      )
   val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
   /** ID of the signed-in user, or null when nobody is signed in; target of username changes. */
@@ -93,6 +109,7 @@ class SettingsViewModel(
 
   init {
     observeConnectivityWhileObserved()
+    observeAppSettings()
     viewModelScope.launch {
       try {
         authRepository.currentUser.collect { userAccount ->
@@ -101,10 +118,17 @@ class SettingsViewModel(
           if (userAccount == null) {
             observedUserId = null
             // Keep the connectivity indication: it does not depend on who is signed in.
-            _uiState.value =
-                SettingsUiState(isLoading = false, isOffline = _uiState.value.isOffline)
+            _uiState.update {
+              SettingsUiState(
+                  isLoading = false,
+                  isOffline = it.isOffline,
+                  appSettings = it.appSettings,
+              )
+            }
             return@collect
           }
+
+          _uiState.update { it.copy(email = userAccount.email) }
 
           val profileResult = profileRepository.getProfile(userAccount.uid)
           val profile = profileResult.getOrNull()
@@ -114,8 +138,8 @@ class SettingsViewModel(
                   ?: userAccount.displayName?.takeIf { it.isNotBlank() }
                   ?: userAccount.email?.substringBefore("@")
 
-          val photoUrl =
-              profile?.profilePictureUrl?.takeIf { it.isNotBlank() } ?: userAccount.photoUrl
+          // Only an uploaded picture is shown, so the user sees what classmates see.
+          val pictureUrl = profile?.profilePictureUrl?.takeIf { it.isNotBlank() }
 
           // Another account replacing the shown one does not inherit its picture upload: that
           // upload's result is discarded when it arrives (see onPictureSelected), so the indicator
@@ -128,7 +152,8 @@ class SettingsViewModel(
           _uiState.update {
             it.copy(
                 username = username,
-                profilePictureUrl = photoUrl,
+                profilePictureUrl = pictureUrl,
+                email = userAccount.email,
                 isLoading = false,
                 isUploadingPicture = it.isUploadingPicture && !accountReplaced,
                 error = null,
@@ -145,6 +170,38 @@ class SettingsViewModel(
     }
   }
 
+  /** Keeps [SettingsUiState.appSettings] in sync with the [appSettingsRepository]. */
+  private fun observeAppSettings() {
+    viewModelScope.launch {
+      appSettingsRepository.settings.collect { settings ->
+        _uiState.update { it.copy(appSettings = settings) }
+      }
+    }
+  }
+
+  /** Saves the appearance chosen by the user; the whole app follows it immediately. */
+  fun onThemeModeChange(mode: ThemeMode) = appSettingsRepository.setThemeMode(mode)
+
+  /** Saves whether study-session reminders are turned on. */
+  fun onNotificationsEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setNotificationsEnabled(enabled)
+
+  /**
+   * Saves how many minutes before a session the reminder is due.
+   *
+   * @param minutes Lead time in minutes; 0 means at the start.
+   */
+  fun onReminderLeadMinutesChange(minutes: Int) =
+      appSettingsRepository.setReminderLeadMinutes(minutes)
+
+  /** Saves whether the study timer plays a sound when it ends. */
+  fun onTimerSoundEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerSoundEnabled(enabled)
+
+  /** Saves whether the device vibrates when the study timer ends. */
+  fun onTimerVibrationEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerVibrationEnabled(enabled)
+
   /**
    * Tracks whether the device is offline, only while the UI state has an active observer.
    *
@@ -155,13 +212,9 @@ class SettingsViewModel(
   private fun observeConnectivityWhileObserved() {
     val observer = connectivityObserver ?: return
     viewModelScope.launch {
-      _uiState.subscriptionCount
-          .map { it > 0 }
-          .distinctUntilChanged()
-          .collectLatest { isObserved ->
-            val connectivity = if (isObserved) observer.observeIsOnline() else emptyFlow()
-            connectivity.collect { isOnline -> _uiState.update { it.copy(isOffline = !isOnline) } }
-          }
+      observer.collectWhileObserved(_uiState.subscriptionCount) { isOnline ->
+        _uiState.update { it.copy(isOffline = !isOnline) }
+      }
     }
   }
 
@@ -226,17 +279,12 @@ class SettingsViewModel(
 
   /**
    * Compresses the image, uploads it and saves its URL in the profile, stopping at the first
-   * failure.
-   *
-   * The profile is read just before the upload, and its picture URL is passed on so that the
-   * current picture is not overwritten: a new image goes to a different file, and the current URL
-   * keeps working until the new one is saved. The URL on screen is not used, because it can be out
-   * of date or not loaded yet. If the read fails, nothing is uploaded.
+   * failure. The current URL is read from the profile just before uploading, not taken from the
+   * screen, as [ProfilePictureRepository.uploadProfilePicture] requires.
    *
    * @param userId authentication ID of the user whose picture is replaced.
    * @param uri location of the picked image.
-   * @return the URL the new picture can be loaded from, or the failure of the step that failed,
-   *   including an exception a step threw instead of returning it.
+   * @return the new picture URL, or the failure of a step, whether returned or thrown.
    * @throws CancellationException when the coroutine is cancelled, also by the time limit.
    */
   private suspend fun uploadPicture(userId: String, uri: String): Result<String> {
@@ -364,13 +412,14 @@ class SettingsViewModel(
   }
 }
 
-/** Supplies an injected repository when Android creates the settings ViewModel. */
+/** Supplies the injected repositories when Android creates the settings ViewModel. */
 class SettingsViewModelFactory(
     private val authRepository: AuthRepository,
     private val profileRepository: ProfileRepository,
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository,
 ) : ViewModelProvider.Factory {
   /**
    * Creates a SettingsViewModel and rejects unrelated ViewModel types rather than casting blindly.
@@ -386,6 +435,7 @@ class SettingsViewModelFactory(
         profilePictureRepository,
         imageCompressor,
         connectivityObserver,
+        appSettingsRepository,
     )
         as T
   }
@@ -397,9 +447,8 @@ class SettingsViewModelFactory(
  */
 @Composable
 fun settingsViewModel(): SettingsViewModel {
-  // The application context lives as long as the process, so the ViewModel never holds an Activity.
-  val context = LocalContext.current.applicationContext
-  val connectivityObserver = remember(context) { AndroidConnectivityObserver.create(context) }
+  val context = LocalContext.current
+  val connectivityObserver = remember(context) { ConnectivityObserverProvider.getObserver(context) }
   return viewModel(
       factory =
           SettingsViewModelFactory(
@@ -408,6 +457,7 @@ fun settingsViewModel(): SettingsViewModel {
               profilePictureRepository = ProfilePictureRepositoryProvider.getRepository(context),
               connectivityObserver = connectivityObserver,
               imageCompressor = AndroidImageCompressor(context),
+              appSettingsRepository = AppSettingsRepositoryProvider.getRepository(context),
           )
   )
 }

@@ -1,3 +1,4 @@
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 object PreferencesScreenTestTags {
@@ -40,6 +41,29 @@ object PreferencesScreenTestTags {
   const val BREAK_FREQUENCY_30_MIN = "breakFrequency30Min"
   const val BREAK_FREQUENCY_45_MIN = "breakFrequency45Min"
   const val BREAK_FREQUENCY_1_HOUR = "breakFrequency1Hour"
+
+  // Choose subjects to track
+  const val SUBJECTS_LABEL = "subjectsLabel"
+  const val SUBJECTS_SUBTITLE = "subjectsSubtitle"
+  const val SUBJECT_INPUT = "subjectInput"
+  const val SUBJECT_ADD_BUTTON = "subjectAddButton"
+  const val SUBJECTS_COUNTER = "subjectsCounter"
+  const val SUBJECTS_LIMIT_MESSAGE = "subjectsLimitMessage"
+  const val SUBJECTS_SAVE_ERROR = "subjectsSaveError"
+
+  /** Test tag of the card of the subject spelled [spelling]. */
+  fun subjectCard(spelling: String) = "subjectCard_$spelling"
+
+  // tracked_event_types preferences
+  const val TRACKED_EVENT_TYPES_LABEL = "trackedEventTypesLabel"
+  const val TRACKED_EVENT_TYPES_ROW = "trackedEventTypesRow"
+  const val TRACKED_EVENT_TYPE_STUDY = "trackedEventTypeStudy"
+  const val TRACKED_EVENT_TYPE_COURSE = "trackedEventTypeCourse"
+  const val TRACKED_EVENT_TYPE_EXERCISE = "trackedEventTypeExercise"
+  const val TRACKED_EVENT_TYPE_LAB = "trackedEventTypeLab"
+  const val TRACKED_EVENT_TYPE_PROJECT = "trackedEventTypeProject"
+  const val TRACKED_EVENT_TYPE_EXAM = "trackedEventTypeExam"
+  const val TRACKED_EVENT_TYPE_OTHER = "trackedEventTypeOther"
 
   // Save
   const val SAVE_BUTTON = "savePreferenceButton"

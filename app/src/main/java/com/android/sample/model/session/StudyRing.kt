@@ -1,4 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.model.session
 
 import java.time.Duration
@@ -34,6 +36,12 @@ data class RingState(
      * [sessionRemaining] is computed at the start of the current minute.
      */
     val sessionEndsAt: Instant,
+    /** Exact start of the session. */
+    val sessionStartsAt: Instant,
+    /** Configured focus period duration between breaks. */
+    val breakFrequency: Duration,
+    /** Configured break period duration. */
+    val breakLength: Duration,
 )
 
 /** Computes the ring state for a timed study session. */
@@ -60,6 +68,9 @@ object StudyRingCalculator {
           isOvertime = true,
           segmentEndsAt = end,
           sessionEndsAt = end,
+          sessionStartsAt = start,
+          breakFrequency = breakFrequency,
+          breakLength = breakLength,
       )
     }
 
@@ -79,6 +90,9 @@ object StudyRingCalculator {
             isOvertime = false,
             segmentEndsAt = segmentEnd,
             sessionEndsAt = end,
+            sessionStartsAt = start,
+            breakFrequency = breakFrequency,
+            breakLength = breakLength,
         )
       }
       segmentStart = segmentEnd
@@ -90,5 +104,35 @@ object StudyRingCalculator {
         segmentLength = breakFrequency
       }
     }
+  }
+
+  /**
+   * Returns the total break time the ring schedule suggests in a session lasting [planned].
+   *
+   * The schedule is the one [compute] draws: study for [breakFrequency], break for [breakLength],
+   * repeat, with the last segment cut off at the session end. With 45/10 a 45 minute session has no
+   * break, 50 minutes has 5, 60 minutes has 10 and 110 minutes has 20.
+   *
+   * Unlike [compute], this never throws: it returns [Duration.ZERO] when [planned],
+   * [breakFrequency] or [breakLength] is zero or negative, so statistics keep working with invalid
+   * preferences.
+   */
+  fun suggestedBreakTime(
+      planned: Duration,
+      breakFrequency: Duration,
+      breakLength: Duration,
+  ): Duration {
+    if (breakFrequency <= Duration.ZERO || breakLength <= Duration.ZERO) return Duration.ZERO
+    if (planned <= breakFrequency) return Duration.ZERO
+
+    // Break preferences can be any Int minutes, and Int.MAX_VALUE overflows toNanos().
+    // The early return and minOf bound both by planned, which is capped at 24 hours.
+    val plannedNanos = planned.toNanos()
+    val studyNanos = breakFrequency.toNanos()
+    val breakNanos = minOf(breakLength, planned).toNanos()
+    val cycleNanos = studyNanos + breakNanos
+    val fullCycles = plannedNanos / cycleNanos
+    val remainder = plannedNanos % cycleNanos
+    return Duration.ofNanos(fullCycles * breakNanos + maxOf(0L, remainder - studyNanos))
   }
 }

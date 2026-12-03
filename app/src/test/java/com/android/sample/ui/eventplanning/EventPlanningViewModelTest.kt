@@ -1444,6 +1444,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
   fun addEvent_groupSessionOffline_doesNotCallRepository() = runTest {
     val connectivity = FakeConnectivityObserver(initialOnline = false)
     val viewModel = createViewModel(connectivityObserver = connectivity)
+    observeState(viewModel)
     viewModel.setEventKind(EventKind.GROUP_SESSION)
     viewModel.fillValidForm()
 
@@ -1458,6 +1459,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
   fun deleteEvent_groupSessionOffline_doesNotCallRepository() = runTest {
     val connectivity = FakeConnectivityObserver(initialOnline = false)
     val viewModel = createViewModel(connectivityObserver = connectivity)
+    observeState(viewModel)
     viewModel.setEventKind(EventKind.GROUP_SESSION)
 
     viewModel.deleteEvent("session-1")
@@ -1500,6 +1502,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
   fun observeConnectivity_updatesIsOfflineState() = runTest {
     val connectivity = FakeConnectivityObserver(initialOnline = true)
     val viewModel = createViewModel(connectivityObserver = connectivity)
+    observeState(viewModel)
 
     assertFalse(viewModel.uiState.value.isOffline)
 

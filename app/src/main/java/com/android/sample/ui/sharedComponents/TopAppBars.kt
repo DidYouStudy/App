@@ -1,5 +1,6 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sharedComponents
 
 import androidx.compose.animation.AnimatedVisibility
@@ -30,7 +31,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.android.sample.R
 import com.android.sample.ui.navigation.NavigationTestTags
+import com.android.sample.ui.profile.LocalProfileButtonState
 import com.android.sample.ui.profile.ProfileButton
+import com.android.sample.ui.profile.ProfileButtonUiState
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 
@@ -42,6 +45,8 @@ import com.android.sample.ui.theme.Spacing
  * @param onProfileClick Called when the profile button is clicked.
  * @param actions Extra action composables displayed before the profile button.
  * @param isOffline Whether to display the offline status banner under the top bar.
+ * @param profileState What the profile button shows of the signed-in user; by default, what the app
+ *   provides through [LocalProfileButtonState].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +56,7 @@ fun MainTopAppBar(
     onProfileClick: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     isOffline: Boolean = false,
+    profileState: ProfileButtonUiState = LocalProfileButtonState.current,
 ) {
   Column(modifier = modifier) {
     TopAppBar(
@@ -76,6 +82,7 @@ fun MainTopAppBar(
             ProfileButton(
                 onClick = onProfileClick,
                 modifier = Modifier.padding(end = Dimens.profileButtonPadding),
+                state = profileState,
             )
           }
         },

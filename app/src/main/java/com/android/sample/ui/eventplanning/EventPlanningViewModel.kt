@@ -15,8 +15,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
-import com.android.sample.model.connectivity.AndroidConnectivityObserver
 import com.android.sample.model.connectivity.ConnectivityObserver
+import com.android.sample.model.connectivity.ConnectivityObserverProvider
+import com.android.sample.model.connectivity.collectWhileObserved
 import com.android.sample.model.connectivity.runOnlineWrite
 import com.android.sample.model.event.Event
 import com.android.sample.model.event.EventDetails
@@ -271,13 +272,15 @@ class EventPlanningViewModel(
 
   /**
    * Keeps [EventPlanningUiState.isOffline] in step with the connectivity reported by
-   * [connectivityObserver] for as long as the ViewModel lives, so the form re-enables as soon as
-   * the connection returns. Does nothing when no observer was provided.
+   * [connectivityObserver], only while the UI state has an active observer, so a ViewModel kept
+   * alive in the background does not hold the shared network callback. The observer emits the
+   * current connectivity as soon as collection starts, so the form re-enables as soon as the
+   * connection returns. Does nothing when no observer was provided.
    */
   private fun observeConnectivity() {
     val observer = connectivityObserver ?: return
     viewModelScope.launch {
-      observer.observeIsOnline().collect { isOnline ->
+      observer.collectWhileObserved(_uiState.subscriptionCount) { isOnline ->
         _uiState.update { it.copy(isOffline = !isOnline) }
       }
     }
@@ -843,7 +846,7 @@ class EventPlanningViewModelFactory(
 @Composable
 fun eventsPlanningViewModel(): EventPlanningViewModel {
   val context = LocalContext.current
-  val connectivityObserver = remember(context) { AndroidConnectivityObserver.create(context) }
+  val connectivityObserver = remember(context) { ConnectivityObserverProvider.getObserver(context) }
   return viewModel(
       factory =
           EventPlanningViewModelFactory(

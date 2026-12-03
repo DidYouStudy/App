@@ -16,10 +16,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.connectivity.withSharedConnectivity
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.NavigationTestTags
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,7 +60,7 @@ class PreferencesScreenEditModeTest {
     `when`(repository.savePreferences(any())).thenReturn(Result.success(Unit))
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    viewModel = PreferencesViewModel(repository, authRepository)
+    viewModel = PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
   @After
@@ -136,7 +139,8 @@ class PreferencesScreenEditModeTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.failure(RuntimeException("boom")))
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    val failingViewModel = PreferencesViewModel(repository, authRepository)
+    val failingViewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     composeTestRule.setContent {
       PreferencesScreen(
@@ -253,7 +257,8 @@ class PreferencesScreenEditModeTest {
         }
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    viewModel = PreferencesViewModel(slowRepository, authRepository)
+    viewModel =
+        PreferencesViewModel(slowRepository, authRepository, InMemoryTrackedSubjectRepository())
     var savedCalls = 0
     setEditModeContent(onSaved = { savedCalls++ })
     val save = composeTestRule.onNodeWithTag(PreferencesScreenTestTags.SAVE_BUTTON)
@@ -281,6 +286,32 @@ class PreferencesScreenEditModeTest {
           onSaved = onSaved,
           onBack = {},
       )
+    }
+  }
+
+  /**
+   * The preferences screen shows the offline banner while offline, and hides it once the connection
+   * returns.
+   */
+  @Test
+  fun preferencesShowsOfflineBannerOnlyWhileOffline() {
+    withSharedConnectivity(initialOnline = false) { connectivity ->
+      composeTestRule.setContent {
+        PreferencesScreen(
+            viewModel = viewModel,
+            onImportClick = {},
+            onAddLocationClick = {},
+            onSaved = {},
+            onBack = {},
+        )
+      }
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+      connectivity.isOnline.value = true
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
     }
   }
 }
