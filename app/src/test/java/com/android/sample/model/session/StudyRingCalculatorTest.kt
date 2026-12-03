@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.session
 
 import java.time.Duration
@@ -270,6 +271,110 @@ class StudyRingCalculatorTest {
       StudyRingCalculator.compute(start, start.minusSeconds(1), start, frequency, length)
     }
   }
+
+  /** R1: a 60 minute session holds one full 10 minute break (45 study, 10 break, 5 study). */
+  @Test
+  fun suggestedBreakTimeCountsOneFullBreak() {
+    assertEquals(Duration.ofMinutes(10), suggestedBreak(minutes = 60))
+  }
+
+  /** R2: a break cut off by the session end only counts the part that fits. */
+  @Test
+  fun suggestedBreakTimeCountsTruncatedBreak() {
+    assertEquals(Duration.ofMinutes(5), suggestedBreak(minutes = 50))
+  }
+
+  /** R4: longer sessions repeat the study/break cycle. */
+  @Test
+  fun suggestedBreakTimeRepeatsTheCycle() {
+    assertEquals(Duration.ofMinutes(10), suggestedBreak(minutes = 100))
+    assertEquals(Duration.ofMinutes(20), suggestedBreak(minutes = 110))
+    assertEquals(Duration.ofMinutes(20), suggestedBreak(minutes = 120))
+  }
+
+  /** R3: a session no longer than one focus period has no break. */
+  @Test
+  fun suggestedBreakTimeIsZeroForShortSessions() {
+    assertEquals(Duration.ZERO, suggestedBreak(minutes = 45))
+    assertEquals(Duration.ZERO, suggestedBreak(minutes = 30))
+  }
+
+  /** R5: zero or negative settings or session length give no break instead of throwing. */
+  @Test
+  fun suggestedBreakTimeIsZeroForInvalidSettings() {
+    val hour = Duration.ofMinutes(60)
+    assertEquals(Duration.ZERO, StudyRingCalculator.suggestedBreakTime(hour, Duration.ZERO, length))
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, Duration.ZERO),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, Duration.ofMinutes(-45), length),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, Duration.ofMinutes(-10)),
+    )
+    assertEquals(
+        Duration.ZERO,
+        StudyRingCalculator.suggestedBreakTime(Duration.ZERO, frequency, length),
+    )
+  }
+
+  /** Huge break preferences (any Int minutes) neither overflow nor throw. */
+  @Test
+  fun suggestedBreakTimeHandlesHugePreferences() {
+    val hour = Duration.ofMinutes(60)
+    val huge = Duration.ofMinutes(Int.MAX_VALUE.toLong())
+
+    // 45 min study, then the break runs until the end of the session.
+    assertEquals(
+        Duration.ofMinutes(15),
+        StudyRingCalculator.suggestedBreakTime(hour, frequency, huge),
+    )
+    // The first study segment never ends, so there is no break.
+    assertEquals(Duration.ZERO, StudyRingCalculator.suggestedBreakTime(hour, huge, length))
+  }
+
+  /**
+   * The suggested break time equals the BREAK segments [StudyRingCalculator.compute] draws, for
+   * every session length from 1 to 240 minutes, including breaks as long as the focus period.
+   */
+  @Test
+  fun suggestedBreakTimeMatchesTheBreaksTheRingDraws() {
+    for ((focus, pause) in listOf(30L to 5L, 45L to 20L)) {
+      for (minutes in 1L..240L) {
+        val sessionEnd = start.plus(Duration.ofMinutes(minutes))
+        assertEquals(
+            "$focus/$pause, $minutes min",
+            drawnBreakTime(sessionEnd, Duration.ofMinutes(focus), Duration.ofMinutes(pause)),
+            StudyRingCalculator.suggestedBreakTime(
+                Duration.ofMinutes(minutes),
+                Duration.ofMinutes(focus),
+                Duration.ofMinutes(pause),
+            ),
+        )
+      }
+    }
+  }
+
+  // Walks the ring from segment to segment and adds up the BREAK segments up to [sessionEnd].
+  private fun drawnBreakTime(sessionEnd: Instant, focus: Duration, pause: Duration): Duration {
+    var total = Duration.ZERO
+    var now = start
+    while (now.isBefore(sessionEnd)) {
+      val state = StudyRingCalculator.compute(start, sessionEnd, now, focus, pause)
+      if (state.mode == RingMode.BREAK)
+          total = total.plus(Duration.between(now, state.segmentEndsAt))
+      now = state.segmentEndsAt
+    }
+    return total
+  }
+
+  // Suggested break time for a session of [minutes] with the 45/10 settings of this class.
+  private fun suggestedBreak(minutes: Long): Duration =
+      StudyRingCalculator.suggestedBreakTime(Duration.ofMinutes(minutes), frequency, length)
 
   private fun assertState(
       now: Instant,
