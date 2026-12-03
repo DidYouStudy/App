@@ -53,6 +53,7 @@ object PreferencesScreenTestTags {
 
   /** Test tag of the card of the subject spelled [spelling]. */
   fun subjectCard(spelling: String) = "subjectCard_$spelling"
+
   // tracked_event_types preferences
   const val TRACKED_EVENT_TYPES_LABEL = "trackedEventTypesLabel"
   const val TRACKED_EVENT_TYPES_ROW = "trackedEventTypesRow"

@@ -313,12 +313,6 @@ fun PreferenceScreenStateless(
             onSelect = onBreakFrequencySelect,
         )
 
-        // choose subjects to track section
-        TrackedSubjectsSection(
-            subjects = subjects,
-            onAdd = onSubjectAdd,
-            onToggle = onSubjectToggle,
-            saveFailed = subjectsSaveFailed,
         // tracked_event_types preference section
         SectionLabel(
             stringResource(id = R.string.preferences_tracked_event_types_label),
@@ -333,6 +327,14 @@ fun PreferenceScreenStateless(
             role = Role.Checkbox,
             modifier = Modifier.testTag(Tags.TRACKED_EVENT_TYPES_ROW),
             itemWidth = Dimens.preferencesEventTypeChipWidth,
+        )
+
+        // choose subjects to track section
+        TrackedSubjectsSection(
+            subjects = subjects,
+            onAdd = onSubjectAdd,
+            onToggle = onSubjectToggle,
+            saveFailed = subjectsSaveFailed,
         )
 
         // Keeps the last row clear of the pinned Save button

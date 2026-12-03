@@ -72,6 +72,9 @@ class PreferencesValidationTest {
     val draft = original.copy(preferredStudyTimes = emptyList())
 
     assertFalse(canSavePreferences(draft, original, isEditing = true, hasOtherChanges = true))
+  }
+
+  @Test
   fun onboardingAllowsEmptyTrackedEventTypes() {
     val draft = original.copy(trackedEventTypes = emptyList())
 
