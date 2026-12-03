@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -103,6 +104,31 @@ class SegmentedChoiceRowTest {
     composeTestRule.runOnIdle { assertEquals("2", selectedId) }
     composeTestRule.onNodeWithTag("tag_2").assertIsSelected()
     composeTestRule.onNodeWithTag("tag_1").assertIsNotSelected()
+  }
+
+  @Test
+  fun segmentedChoiceRowDoesNotTriggerOnClickWhenDisabled() {
+    var clickedOption: TestOption? = null
+
+    composeTestRule.setContent {
+      MaterialTheme {
+        SegmentedChoiceRow(
+            items = testOptions,
+            isSelected = { false },
+            onClick = { clickedOption = it },
+            label = { it.label },
+            testTag = { "tag_${it.id}" },
+            role = Role.RadioButton,
+            enabled = false,
+        )
+      }
+    }
+
+    composeTestRule
+        .onNodeWithTag("tag_1")
+        .assertIsNotEnabled()
+        .performClick()
+    composeTestRule.runOnIdle { assertEquals(null, clickedOption) }
   }
 
   @Test

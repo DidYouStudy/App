@@ -5,14 +5,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -33,6 +29,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.BuildConfig
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
@@ -52,7 +49,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.Shadows.shadowOf
@@ -143,35 +139,9 @@ class SettingsScreenAppSettingsTest {
     composeTestRule.setContent { SettingsScreen(viewModel = viewModel) }
   }
 
-  /** Returns a context that answers package manager calls with [packageManager]. */
-  private fun contextWith(packageManager: PackageManager): Context =
-      object : ContextWrapper(context) {
-        override fun getPackageManager(): PackageManager = packageManager
-      }
-
-  /** Shows the stateless screen on a context whose package manager is [packageManager]. */
-  private fun setContentWithPackageManager(packageManager: PackageManager) {
-    composeTestRule.setContent {
-      CompositionLocalProvider(LocalContext provides contextWith(packageManager)) {
-        SettingsScreenStateless(isLoading = false)
-      }
-    }
-  }
-
-  /** Package manager whose every call fails with the exception made by [error]. */
-  private fun failingPackageManager(error: () -> Throwable): PackageManager =
-      Mockito.mock(PackageManager::class.java) { throw error() }
-
   private fun assertFooterText(expectedVersion: String) {
     scrolledTo(SettingsScreenTestTags.VERSION_FOOTER)
         .assertTextEquals(context.getString(R.string.settings_app_version, expectedVersion))
-  }
-
-  /** Makes the installed package report [versionName] as its version. */
-  private fun installVersionName(versionName: String) {
-    val packageInfo =
-        shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
-    packageInfo.versionName = versionName
   }
 
   // ---------------------------------------------------------------------------
@@ -512,48 +482,6 @@ class SettingsScreenAppSettingsTest {
         .assertTextEquals(context.getString(R.string.settings_app_version, VERSION_NAME))
   }
 
-  @Test
-  fun versionFooterReadsTheInstalledVersionByDefault() {
-    installVersionName("7.8.9")
-    composeTestRule.setContent { SettingsScreenStateless(isLoading = false) }
-
-    assertFooterText("7.8.9")
-  }
-
-  @Test
-  @Config(sdk = [32], qualifiers = "w320dp-h470dp")
-  fun versionFooterReadsTheInstalledVersionOnOlderAndroid() {
-    installVersionName("7.8.9")
-    composeTestRule.setContent { SettingsScreenStateless(isLoading = false) }
-
-    assertFooterText("7.8.9")
-  }
-
-  @Test
-  fun versionFooterShowsUnknownWhenThePackageIsNotFound() {
-    setContentWithPackageManager(failingPackageManager { PackageManager.NameNotFoundException() })
-
-    assertFooterText(str(R.string.settings_version_unknown))
-  }
-
-  @Test
-  fun versionFooterShowsUnknownWhenThePackageManagerRefuses() {
-    setContentWithPackageManager(failingPackageManager { SecurityException("denied") })
-
-    assertFooterText(str(R.string.settings_version_unknown))
-  }
-
-  @Test
-  fun versionFooterShowsUnknownInPreviewMode() {
-    composeTestRule.setContent {
-      CompositionLocalProvider(LocalInspectionMode provides true) {
-        SettingsScreenStateless(isLoading = false)
-      }
-    }
-
-    assertFooterText(str(R.string.settings_version_unknown))
-  }
-
   // ---------------------------------------------------------------------------
   // openAppPermissionsSettings
   // ---------------------------------------------------------------------------
@@ -610,6 +538,14 @@ class SettingsScreenAppSettingsTest {
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_15_MIN).assertIsSelected()
     scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).assertIsOff()
     scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).assertIsOff()
+  }
+
+  /** Verifies the stateful screen passes the generated app version to its footer. */
+  @Test
+  fun statefulScreenShowsTheBuildVersion() {
+    setStatefulContent()
+
+    assertFooterText(BuildConfig.VERSION_NAME)
   }
 
   @Test

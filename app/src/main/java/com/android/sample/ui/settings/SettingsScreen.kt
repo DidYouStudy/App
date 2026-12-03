@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.sample.BuildConfig
 import com.android.sample.R
 import com.android.sample.model.settings.AppSettings
 import com.android.sample.model.settings.ThemeMode
@@ -104,6 +105,7 @@ fun SettingsScreen(
       isOffline = uiState.isOffline,
       email = uiState.email,
       appSettings = uiState.appSettings,
+      appVersionName = BuildConfig.VERSION_NAME,
       onThemeModeChange = viewModel::onThemeModeChange,
       onNotificationsEnabledChange = viewModel::onNotificationsEnabledChange,
       onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
@@ -171,7 +173,7 @@ fun SettingsScreenStateless(
     isOffline: Boolean = false,
     email: String? = null,
     appSettings: AppSettings = AppSettings(),
-    appVersionName: String = rememberAppVersionName(),
+    appVersionName: String = "",
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onNotificationsEnabledChange: (Boolean) -> Unit = {},
     onReminderLeadMinutesChange: (Int) -> Unit = {},

@@ -6,9 +6,7 @@ package com.android.sample.ui.settings
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -53,8 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -606,42 +602,6 @@ internal fun AppVersionFooter(versionName: String) {
       modifier = Modifier.fillMaxWidth().testTag(SettingsScreenTestTags.VERSION_FOOTER),
   )
 }
-
-/**
- * Returns the version name of the installed app, or the translated unknown text when it cannot be
- * read.
- */
-@Composable
-internal fun rememberAppVersionName(): String {
-  val context = LocalContext.current
-  val unknown = stringResource(R.string.settings_version_unknown)
-  // The preview renderer has no real package manager, so it is not asked.
-  if (LocalInspectionMode.current) return unknown
-  return remember(context) { readAppVersionName(context) } ?: unknown
-}
-
-/** Reads the version name of the installed app from the package manager, or null if unavailable. */
-@Suppress("DEPRECATION")
-private fun readAppVersionName(context: Context): String? =
-    try {
-      val packageManager = context.packageManager
-      val packageInfo =
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.PackageInfoFlags.of(0),
-            )
-          } else {
-            packageManager.getPackageInfo(context.packageName, 0)
-          }
-      packageInfo.versionName
-    } catch (_: PackageManager.NameNotFoundException) {
-      null
-    } catch (_: RuntimeException) {
-      // Some environments (previews, restricted contexts) refuse the lookup; the footer then
-      // shows the unknown text instead of crashing the screen.
-      null
-    }
 
 /** URI scheme that identifies an app by its package name in Android settings intents. */
 private const val PACKAGE_URI_SCHEME = "package"
