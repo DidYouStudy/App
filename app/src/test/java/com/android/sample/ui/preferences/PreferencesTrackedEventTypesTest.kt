@@ -362,7 +362,46 @@ class PreferencesTrackedEventTypesTest {
     composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPE_STUDY).assertIsNotSelected()
     scrollToChip(Tags.TRACKED_EVENT_TYPE_EXAM)
     composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPE_EXAM).assertIsSelected()
-    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+    assertEquals(
+        setOf(EventType.EXERCISE_SESSION, EventType.LAB, EventType.PROJECT, EventType.EXAM),
+        repository.saved?.trackedEventTypes?.toSet(),
+    )
+  }
+
+  /** Deselecting all event types survives state restoration and persists an empty list on Save. */
+  @Test
+  fun emptyTrackedEventTypesSurviveStateRestoration() {
+    val restorationTester = StateRestorationTester(composeTestRule)
+    restorationTester.setContent {
+      PreferencesScreen(
+          viewModel = viewModel,
+          onImportClick = {},
+          onAddLocationClick = {},
+          onSaved = {},
+          onBack = {},
+      )
+    }
+
+    listOf(
+            Tags.TRACKED_EVENT_TYPE_STUDY,
+            Tags.TRACKED_EVENT_TYPE_EXERCISE,
+            Tags.TRACKED_EVENT_TYPE_LAB,
+            Tags.TRACKED_EVENT_TYPE_PROJECT,
+        )
+        .forEach { tag ->
+          scrollToChip(tag)
+          composeTestRule.onNodeWithTag(tag).performClick()
+        }
+
+    restorationTester.emulateSavedInstanceStateRestore()
+
+    TrackedEventType.entries.forEach { option ->
+      scrollToChip(option.testTag)
+      composeTestRule.onNodeWithTag(option.testTag).assertIsNotSelected()
+    }
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+    assertEquals(emptyList<EventType>(), repository.saved?.trackedEventTypes)
   }
 
   /** Chips remain displayed and selectable at the largest accessibility font scale. */
