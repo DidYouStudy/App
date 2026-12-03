@@ -350,7 +350,6 @@ private fun FilterRadiusOverlay(area: FilterArea, onMapClick: () -> Unit) {
       clickable = false,
   )
   MarkerComposable(
-      "filter_radius_label",
       state =
           rememberUpdatedMarkerState(
               position = LatLng(bounds.southwest.latitude, area.center.longitude),
