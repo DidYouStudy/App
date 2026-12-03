@@ -124,10 +124,7 @@ class SegmentedChoiceRowTest {
       }
     }
 
-    composeTestRule
-        .onNodeWithTag("tag_1")
-        .assertIsNotEnabled()
-        .performClick()
+    composeTestRule.onNodeWithTag("tag_1").assertIsNotEnabled().performClick()
     composeTestRule.runOnIdle { assertEquals(null, clickedOption) }
   }
 
