@@ -148,4 +148,10 @@ object Dimens {
   val datePickerCalendarHeight = 512.dp
   val datePickerMaxLandscapeHeight = 120.dp
   val datePickerMinimumHeight = 200.dp
+
+  // Current Event Ring & Card Design Tokens
+  val currentSessionRingSize = 210.dp
+  val currentSessionRingStrokeWidth = 30.dp
+  val currentSessionRingDashLength = 3.dp
+  val currentSessionRingCenterTextMaxWidth = 125.dp
 }
