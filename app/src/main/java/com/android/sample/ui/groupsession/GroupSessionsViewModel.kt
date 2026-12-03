@@ -47,6 +47,7 @@ import java.time.Instant
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -114,6 +116,14 @@ enum class GroupSessionsError {
  * Status badges change at most once a minute, so a badge is never more than 30 seconds late.
  */
 private val NOW_REFRESH_INTERVAL = 30.seconds
+
+/**
+ * Grace period before a `null` location emission clears [GroupSessionsUiState.userLocation].
+ *
+ * Longer than the 10-second location update interval so transient `null`s during GPS refreshes or
+ * stream restarts do not drop the user's position or flicker distance-filtered results.
+ */
+internal val LOCATION_LOSS_GRACE = 15.seconds
 
 /** Returns this error unless it is LOAD_FAILED, which a new list or refresh resolves. */
 private fun GroupSessionsError?.withoutLoadFailure() = takeUnless {
@@ -410,8 +420,7 @@ class GroupSessionsViewModel(
   fun onRadiusFilterSelected(radius: Int?) {
     require(radius == null || radius > 0) { "Radius must be positive or null" }
     viewModelScope.launch {
-      _uiState.update { it.copy(selectedRadiusMeters = radius) }
-      updateVisibleSessions()
+      _uiState.update { it.copy(selectedRadiusMeters = radius).withVisibleSessions() }
     }
   }
 
@@ -769,7 +778,13 @@ class GroupSessionsViewModel(
     }
   }
 
-  /** Collects device location only while the UI state has an active observer. */
+  /**
+   * Collects device location only while the UI state has an active observer.
+   *
+   * Holds a previous non-null position for [LOCATION_LOSS_GRACE] on `null` emissions so transient
+   * drops do not flicker distance-filtered sessions or the map radius overlay.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
   private fun observeLocationWhileObserved() {
     viewModelScope.launch {
       combine(
@@ -781,10 +796,17 @@ class GroupSessionsViewModel(
           .collectLatest { isObserved ->
             val locations =
                 if (isObserved) locationProvider.observeCurrentLocation() else emptyFlow()
-            locations.collect { location ->
-              _uiState.update { it.copy(userLocation = location) }
-              updateVisibleSessions()
-            }
+            locations
+                .transformLatest { location ->
+                  // A new position during the delay cancels the pending null.
+                  if (location == null && _uiState.value.userLocation != null) {
+                    delay(LOCATION_LOSS_GRACE)
+                  }
+                  emit(location)
+                }
+                .collect { location ->
+                  _uiState.update { it.copy(userLocation = location).withVisibleSessions() }
+                }
           }
     }
   }
@@ -970,56 +992,60 @@ class GroupSessionsViewModel(
   }
 
   private fun updateVisibleSessions() {
-    val userId = currentUserId ?: return
-    _uiState.update { state ->
-      val query = state.query.trim()
-      val matchingSessions =
-          observedSessions
-              .map { session ->
-                // The user's own card names no host, so it carries no host picture either.
-                val host =
-                    profilesByUserId[session.createdBy].takeUnless { session.createdBy == userId }
-                GroupSessionItem(
-                    session = session,
-                    isMember = userId in session.memberIds,
-                    isCreator = userId == session.createdBy,
-                    proximity = session.proximity(state.userLocation),
-                    hostName = host?.username,
-                    hostPictureUrl = host?.profilePictureUrl,
-                    isActionInProgress = session.id in actionRequestsInProgress,
-                )
-              }
-              .filter { item ->
-                (query.isEmpty() ||
-                    listOfNotNull(
-                            item.session.details.subject,
-                            item.session.details.location,
-                            item.session.details.description,
-                        )
-                        .any { it.contains(query, ignoreCase = true) }) &&
-                    (state.filter != GroupSessionFilter.JOINED || item.isMember) &&
-                    (state.selectedSessionTypes.isEmpty() ||
-                        item.session.details.type in state.selectedSessionTypes) &&
-                    matchesStartingTime(item.session.details.startsAt, state) &&
-                    (item.proximity.distanceMeters == null ||
-                        state.userLocation == null ||
-                        state.selectedRadiusMeters == null ||
-                        item.proximity.distanceMeters <= state.selectedRadiusMeters) &&
-                    (state.selectedZones.isEmpty() ||
-                        item.proximity.campusLocation?.zone?.let { zone ->
-                          state.selectedZones.any { it.trim().equals(zone, ignoreCase = true) }
-                        } == true) &&
-                    (state.showLabRoomType ||
-                        item.proximity.campusLocation?.type != CampusLocationType.LAB) &&
-                    (!state.hideFullSessions ||
-                        item.session.memberIds.size < GroupSession.MAX_MEMBERS)
-              }
-      val rooms =
-          matchingSessions
-              .groupBy { it.proximity.campusLocation }
-              .mapNotNull { (room, items) -> room?.let { RoomSessions(it, items) } }
-      state.copy(sessions = matchingSessions, rooms = rooms)
-    }
+    _uiState.update { it.withVisibleSessions() }
+  }
+
+  /** Recomputes [GroupSessionsUiState.sessions] and [GroupSessionsUiState.rooms] for this state. */
+  private fun GroupSessionsUiState.withVisibleSessions(): GroupSessionsUiState {
+    val userId = currentUserId ?: return this
+    val state = this
+    val query = state.query.trim()
+    val matchingSessions =
+        observedSessions
+            .map { session ->
+              // The user's own card names no host, so it carries no host picture either.
+              val host =
+                  profilesByUserId[session.createdBy].takeUnless { session.createdBy == userId }
+              GroupSessionItem(
+                  session = session,
+                  isMember = userId in session.memberIds,
+                  isCreator = userId == session.createdBy,
+                  proximity = session.proximity(state.userLocation),
+                  hostName = host?.username,
+                  hostPictureUrl = host?.profilePictureUrl,
+                  isActionInProgress = session.id in actionRequestsInProgress,
+              )
+            }
+            .filter { item ->
+              (query.isEmpty() ||
+                  listOfNotNull(
+                          item.session.details.subject,
+                          item.session.details.location,
+                          item.session.details.description,
+                      )
+                      .any { it.contains(query, ignoreCase = true) }) &&
+                  (state.filter != GroupSessionFilter.JOINED || item.isMember) &&
+                  (state.selectedSessionTypes.isEmpty() ||
+                      item.session.details.type in state.selectedSessionTypes) &&
+                  matchesStartingTime(item.session.details.startsAt, state) &&
+                  (item.proximity.distanceMeters == null ||
+                      state.userLocation == null ||
+                      state.selectedRadiusMeters == null ||
+                      item.proximity.distanceMeters <= state.selectedRadiusMeters) &&
+                  (state.selectedZones.isEmpty() ||
+                      item.proximity.campusLocation?.zone?.let { zone ->
+                        state.selectedZones.any { it.trim().equals(zone, ignoreCase = true) }
+                      } == true) &&
+                  (state.showLabRoomType ||
+                      item.proximity.campusLocation?.type != CampusLocationType.LAB) &&
+                  (!state.hideFullSessions ||
+                      item.session.memberIds.size < GroupSession.MAX_MEMBERS)
+            }
+    val rooms =
+        matchingSessions
+            .groupBy { it.proximity.campusLocation }
+            .mapNotNull { (room, items) -> room?.let { RoomSessions(it, items) } }
+    return state.copy(sessions = matchingSessions, rooms = rooms)
   }
 
   private fun GroupSession.proximity(userLocation: Location?): SessionWithProximity {

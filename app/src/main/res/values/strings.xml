@@ -222,9 +222,9 @@
     <string name="group_session_filter_time_today">Today</string>
     <string name="group_session_filter_time_this_week">This week</string>
     <string name="group_session_filter_any">Any</string>
-    <string name="group_session_filter_radius_250">&lt; 250m</string>
-    <string name="group_session_filter_radius_500">&lt; 500m</string>
-    <string name="group_session_filter_radius_1000">&lt; 1km</string>
+    <string name="group_session_filter_radius_100">&lt; 100m</string>
+    <string name="group_session_filter_radius_200">&lt; 200m</string>
+    <string name="group_session_filter_radius_350">&lt; 350m</string>
     <string name="group_session_filter_zone_co">CO</string>
     <string name="group_session_filter_zone_cm">CM</string>
     <string name="group_session_filter_zone_bc">BC</string>
@@ -295,6 +295,9 @@
     <string name="group_session_view_mode_map">Map view</string>
     <string name="group_session_center_location_description">Center on user location</string>
     <string name="group_session_user_location_placeholder">User location marker</string>
+    <string name="group_session_filter_radius_label">Pins in this area</string>
+    <!-- %1$d: active distance filter radius in metres -->
+    <string name="group_session_filter_radius_placeholder">Filter radius: %1$d m</string>
     <string name="group_session_precise_location_title">Use precise location</string>
     <string name="group_session_precise_location_message">This app needs precise location to show your position on the map and filter nearby sessions. Approximate or disabled location acts as if no location was shared.</string>
     <string name="group_session_precise_location_confirm">Continue</string>
