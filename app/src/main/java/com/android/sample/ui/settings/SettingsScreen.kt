@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 package com.android.sample.ui.settings
 
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,14 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,11 +32,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.sample.BuildConfig
 import com.android.sample.R
+import com.android.sample.model.settings.AppSettings
+import com.android.sample.model.settings.ThemeMode
+import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 
@@ -45,13 +51,15 @@ import com.android.sample.ui.theme.Spacing
  * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
  * "Change profile picture" opens the system photo picker, restricted to images, and hands the
  * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
- * ViewModel removes it.
+ * ViewModel removes it. Changes to the theme, reminders and timer feedback are handed to the
+ * ViewModel, which saves them on the device, and the "App permissions" button opens Android's
+ * details screen for this app.
  *
- * @param viewModel ViewModel supplying settings state and the sign-out and picture actions.
+ * @param viewModel ViewModel supplying settings state and the sign-out, picture and app settings
+ *   actions.
  * @param modifier Modifier applied to the settings screen.
  * @param onBackClick Called when the user taps the back button.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
- * @param onManageFriendsClick Called when the user opens friend management.
  */
 @Composable
 fun SettingsScreen(
@@ -59,10 +67,10 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = settingsViewModel(),
     onBackClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
-    onManageFriendsClick: () -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+  val context = LocalContext.current
 
   // Whether the removal awaits confirmation. It survives rotation, and is reset when the picture
   // changes, so a confirmation never applies to a picture the user was not asked about.
@@ -102,9 +110,17 @@ fun SettingsScreen(
       },
       onRemovePictureClick = { isConfirmingRemoval = true },
       onModifyPreferencesClick = onModifyPreferencesClick,
-      onManageFriendsClick = onManageFriendsClick,
       onLogoutClick = { viewModel.signOut() },
       isOffline = uiState.isOffline,
+      email = uiState.email,
+      appSettings = uiState.appSettings,
+      appVersionName = BuildConfig.VERSION_NAME,
+      onThemeModeChange = viewModel::onThemeModeChange,
+      onNotificationsEnabledChange = viewModel::onNotificationsEnabledChange,
+      onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
+      onTimerSoundEnabledChange = viewModel::onTimerSoundEnabledChange,
+      onTimerVibrationEnabledChange = viewModel::onTimerVibrationEnabledChange,
+      onAppPermissionsClick = { openAppPermissionsSettings(context) },
   )
 
   // Nothing is removed until the user confirms.
@@ -132,7 +148,8 @@ fun SettingsScreen(
 /**
  * Renders the Settings screen from explicit state and event callbacks.
  *
- * Keeping this composable stateless makes the UI independently previewable and testable.
+ * Keeping this composable stateless makes the UI independently previewable and testable. The
+ * content scrolls vertically, so every section stays reachable at the largest font size.
  *
  * @param modifier Modifier applied to the screen.
  * @param username Name displayed in the profile card.
@@ -147,9 +164,20 @@ fun SettingsScreen(
  * @param onRemovePictureClick Called when the user chooses to remove their profile picture; nothing
  *   is confirmed yet.
  * @param onModifyPreferencesClick Called when the user opens preference settings.
- * @param onManageFriendsClick Called when the user opens friend management.
  * @param onLogoutClick Called when the user taps the logout button.
  * @param isOffline Whether to show the "You're offline" banner under the header.
+ * @param email Google email of the signed-in user, or null when signed out; a placeholder is shown
+ *   in its place.
+ * @param appSettings Current device-local app settings shown by the Appearance, Notifications &
+ *   reminders and Timer feedback sections.
+ * @param appVersionName Version name shown in the footer.
+ * @param onThemeModeChange Called with the theme mode the user picks.
+ * @param onNotificationsEnabledChange Called with the new state of the session reminders switch.
+ * @param onReminderLeadMinutesChange Called with the reminder lead time, in minutes, the user
+ *   picks.
+ * @param onTimerSoundEnabledChange Called with the new state of the timer sound switch.
+ * @param onTimerVibrationEnabledChange Called with the new state of the timer vibration switch.
+ * @param onAppPermissionsClick Called when the user opens the app permissions.
  */
 @Composable
 fun SettingsScreenStateless(
@@ -164,9 +192,17 @@ fun SettingsScreenStateless(
     onChangePictureClick: () -> Unit = {},
     onRemovePictureClick: () -> Unit = {},
     onModifyPreferencesClick: () -> Unit = {},
-    onManageFriendsClick: () -> Unit = {},
     onLogoutClick: () -> Unit = {},
     isOffline: Boolean = false,
+    email: String? = null,
+    appSettings: AppSettings = AppSettings(),
+    appVersionName: String = "",
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onNotificationsEnabledChange: (Boolean) -> Unit = {},
+    onReminderLeadMinutesChange: (Int) -> Unit = {},
+    onTimerSoundEnabledChange: (Boolean) -> Unit = {},
+    onTimerVibrationEnabledChange: (Boolean) -> Unit = {},
+    onAppPermissionsClick: () -> Unit = {},
 ) {
   Scaffold(
       modifier = modifier.fillMaxSize().testTag(SettingsScreenTestTags.SCREEN),
@@ -182,6 +218,7 @@ fun SettingsScreenStateless(
         modifier =
             Modifier.fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = Dimens.settingsHorizontalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -210,35 +247,123 @@ fun SettingsScreenStateless(
 
       Spacer(Modifier.height(Spacing.large))
 
-      // Opens the friends-management screen.
-      SettingsPillButton(
-          icon = Icons.Outlined.Groups,
-          text = stringResource(R.string.settings_friends_button),
-          onClick = onManageFriendsClick,
-          testTag = SettingsScreenTestTags.FRIENDS_BUTTON,
-      )
-      Text(
-          text = stringResource(R.string.not_implemented),
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      // Chooses between the System, Light and Dark appearance of the whole app.
+      SettingsSection(
+          title = stringResource(R.string.settings_appearance_title),
+          titleTestTag = SettingsScreenTestTags.APPEARANCE_TITLE,
+      ) {
+        ThemeSelector(selected = appSettings.themeMode, onSelect = onThemeModeChange)
+      }
 
-      // Pushes the logout button to the bottom
-      Spacer(Modifier.weight(1f))
+      Spacer(Modifier.height(Spacing.large))
+
+      // Turns session reminders on or off and picks how early they are due; the lead time is
+      // locked while the reminders are off.
+      SettingsSection(
+          title = stringResource(R.string.settings_notifications_title),
+          titleTestTag = SettingsScreenTestTags.NOTIFICATIONS_TITLE,
+      ) {
+        SettingsSwitchRow(
+            text = stringResource(R.string.settings_session_reminders),
+            checked = appSettings.notificationsEnabled,
+            onCheckedChange = onNotificationsEnabledChange,
+            testTag = SettingsScreenTestTags.REMINDERS_SWITCH,
+        )
+        ReminderLeadSelector(
+            selectedMinutes = appSettings.reminderLeadMinutes,
+            enabled = appSettings.notificationsEnabled,
+            onSelect = onReminderLeadMinutesChange,
+        )
+      }
+
+      Spacer(Modifier.height(Spacing.large))
+
+      // Chooses how the study timer signals that it has ended.
+      SettingsSection(
+          title = stringResource(R.string.settings_timer_feedback_title),
+          titleTestTag = SettingsScreenTestTags.TIMER_FEEDBACK_TITLE,
+      ) {
+        SettingsSwitchRow(
+            text = stringResource(R.string.settings_timer_sound),
+            checked = appSettings.timerSoundEnabled,
+            onCheckedChange = onTimerSoundEnabledChange,
+            testTag = SettingsScreenTestTags.TIMER_SOUND_SWITCH,
+        )
+        SettingsSwitchRow(
+            text = stringResource(R.string.settings_timer_vibration),
+            checked = appSettings.timerVibrationEnabled,
+            onCheckedChange = onTimerVibrationEnabledChange,
+            testTag = SettingsScreenTestTags.TIMER_VIBRATION_SWITCH,
+        )
+      }
+
+      Spacer(Modifier.height(Spacing.large))
+
+      // Shows which Google account is signed in, or a placeholder when nobody is.
+      SettingsSection(
+          title = stringResource(R.string.settings_account_title),
+          titleTestTag = SettingsScreenTestTags.ACCOUNT_TITLE,
+      ) {
+        SettingsInfoRow(
+            label = stringResource(R.string.settings_account_email_label),
+            value = email ?: stringResource(R.string.settings_account_signed_out),
+            valueTestTag = SettingsScreenTestTags.ACCOUNT_EMAIL,
+        )
+      }
+
+      Spacer(Modifier.height(Spacing.large))
+
+      // Opens the Android screen where the user manages the permissions of this app.
+      SettingsSection(
+          title = stringResource(R.string.settings_system_info_title),
+          titleTestTag = SettingsScreenTestTags.SYSTEM_INFO_TITLE,
+      ) {
+        AppPermissionsButton(onClick = onAppPermissionsClick)
+      }
+
+      Spacer(Modifier.height(Spacing.extraLarge))
 
       // Signs the user out through the callback supplied by the stateful screen.
       LogoutButton(onClick = onLogoutClick)
+
+      Spacer(Modifier.height(Spacing.large))
+
+      // Subtle footer with the installed app version.
+      AppVersionFooter(versionName = appVersionName)
 
       Spacer(Modifier.navigationBarsPadding().height(Spacing.extraExtraLarge))
     }
   }
 }
 
-/** Preview of the Settings screen with profile loading complete. */
-@Preview(showBackground = true)
+/**
+ * Preview of the Settings screen in the light theme with profile loading complete.
+ *
+ * Dynamic color is switched off because the preview renderer cannot resolve wallpaper colors.
+ */
+@Preview(showBackground = true, heightDp = Dimens.SETTINGS_PREVIEW_HEIGHT_DP)
 @Composable
 fun SettingsScreenPreview() {
-  MaterialTheme {
+  DidYouStudyTheme(darkTheme = false, dynamicColor = false) {
+    SettingsScreenStateless(
+        isLoading = false,
+    )
+  }
+}
+
+/**
+ * Preview of the Settings screen in the dark theme with profile loading complete.
+ *
+ * Dynamic color is switched off because the preview renderer cannot resolve wallpaper colors.
+ */
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    heightDp = Dimens.SETTINGS_PREVIEW_HEIGHT_DP,
+)
+@Composable
+fun SettingsScreenDarkPreview() {
+  DidYouStudyTheme(darkTheme = true, dynamicColor = false) {
     SettingsScreenStateless(
         isLoading = false,
     )

@@ -217,6 +217,7 @@ class EndToEndTest {
 
   /** Logs out from the settings screen and waits for the sign-in screen. */
   private fun logOutFromSettings() {
+    composeRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
     composeRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
     waitForTag(SignInScreenTestTags.SCREEN)
     composeRule.onNodeWithTag(SignInScreenTestTags.SCREEN).assertIsDisplayed()
