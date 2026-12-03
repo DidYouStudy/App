@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
@@ -381,11 +381,11 @@ fun CurrentSessionCard(
       // applies)
       val canEndEvent = currentSession.session.isClickable
       if (currentSession.canRecord || canEndEvent) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement =
                 Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
           if (currentSession.canRecord) {
             if (currentSession.isRecording) {
@@ -405,9 +405,7 @@ fun CurrentSessionCard(
                   shape = RoundedCornerShape(Dimens.cornerMedium),
                   contentPadding =
                       PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                  modifier =
-                      Modifier.weight(WEIGHT_FULL, fill = false)
-                          .testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
+                  modifier = Modifier.testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
               ) {
                 Icon(
                     imageVector = Icons.Default.Pause,
@@ -418,8 +416,7 @@ fun CurrentSessionCard(
                 Text(
                     text = stringResource(R.string.dashboard_pause_tracking_time),
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
               }
             } else {
@@ -439,9 +436,7 @@ fun CurrentSessionCard(
                   shape = CircleShape,
                   contentPadding =
                       PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                  modifier =
-                      Modifier.weight(WEIGHT_FULL, fill = false)
-                          .testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
+                  modifier = Modifier.testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
               ) {
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
@@ -452,8 +447,7 @@ fun CurrentSessionCard(
                 Text(
                     text = stringResource(R.string.dashboard_start_tracking_time),
                     style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
               }
             }
@@ -475,8 +469,7 @@ fun CurrentSessionCard(
               Text(
                   text = stringResource(R.string.dashboard_end_event),
                   style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  textAlign = TextAlign.Center,
               )
             }
           }

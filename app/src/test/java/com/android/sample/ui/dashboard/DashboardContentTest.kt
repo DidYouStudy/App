@@ -7,10 +7,12 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -1031,6 +1034,87 @@ class DashboardContentTest {
     }
     assertEquals(1, subjectLayouts.single().lineCount)
     composeTestRule.onNodeWithText(longLocation).assertIsDisplayed()
+  }
+
+  /**
+   * Tracking and End event button labels render without truncation at 360 dp (1x, 2x) and 411 dp
+   * (2x).
+   */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_controlButtons_neverTruncateAtNarrowWidthsOrLargeFontScale() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val pauseLabel = context.getString(R.string.dashboard_pause_tracking_time)
+    val startLabel = context.getString(R.string.dashboard_start_tracking_time)
+    val endLabel = context.getString(R.string.dashboard_end_event)
+
+    val baseSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = true,
+        )
+
+    var widthDp by mutableStateOf(360.dp)
+    var fontScale by mutableStateOf(1f)
+    var isRecording by mutableStateOf(true)
+
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale)
+      ) {
+        Box(Modifier.requiredSize(width = widthDp, height = 1000.dp)) {
+          DashboardContent(
+              sessions = emptyList(),
+              currentSessions = listOf(baseSession.copy(isRecording = isRecording)),
+          )
+        }
+      }
+    }
+
+    val scenarios =
+        listOf(
+            Triple(360.dp, 1f, true),
+            Triple(360.dp, 2f, true),
+            Triple(411.dp, 2f, false),
+        )
+    scenarios.forEach { (w, scale, recording) ->
+      widthDp = w
+      fontScale = scale
+      isRecording = recording
+      composeTestRule.waitForIdle()
+
+      val expectedTrackingLabel = if (recording) pauseLabel else startLabel
+      assertFullButtonTextVisible(expectedTrackingLabel)
+      assertFullButtonTextVisible(endLabel)
+    }
+  }
+
+  private fun assertFullButtonTextVisible(expectedText: String) {
+    val node =
+        composeTestRule.onNodeWithText(expectedText, useUnmergedTree = true).assertIsDisplayed()
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+    val layout = layouts.single()
+    val lastLine = layout.lineCount - 1
+    assertEquals(expectedText.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    assertFalse(
+        "Button text '$expectedText' must not be ellipsized",
+        layout.isLineEllipsized(lastLine),
+    )
+    assertFalse(
+        "Button text '$expectedText' must not overflow vertically",
+        layout.didOverflowHeight,
+    )
   }
 
   /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */
