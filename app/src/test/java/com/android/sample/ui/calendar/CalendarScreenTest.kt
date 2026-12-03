@@ -1,5 +1,6 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.calendar
 
@@ -31,6 +32,7 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.Tab
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -718,5 +720,29 @@ class CalendarScreenTest {
         isLoading = isLoading,
         error = error,
     )
+  }
+
+  /** The stateless calendar shows the banner from [isOffline] alone, without the provider. */
+  @Test
+  fun calendarShowsOfflineBannerOnlyWhileIsOfflineIsSet() {
+    var isOffline by mutableStateOf(true)
+    composeTestRule.setContent {
+      CalendarScreen(
+          uiState = calendarUiState(LocalDate.of(2026, 10, 28)),
+          onToday = {},
+          onPreviousWeek = {},
+          onNextWeek = {},
+          onRetry = {},
+          navigationActions = null,
+          isOffline = isOffline,
+      )
+    }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    isOffline = false
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
   }
 }

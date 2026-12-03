@@ -479,7 +479,7 @@ class EndToEndTest {
     composeRule.onNodeWithText(string(R.string.event_type_other)).performClick()
     composeRule.onNodeWithTag(EventTags.DATE_SELECTOR).performClick()
     if (tomorrow.dayOfMonth == 1) {
-      composeRule.onNodeWithContentDescription("Next month").performClick()
+      composeRule.onNodeWithContentDescription("Change to next month").performClick()
     }
     composeRule.onNodeWithText(tomorrowDescription).performClick()
     composeRule.onNodeWithText(string(R.string.confirm)).performClick()
