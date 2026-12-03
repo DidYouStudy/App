@@ -230,7 +230,6 @@ internal fun ProfileCard(
   }
 }
 
-
 /**
  * Displays the "Edit profile picture" action, which opens a menu of the ways to edit it.
  *

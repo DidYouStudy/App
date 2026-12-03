@@ -300,6 +300,18 @@ class ProfilePictureRepositoryStorageTest {
     verify(picture).delete()
   }
 
+  // A missing first file (e.g. on a retry after it was deleted) must not skip the second slot.
+  @Test
+  fun deleteProfilePictures_firstFileMissing_stillDeletesSecondSlot() = runTest {
+    stubDelete(picture, storageFailure(StorageException.ERROR_OBJECT_NOT_FOUND))
+    stubDelete(pictureB)
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertTrue(result.isSuccess)
+    verify(pictureB).delete()
+  }
+
   // Any other Storage failure stops the deletion and becomes STORAGE_FAILURE with its cause.
   @Test
   fun deleteProfilePictures_mapsStorageFailureAndStops() = runTest {
