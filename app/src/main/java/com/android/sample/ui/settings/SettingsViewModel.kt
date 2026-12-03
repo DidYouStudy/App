@@ -118,14 +118,17 @@ class SettingsViewModel(
           if (userAccount == null) {
             observedUserId = null
             // Keep the connectivity indication: it does not depend on who is signed in.
-            _uiState.value =
-                SettingsUiState(
-                    isLoading = false,
-                    isOffline = _uiState.value.isOffline,
-                    appSettings = _uiState.value.appSettings,
-                )
+            _uiState.update {
+              SettingsUiState(
+                  isLoading = false,
+                  isOffline = it.isOffline,
+                  appSettings = it.appSettings,
+              )
+            }
             return@collect
           }
+
+          _uiState.update { it.copy(email = userAccount.email) }
 
           val profileResult = profileRepository.getProfile(userAccount.uid)
           val profile = profileResult.getOrNull()
@@ -416,7 +419,7 @@ class SettingsViewModelFactory(
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
-    private val appSettingsRepository: AppSettingsRepository = InMemoryAppSettingsRepository(),
+    private val appSettingsRepository: AppSettingsRepository,
 ) : ViewModelProvider.Factory {
   /**
    * Creates a SettingsViewModel and rejects unrelated ViewModel types rather than casting blindly.
