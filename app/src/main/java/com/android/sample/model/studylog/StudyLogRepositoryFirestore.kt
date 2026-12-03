@@ -3,9 +3,11 @@ package com.android.sample.model.studylog
 
 import com.android.sample.model.event.EventFirestoreMapper
 import com.android.sample.model.event.EventTask
+import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
@@ -26,10 +28,10 @@ import kotlinx.coroutines.tasks.await
  * Firestore-backed study-log repository.
  *
  * Writes complete once stored in the local cache; a later server rejection is not reported. Writes
- * check the local copy of the log, which the app's listeners keep up to date. If that copy is stale
- * or missing offline, the server may reject the write later without it being reported. Two devices
- * writing the same log offline can overwrite each other, and instants are stored at microsecond
- * precision.
+ * check the local copy of the log, which the app's listeners keep up to date. Deletes are issued
+ * directly without reading the log first. If the local copy is stale or missing offline, the server
+ * may reject a write later without it being reported. Two devices writing the same log offline can
+ * overwrite each other, and instants are stored at microsecond precision.
  */
 class StudyLogRepositoryFirestore(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -46,6 +48,7 @@ class StudyLogRepositoryFirestore(
           logDocument(ownerId, eventId).addSnapshotListener { snapshot, error ->
             emit(
                 capture {
+                  checkOwner(ownerId)
                   if (error != null) throw error
                   if (snapshot == null || !snapshot.exists()) null
                   else StudyLogFirestoreMapper.decode(eventId, snapshot.data)
@@ -78,6 +81,7 @@ class StudyLogRepositoryFirestore(
               .addSnapshotListener { snapshots, error ->
                 emit(
                     capture {
+                      checkOwner(ownerId)
                       if (error != null) throw error
                       snapshots
                           ?.documents
@@ -151,7 +155,16 @@ class StudyLogRepositoryFirestore(
 
   /** Removes a study log. */
   override suspend fun deleteLog(ownerId: String, eventId: String): Result<Unit> =
-      execute(ownerId, eventId) { writeMutex.withLock { write(ownerId, eventId) { null } } }
+      execute(ownerId, eventId) {
+        writeMutex.withLock {
+          val acknowledgement = logDocument(ownerId, eventId).delete()
+          logsCollection(ownerId)
+              .whereEqualTo(FieldPath.documentId(), eventId)
+              .get(Source.CACHE)
+              .await()
+          finishLocalWrite(ownerId, acknowledgement)
+        }
+      }
 
   private fun logsCollection(ownerId: String): CollectionReference =
       firestore
@@ -170,12 +183,15 @@ class StudyLogRepositoryFirestore(
     val document = logDocument(ownerId, eventId)
     val current = readLocalFirst(document)
     val updated = change(current)
-    if (updated == current) return
+    if (updated == null || updated == current) return
 
-    val acknowledgement =
-        if (updated == null) document.delete()
-        else document.set(StudyLogFirestoreMapper.encode(updated))
+    val acknowledgement = document.set(StudyLogFirestoreMapper.encode(updated))
     document.get(Source.CACHE).await()
+    finishLocalWrite(ownerId, acknowledgement)
+  }
+
+  /** Completes a local write and verifies ownership. */
+  private fun finishLocalWrite(ownerId: String, acknowledgement: Task<Void>) {
     if (acknowledgement.isComplete && !acknowledgement.isSuccessful) {
       throw acknowledgement.exception ?: StudyLogException(StudyLogError.STORAGE_FAILURE)
     }
