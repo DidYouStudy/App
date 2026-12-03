@@ -125,9 +125,9 @@ fun GroupSessionFilterSheetContent(
   val radiusChoices =
       listOf(
           FilterChoice(R.string.group_session_filter_any, null),
-          FilterChoice(R.string.group_session_filter_radius_250, "250"),
-          FilterChoice(R.string.group_session_filter_radius_500, "500"),
-          FilterChoice(R.string.group_session_filter_radius_1000, "1000"),
+          FilterChoice(R.string.group_session_filter_radius_100, "100"),
+          FilterChoice(R.string.group_session_filter_radius_200, "200"),
+          FilterChoice(R.string.group_session_filter_radius_350, "350"),
       )
   val sessionTypeChoices =
       listOf(

@@ -2,7 +2,6 @@
 package com.android.sample.ui.groupsession
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -27,28 +26,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import coil3.ImageLoader
-import coil3.SingletonImageLoader
-import coil3.Uri
-import coil3.annotation.DelicateCoilApi
-import coil3.asImage
-import coil3.decode.DataSource
-import coil3.fetch.FetchResult
-import coil3.fetch.Fetcher
-import coil3.fetch.ImageFetchResult
-import coil3.request.Options
 import com.android.sample.R
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.profile.UsernamePolicy
+import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
 import com.android.sample.ui.theme.Dimens
 import java.time.Instant
-import java.util.concurrent.ConcurrentLinkedQueue
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,43 +45,14 @@ import org.robolectric.annotation.GraphicsMode
  * UI tests for the profile pictures of group sessions. Coil's loader is replaced by a fake that
  * never uses the network, records the requested URLs and fails for [BROKEN_URL].
  */
-@OptIn(DelicateCoilApi::class)
 @RunWith(AndroidJUnit4::class)
 class GroupSessionPicturesTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  /** Replaces Coil's shared loader with the fake one for each test. */
+  @get:Rule val imageLoader = FakeImageLoaderRule(failingUrls = setOf(BROKEN_URL))
+
   private val context = ApplicationProvider.getApplicationContext<Context>()
-
-  private val requested = ConcurrentLinkedQueue<String>()
-
-  /** Replaces Coil's shared loader with the fake one. */
-  @Before
-  fun setUp() {
-    val fakeSource =
-        object : Fetcher.Factory<Uri> {
-          override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher =
-              object : Fetcher {
-                override suspend fun fetch(): FetchResult {
-                  requested += data.toString()
-                  check(data.toString() != BROKEN_URL) { "The picture cannot be loaded" }
-                  return ImageFetchResult(
-                      image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImage(),
-                      isSampled = false,
-                      dataSource = DataSource.MEMORY,
-                  )
-                }
-              }
-        }
-    SingletonImageLoader.setUnsafe(
-        ImageLoader.Builder(context).components { add(fakeSource) }.build()
-    )
-  }
-
-  /** Puts Coil's shared loader back to its default for the other tests. */
-  @After
-  fun tearDown() {
-    SingletonImageLoader.reset()
-  }
 
   /** A roster row shows the picture, and keeps the initial when it has none or it fails to load. */
   @Test
@@ -122,7 +80,7 @@ class GroupSessionPicturesTest {
 
     initial("B", GroupSessionParticipantsTestTags.AVATAR).assertCountEquals(1)
     initial("C", GroupSessionParticipantsTestTags.AVATAR).assertCountEquals(1)
-    assertEquals(setOf(PICTURE_URL, BROKEN_URL), requested.toSet())
+    assertEquals(setOf(PICTURE_URL, BROKEN_URL), imageLoader.requestedUrls.toSet())
     val avatars = composeTestRule.onAllNodesWithTag(GroupSessionParticipantsTestTags.AVATAR)
     avatars.assertCountEquals(3)
     repeat(3) {
@@ -143,7 +101,7 @@ class GroupSessionPicturesTest {
 
     initial("E", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
     initial("F", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
-    assertEquals(setOf(PICTURE_URL, BROKEN_URL), requested.toSet())
+    assertEquals(setOf(PICTURE_URL, BROKEN_URL), imageLoader.requestedUrls.toSet())
     val avatars = composeTestRule.onAllNodesWithTag(GroupSessionScreenTestTags.HOST_AVATAR)
     avatars.assertCountEquals(3)
     repeat(3) {
@@ -175,7 +133,7 @@ class GroupSessionPicturesTest {
     composeTestRule
         .onNodeWithText(context.getString(R.string.group_session_host_self))
         .assertExists()
-    assertEquals(emptyList<String>(), requested.toList())
+    assertEquals(emptyList<String>(), imageLoader.requestedUrls.toList())
   }
 
   /** The longest host name stays on one line beside the avatar, cut off with an ellipsis. */
@@ -257,7 +215,8 @@ class GroupSessionPicturesTest {
   /** Waits until the working picture was requested and has replaced the initial [letter]. */
   private fun waitForPicture(letter: String, avatarTag: String) {
     composeTestRule.waitUntil {
-      PICTURE_URL in requested && initial(letter, avatarTag).fetchSemanticsNodes().isEmpty()
+      PICTURE_URL in imageLoader.requestedUrls &&
+          initial(letter, avatarTag).fetchSemanticsNodes().isEmpty()
     }
     composeTestRule.waitForIdle()
   }

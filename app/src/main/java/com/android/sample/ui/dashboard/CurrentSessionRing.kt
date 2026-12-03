@@ -17,14 +17,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.android.sample.R
@@ -33,6 +36,7 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.theme.Dimens
+import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.eventColor
 import java.time.Duration
 import java.time.Instant
@@ -49,7 +53,7 @@ private const val ZERO_SECONDS = 0L
 private const val ZERO_MILLIS = 0L
 private const val MIN_DURATION_MILLIS = 1L
 private const val ZERO_SWEEP_ANGLE = 0f
-private const val MAX_SUBTITLE_LINES = 2
+private const val LARGE_FONT_SCALE_THRESHOLD = 1.1f
 
 /** Data class representing a single arc segment on the 360-degree study ring. */
 data class RingArcSegment(
@@ -190,7 +194,7 @@ fun CurrentSessionRing(
   val progressArcColor = eventColor(eventType, darkTheme = !darkTheme)
   val trackBackgroundColor =
       eventColor(eventType, darkTheme = darkTheme).copy(alpha = RING_TRACK_OPACITY)
-  val accessibilityLabel = ringAccessibilityLabel(ring)
+  val accessibilityLabel = ringAccessibilityLabel(ring, now)
 
   val segments = calculateRingSegments(ring, now, isRecording, intervals, canRecord)
 
@@ -201,134 +205,196 @@ fun CurrentSessionRing(
         Duration.between(now, ring.segmentEndsAt).coerceAtLeast(Duration.ZERO)
       }
 
-  Box(
-      modifier =
-          modifier
-              .size(Dimens.currentSessionRingSize)
-              .testTag(DashboardContentTestTags.CURRENT_EVENT_RING)
-              .semantics { contentDescription = accessibilityLabel },
-      contentAlignment = Alignment.Center,
-  ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val strokeWidthPx = Dimens.currentSessionRingStrokeWidth.toPx()
-      val dashLengthPx = Dimens.currentSessionRingDashLength.toPx()
-      val arcSize = size.minDimension - strokeWidthPx
-      val topLeftOffset = strokeWidthPx / ARC_HALF_DIVISOR
+  val context = LocalContext.current
+  val formattedTime = formatDuration(liveSegmentRemaining, context)
+  val titleText = ringTitleText(ring)
+  val subtitleText =
+      if (ring.isOvertime) stringResource(R.string.dashboard_past_planned_end)
+      else ringSubtitleText(ring)
+  val titleFontWeight = if (ring.isOvertime) FontWeight.Bold else FontWeight.SemiBold
+  val timerStyle =
+      if (ring.isOvertime) MaterialTheme.typography.headlineMedium
+      else MaterialTheme.typography.headlineLarge
+  val isLargeFont = LocalDensity.current.fontScale > LARGE_FONT_SCALE_THRESHOLD
 
-      // Background track ring
-      drawArc(
-          color = trackBackgroundColor,
-          startAngle = RING_START_ANGLE_DEG,
-          sweepAngle = RING_FULL_SWEEP_DEG,
-          useCenter = false,
-          topLeft = Offset(topLeftOffset, topLeftOffset),
-          size = Size(arcSize, arcSize),
-          style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt),
-      )
-
-      // Draw active segments
-      for (segment in segments) {
-        val style =
-            if (segment.isFocus) {
-              Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-            } else {
-              Stroke(
-                  width = strokeWidthPx,
-                  pathEffect =
-                      PathEffect.dashPathEffect(
-                          floatArrayOf(dashLengthPx, dashLengthPx),
-                          DASH_PHASE_ZERO,
-                      ),
-                  cap = StrokeCap.Butt,
-              )
-            }
-
-        drawArc(
-            color = progressArcColor,
-            startAngle = segment.startAngle,
-            sweepAngle = segment.sweepAngle,
-            useCenter = false,
-            topLeft = Offset(topLeftOffset, topLeftOffset),
-            size = Size(arcSize, arcSize),
-            style = style,
-        )
-      }
-    }
-
-    // Center Timer Text and Mode Label
-    val context = LocalContext.current
+  if (isLargeFont) {
     Column(
-        modifier = Modifier.widthIn(max = Dimens.currentSessionRingCenterTextMaxWidth),
+        modifier =
+            modifier.testTag(DashboardContentTestTags.CURRENT_EVENT_RING).semantics {
+              contentDescription = accessibilityLabel
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-      if (ring.isOvertime) {
-        Text(
-            text = stringResource(R.string.dashboard_overtime),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = formatDuration(liveSegmentRemaining, context),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = stringResource(R.string.dashboard_past_planned_end),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = MAX_SUBTITLE_LINES,
-        )
-      } else {
-        val titleText =
-            if (ring.mode == RingMode.BREAK) stringResource(R.string.dashboard_break_time)
-            else stringResource(R.string.dashboard_time_to_focus)
-        val subtitleText = ringSubtitleText(ring)
-
-        Text(
-            text = titleText,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = formatDuration(liveSegmentRemaining, context),
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = subtitleText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = MAX_SUBTITLE_LINES,
+      Box(
+          modifier = Modifier.size(Dimens.currentSessionRingSize),
+          contentAlignment = Alignment.Center,
+      ) {
+        RingCanvas(
+            segments = segments,
+            trackBackgroundColor = trackBackgroundColor,
+            progressArcColor = progressArcColor,
         )
       }
+      RingTextContent(
+          titleText = titleText,
+          titleFontWeight = titleFontWeight,
+          formattedTime = formattedTime,
+          timerStyle = timerStyle,
+          subtitleText = subtitleText,
+      )
+    }
+  } else {
+    Box(
+        modifier =
+            modifier
+                .size(Dimens.currentSessionRingSize)
+                .testTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+                .semantics { contentDescription = accessibilityLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+      RingCanvas(
+          segments = segments,
+          trackBackgroundColor = trackBackgroundColor,
+          progressArcColor = progressArcColor,
+      )
+      RingTextContent(
+          titleText = titleText,
+          titleFontWeight = titleFontWeight,
+          formattedTime = formattedTime,
+          timerStyle = timerStyle,
+          subtitleText = subtitleText,
+          modifier = Modifier.widthIn(max = Dimens.currentSessionRingCenterTextMaxWidth),
+      )
     }
   }
 }
 
+/** Draws the background track and active focus/break arc segments for the session ring. */
+@Composable
+private fun RingCanvas(
+    segments: List<RingArcSegment>,
+    trackBackgroundColor: Color,
+    progressArcColor: Color,
+) {
+  Canvas(modifier = Modifier.fillMaxSize()) {
+    val strokeWidthPx = Dimens.currentSessionRingStrokeWidth.toPx()
+    val dashLengthPx = Dimens.currentSessionRingDashLength.toPx()
+    val arcSize = size.minDimension - strokeWidthPx
+    val topLeftOffset = strokeWidthPx / ARC_HALF_DIVISOR
+
+    // Background track ring
+    drawArc(
+        color = trackBackgroundColor,
+        startAngle = RING_START_ANGLE_DEG,
+        sweepAngle = RING_FULL_SWEEP_DEG,
+        useCenter = false,
+        topLeft = Offset(topLeftOffset, topLeftOffset),
+        size = Size(arcSize, arcSize),
+        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt),
+    )
+
+    // Draw active segments
+    for (segment in segments) {
+      val style =
+          if (segment.isFocus) {
+            Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+          } else {
+            Stroke(
+                width = strokeWidthPx,
+                pathEffect =
+                    PathEffect.dashPathEffect(
+                        floatArrayOf(dashLengthPx, dashLengthPx),
+                        DASH_PHASE_ZERO,
+                    ),
+                cap = StrokeCap.Butt,
+            )
+          }
+
+      drawArc(
+          color = progressArcColor,
+          startAngle = segment.startAngle,
+          sweepAngle = segment.sweepAngle,
+          useCenter = false,
+          topLeft = Offset(topLeftOffset, topLeftOffset),
+          size = Size(arcSize, arcSize),
+          style = style,
+      )
+    }
+  }
+}
+
+/** Renders the ring mode title, countdown timer, and subtitle stacked vertically. */
+@Composable
+private fun RingTextContent(
+    titleText: String,
+    titleFontWeight: FontWeight,
+    formattedTime: String,
+    timerStyle: TextStyle,
+    subtitleText: String,
+    modifier: Modifier = Modifier,
+) {
+  Column(
+      modifier = modifier,
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+  ) {
+    Text(
+        text = titleText,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = titleFontWeight,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = formattedTime,
+        style = timerStyle,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = subtitleText,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+  }
+}
+
+/** Returns the localized primary header label for the current ring state. */
+@Composable
+private fun ringTitleText(ring: RingState): String =
+    when {
+      ring.isOvertime -> stringResource(R.string.dashboard_overtime)
+      ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_break_time)
+      else -> stringResource(R.string.dashboard_time_to_focus)
+    }
+
 /**
- * Returns the localized accessibility description combining the active ring mode and percentage.
+ * Returns the localized accessibility description combining the active ring mode and overall
+ * session progress percentage matching the filled ring.
  */
 @Composable
-private fun ringAccessibilityLabel(ring: RingState): String {
+private fun ringAccessibilityLabel(ring: RingState, now: Instant): String {
   val modeLabel =
       when {
         ring.isOvertime -> stringResource(R.string.dashboard_overtime)
         ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_ring_mode_break)
         else -> stringResource(R.string.dashboard_ring_mode_study)
       }
-  val percentage = (ring.progress * PERCENTAGE_FACTOR).toInt()
+  val percentage = sessionProgressPercentage(ring, now)
   return stringResource(R.string.dashboard_ring_content_description, modeLabel, percentage)
+}
+
+/** Computes the whole-session completion percentage (0..100) matching the visual ring fill. */
+private fun sessionProgressPercentage(ring: RingState, now: Instant): Int {
+  if (ring.isOvertime) return PERCENTAGE_FACTOR
+  val totalMillis = Duration.between(ring.sessionStartsAt, ring.sessionEndsAt).toMillis()
+  if (totalMillis <= ZERO_MILLIS) return ZERO_MILLIS.toInt()
+  val elapsedMillis =
+      Duration.between(ring.sessionStartsAt, now).toMillis().coerceIn(ZERO_MILLIS, totalMillis)
+  return ((elapsedMillis * PERCENTAGE_FACTOR) / totalMillis).toInt()
 }
 
 /** Returns the localized subtitle describing what follows the current non-overtime segment. */

@@ -5,12 +5,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.EventListener
@@ -203,7 +208,92 @@ class UserAvatarTest {
     assertNotEquals(Color.RED, pixels.getPixel(0, 0))
   }
 
+  /** Renders an [AvatarPicture] that reports its loading changes to [changes]. */
+  private fun showPicture(
+      pictureUrl: String?,
+      changes: MutableList<Boolean>,
+      description: String? = null,
+  ) {
+    composeTestRule.setContent {
+      AvatarPicture(
+          pictureUrl = pictureUrl,
+          modifier = Modifier.size(AVATAR_SIZE).testTag(AVATAR),
+          contentDescription = description,
+          onLoadingChanged = { changes += it },
+      ) {
+        Text(INITIAL)
+      }
+    }
+  }
+
+  /** The loading callback reports the start of the download, then its success. */
+  @Test
+  fun avatarPicture_reportsLoadingThenLoaded() {
+    val changes = mutableListOf<Boolean>()
+    gate = CompletableDeferred()
+    showPicture(PICTURE_URL, changes)
+
+    composeTestRule.waitUntil { started.get() > 0 && changes.isNotEmpty() }
+    assertEquals(listOf(true), changes.toList())
+
+    gate.complete(Unit)
+    composeTestRule.waitUntil { succeeded.get() > 0 && changes.size == 2 }
+    assertEquals(listOf(true, false), changes.toList())
+  }
+
+  /** A picture that cannot be loaded still ends the loading. */
+  @Test
+  fun avatarPicture_failedPicture_reportsNotLoading() {
+    val changes = mutableListOf<Boolean>()
+    loadFails = true
+    showPicture(PICTURE_URL, changes)
+
+    composeTestRule.waitUntil { failed.get() > 0 && changes.size == 2 }
+    assertEquals(listOf(true, false), changes.toList())
+  }
+
+  /** With no picture to request, the loading callback is never called. */
+  @Test
+  fun avatarPicture_blankUrl_neverReportsLoading() {
+    val changes = mutableListOf<Boolean>()
+    showPicture("  ", changes)
+    composeTestRule.waitForIdle()
+
+    assertEquals(emptyList<Boolean>(), changes.toList())
+    assertEquals(0, started.get())
+  }
+
+  /** A description is announced as an image, in place of hiding the avatar from screen readers. */
+  @Test
+  fun avatarPicture_withDescription_isDescribedAsAnImage() {
+    showPicture(null, mutableListOf(), description = DESCRIPTION)
+
+    composeTestRule
+        .onNodeWithTag(AVATAR)
+        .assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(DESCRIPTION),
+            )
+        )
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Image))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
+  }
+
+  /** Without a description, the avatar is hidden from screen readers. */
+  @Test
+  fun avatarPicture_withoutDescription_isHiddenFromAccessibility() {
+    showPicture(null, mutableListOf())
+
+    composeTestRule
+        .onNodeWithTag(AVATAR)
+        .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+  }
+
   private companion object {
+    val AVATAR_SIZE = 48.dp
+    const val DESCRIPTION = "Profile picture"
     const val AVATAR = "userAvatarUnderTest"
     const val USERNAME = "zoe"
     const val INITIAL = "Z"
