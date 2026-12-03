@@ -2,6 +2,7 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.ui.sessioncomment
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -121,6 +122,8 @@ class SessionCommentViewModel(
     loadJob = viewModelScope.launch {
       try {
         val ownerId = authRepository.currentUser.first()?.uid
+        // The repositories only promise a Flow or a suspend call, which may not check
+        // cancellation: drop results that arrive after load() moved to another event.
         ensureActive()
         if (ownerId == null) {
           showLoadError(SessionCommentError.NO_SIGNED_IN_USER)
@@ -132,7 +135,7 @@ class SessionCommentViewModel(
 
         var isFirstLog = true
         studyLogRepository.observeLog(ownerId, eventId).collect { result ->
-          ensureActive()
+          ensureActive() // Same guard: a late emission of the previous event is dropped.
           result.fold(
               onSuccess = { log ->
                 applyLog(log, isFirstLog)
@@ -140,14 +143,16 @@ class SessionCommentViewModel(
               },
               onFailure = { failure ->
                 if (failure is CancellationException) throw failure
+                Log.w(TAG, "Failed to observe the study log", failure)
                 showLoadError(SessionCommentError.LOAD_FAILED)
               },
           )
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (exception: Exception) {
         ensureActive()
+        Log.w(TAG, "Failed to load the session comment", exception)
         showLoadError(SessionCommentError.LOAD_FAILED)
       }
     }
@@ -221,8 +226,9 @@ class SessionCommentViewModel(
         _uiState.update { it.copy(isSaving = false, isSaved = true, savedComment = comment) }
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (exception: Exception) {
         ensureActive()
+        Log.w(TAG, "Failed to save the session comment", exception)
         _uiState.update { it.copy(isSaving = false, saveError = SessionCommentError.SAVE_FAILED) }
       }
     }
@@ -231,6 +237,10 @@ class SessionCommentViewModel(
   /** Acknowledges a successful save so navigation happens only once. */
   fun onSavedHandled() {
     _uiState.update { it.copy(isSaved = false) }
+  }
+
+  private companion object {
+    const val TAG = "SessionCommentViewModel"
   }
 }
 
