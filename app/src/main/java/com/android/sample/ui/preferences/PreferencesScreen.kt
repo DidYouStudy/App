@@ -91,6 +91,9 @@ fun PreferencesScreen(
       content = { pd ->
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+        val subjects by viewModel.subjects.collectAsStateWithLifecycle()
+        val hasSubjectChanges by viewModel.hasSubjectChanges.collectAsStateWithLifecycle()
+        val subjectsSaveFailed by viewModel.subjectsSaveFailed.collectAsStateWithLifecycle()
 
         when (val state = uiState) {
           // if the screen should be loading
@@ -139,6 +142,10 @@ fun PreferencesScreen(
                 onSessionLengthSelect = { draft = draft.copy(sessionLengthMinutes = it.minutes) },
                 onBreakDurationSelect = { draft = draft.copy(breakLengthMinutes = it.minutes) },
                 onBreakFrequencySelect = { draft = draft.copy(breakFrequencyMinutes = it.minutes) },
+                subjects = subjects,
+                onSubjectAdd = viewModel::addSubject,
+                onSubjectToggle = viewModel::toggleSubject,
+                subjectsSaveFailed = subjectsSaveFailed,
                 onTrackedEventTypeToggle = { eventType ->
                   draft =
                       draft.copy(
@@ -151,7 +158,12 @@ fun PreferencesScreen(
                 onSaveClick = { viewModel.updatePreferences(draft, onSaved) },
                 saveEnabled =
                     !isSaving &&
-                        canSavePreferences(draft, state.preferences, isEditing = onBack != null),
+                        canSavePreferences(
+                            draft,
+                            state.preferences,
+                            isEditing = onBack != null,
+                            hasOtherChanges = hasSubjectChanges,
+                        ),
                 modifier = modifier.padding(pd),
             )
           }
@@ -180,6 +192,10 @@ fun PreferencesScreen(
  * @param onBreakFrequencySelect Called when a break frequency is selected.
  * @param onTrackedEventTypeToggle Called when a tracked event type chip is toggled.
  * @param onSaveClick Called when the user saves the selected preferences.
+ * @param subjects Subjects of the "Choose subjects to track" section, sorted.
+ * @param onSubjectAdd Called with a typed subject name; returns true if it was accepted.
+ * @param onSubjectToggle Called with a subject's spelling when its checkbox is tapped.
+ * @param subjectsSaveFailed Whether saving the subjects failed.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
  *   selection cannot be saved).
  */
@@ -200,6 +216,10 @@ fun PreferenceScreenStateless(
     onTrackedEventTypeToggle: (EventType) -> Unit = {},
     onSaveClick: () -> Unit,
     saveEnabled: Boolean = true,
+    subjects: List<TrackedSubjectItem> = emptyList(),
+    onSubjectAdd: (String) -> Boolean = { false },
+    onSubjectToggle: (String) -> Unit = {},
+    subjectsSaveFailed: Boolean = false,
 ) {
   // outer box which contains the full screen content
   Box(
@@ -309,19 +329,40 @@ fun PreferenceScreenStateless(
             itemWidth = Dimens.preferencesEventTypeChipWidth,
         )
 
+        // choose subjects to track section
+        TrackedSubjectsSection(
+            subjects = subjects,
+            onAdd = onSubjectAdd,
+            onToggle = onSubjectToggle,
+        )
+
         // Keeps the last row clear of the pinned Save button
         Spacer(Modifier.height(Dimens.fabClearance))
       }
     }
 
-    // Save button
-    WidePillButton(
-        text = stringResource(id = R.string.preferences_save_button),
-        onClick = onSaveClick,
-        testTag = Tags.SAVE_BUTTON,
+    // Save button, with the subjects error right above it so a failure is seen wherever the
+    // student edited the list
+    Column(
         modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.large),
-        enabled = saveEnabled,
-    )
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
+      if (subjectsSaveFailed) {
+        Text(
+            text = stringResource(R.string.preferences_subjects_save_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag(Tags.SUBJECTS_SAVE_ERROR),
+        )
+      }
+      WidePillButton(
+          text = stringResource(id = R.string.preferences_save_button),
+          onClick = onSaveClick,
+          testTag = Tags.SAVE_BUTTON,
+          enabled = saveEnabled,
+      )
+    }
   }
 }
 
