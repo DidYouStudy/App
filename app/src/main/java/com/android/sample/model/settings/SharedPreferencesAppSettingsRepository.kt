@@ -21,6 +21,7 @@ class SharedPreferencesAppSettingsRepository(
     prefsName: String = DEFAULT_PREFS_NAME,
 ) : AppSettingsRepository {
   private val sharedPreferences = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+  // Read synchronously to apply the saved theme before the first frame.
   private val _settings = MutableStateFlow(readSettings())
 
   override val settings: StateFlow<AppSettings> = _settings.asStateFlow()
