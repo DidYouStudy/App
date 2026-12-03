@@ -68,8 +68,8 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
  * @param role Accessibility role assigned to each option (e.g. [Role.RadioButton] or
  *   [Role.Checkbox]).
  * @param modifier Modifier applied to the row.
- * @param height Height of each segment choice.
- * @param itemWidth Optional fixed width for each item. When set, the row scrolls horizontally.
+ * @param height Minimum height of each segment choice.
+ * @param itemWidth Optional minimum width for each item. When set, the row scrolls horizontally.
  */
 @Composable
 fun <T> SegmentedChoiceRow(
