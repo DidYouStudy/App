@@ -87,7 +87,12 @@ internal fun TrackedSubjectsSection(
 
     if (limitReached) {
       Text(
-          text = stringResource(R.string.preferences_subjects_limit_reached, MAX_SUBJECTS),
+          text =
+              pluralStringResource(
+                  R.plurals.preferences_subjects_limit_reached,
+                  MAX_SUBJECTS,
+                  MAX_SUBJECTS,
+              ),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.error,
           modifier = Modifier.testTag(Tags.SUBJECTS_LIMIT_MESSAGE),

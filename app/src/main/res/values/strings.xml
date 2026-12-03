@@ -93,7 +93,10 @@
     <string name="preferences_subjects_input_hint">Enter subject name</string>
     <string name="preferences_subjects_add_button">Add</string>
     <string name="preferences_subjects_not_tracked">Not tracked</string>
-    <string name="preferences_subjects_limit_reached">You can have up to %1$d subjects.</string>
+    <plurals name="preferences_subjects_limit_reached">
+        <item quantity="one">You can have up to %1$d subject.</item>
+        <item quantity="other">You can have up to %1$d subjects.</item>
+    </plurals>
     <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
     <plurals name="preferences_subjects_counter">
         <item quantity="one">%1$d of %2$d subject tracked</item>
