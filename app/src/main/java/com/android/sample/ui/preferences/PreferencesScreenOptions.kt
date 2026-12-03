@@ -1,6 +1,10 @@
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
+import androidx.annotation.StringRes
+import com.android.sample.R
+import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
@@ -113,5 +117,65 @@ enum class BreakFrequency(
     fun fromMinutes(minutes: Int): BreakFrequency =
         entries.firstOrNull { it.minutes == minutes }
             ?: entries.first { it.minutes == PreferenceDefaults.DEFAULT_FREQUENCY_MINUTES }
+  }
+}
+
+/**
+ * UI option entries for the event types that can be tracked for study time and statistics, ordered
+ * to match the Preferences screen mockup.
+ *
+ * @property eventType Domain [EventType] represented by this chip.
+ * @property labelRes String resource ID for the short chip label.
+ * @property testTag Test tag applied to the chip for UI tests.
+ */
+enum class TrackedEventType(
+    val eventType: EventType,
+    @param:StringRes val labelRes: Int,
+    val testTag: String,
+) {
+  STUDY_SESSION(
+      EventType.STUDY_SESSION,
+      R.string.group_session_filter_type_study,
+      Tags.TRACKED_EVENT_TYPE_STUDY,
+  ),
+  COURSE(
+      EventType.COURSE,
+      R.string.group_session_filter_type_course,
+      Tags.TRACKED_EVENT_TYPE_COURSE,
+  ),
+  EXERCISE_SESSION(
+      EventType.EXERCISE_SESSION,
+      R.string.group_session_filter_type_exercise,
+      Tags.TRACKED_EVENT_TYPE_EXERCISE,
+  ),
+  LAB(
+      EventType.LAB,
+      R.string.group_session_filter_type_lab,
+      Tags.TRACKED_EVENT_TYPE_LAB,
+  ),
+  PROJECT(
+      EventType.PROJECT,
+      R.string.group_session_filter_type_project,
+      Tags.TRACKED_EVENT_TYPE_PROJECT,
+  ),
+  EXAM(
+      EventType.EXAM,
+      R.string.group_session_filter_type_exam,
+      Tags.TRACKED_EVENT_TYPE_EXAM,
+  ),
+  OTHER(
+      EventType.OTHER,
+      R.string.group_session_filter_type_other,
+      Tags.TRACKED_EVENT_TYPE_OTHER,
+  );
+
+  companion object {
+    /**
+     * Returns the tracked-event-type option corresponding to [eventType].
+     *
+     * @param eventType Domain event type to look up.
+     * @return The matching [TrackedEventType] option.
+     */
+    fun from(eventType: EventType): TrackedEventType = entries.first { it.eventType == eventType }
   }
 }

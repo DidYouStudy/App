@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: OpenAI Codex
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.background
@@ -16,24 +17,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
+import com.android.sample.model.event.EventType
+import com.android.sample.model.preferences.PreferenceDefaults
+import com.android.sample.model.preferences.TimeOfDay
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
+import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.sharedComponents.rememberIsOffline
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -55,7 +63,6 @@ import com.android.sample.ui.theme.Spacing
  *   title, and Save stays disabled until something changes. When null (first-time onboarding) there
  *   is no way back.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreferencesScreen(
     modifier: Modifier = Modifier,
@@ -111,12 +118,16 @@ fun PreferencesScreen(
               }
 
           is PreferencesUiState.Success -> {
-            var draft by remember(state.preferences) { mutableStateOf(state.preferences) }
+            var draft by
+                rememberSaveable(state.preferences, stateSaver = UserPreferencesSaver) {
+                  mutableStateOf(state.preferences)
+                }
             PreferenceScreenStateless(
                 selectedStudyTimes = draft.preferredStudyTimes.map { StudyTime.from(it) },
                 selectedSessionLength = SessionLength.fromMinutes(draft.sessionLengthMinutes),
                 selectedBreakDuration = BreakDuration.fromMinutes(draft.breakLengthMinutes),
                 selectedBreakFrequency = BreakFrequency.fromMinutes(draft.breakFrequencyMinutes),
+                selectedTrackedEventTypes = draft.trackedEventTypes,
                 onImportClick = onImportClick,
                 onAddLocationClick = onAddLocationClick,
                 onStudyTimeToggle = { time ->
@@ -135,6 +146,15 @@ fun PreferencesScreen(
                 onSubjectAdd = viewModel::addSubject,
                 onSubjectToggle = viewModel::toggleSubject,
                 subjectsSaveFailed = subjectsSaveFailed,
+                onTrackedEventTypeToggle = { eventType ->
+                  draft =
+                      draft.copy(
+                          trackedEventTypes =
+                              if (eventType in draft.trackedEventTypes)
+                                  draft.trackedEventTypes.filterNot { it == eventType }
+                              else draft.trackedEventTypes + eventType
+                      )
+                },
                 onSaveClick = { viewModel.updatePreferences(draft, onSaved) },
                 saveEnabled =
                     !isSaving &&
@@ -163,12 +183,14 @@ fun PreferencesScreen(
  * @param selectedSessionLength Currently selected study session length.
  * @param selectedBreakDuration Currently selected break duration.
  * @param selectedBreakFrequency Currently selected break frequency.
+ * @param selectedTrackedEventTypes Currently selected event types to track.
  * @param onImportClick Called when the user requests to import a schedule.
  * @param onAddLocationClick Called when the user requests to add study locations.
  * @param onStudyTimeToggle Called when a study-time option is toggled.
  * @param onSessionLengthSelect Called when a session length is selected.
  * @param onBreakDurationSelect Called when a break duration is selected.
  * @param onBreakFrequencySelect Called when a break frequency is selected.
+ * @param onTrackedEventTypeToggle Called when a tracked event type chip is toggled.
  * @param onSaveClick Called when the user saves the selected preferences.
  * @param subjects Subjects of the "Choose subjects to track" section, sorted.
  * @param onSubjectAdd Called with a typed subject name; returns true if it was accepted.
@@ -184,12 +206,14 @@ fun PreferenceScreenStateless(
     selectedSessionLength: SessionLength,
     selectedBreakDuration: BreakDuration,
     selectedBreakFrequency: BreakFrequency,
+    selectedTrackedEventTypes: List<EventType> = PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES,
     onImportClick: () -> Unit,
     onAddLocationClick: () -> Unit,
     onStudyTimeToggle: (StudyTime) -> Unit,
     onSessionLengthSelect: (SessionLength) -> Unit,
     onBreakDurationSelect: (BreakDuration) -> Unit,
     onBreakFrequencySelect: (BreakFrequency) -> Unit,
+    onTrackedEventTypeToggle: (EventType) -> Unit = {},
     onSaveClick: () -> Unit,
     saveEnabled: Boolean = true,
     subjects: List<TrackedSubjectItem> = emptyList(),
@@ -295,6 +319,20 @@ fun PreferenceScreenStateless(
             onAdd = onSubjectAdd,
             onToggle = onSubjectToggle,
             saveFailed = subjectsSaveFailed,
+        // tracked_event_types preference section
+        SectionLabel(
+            stringResource(id = R.string.preferences_tracked_event_types_label),
+            Tags.TRACKED_EVENT_TYPES_LABEL,
+        )
+        SegmentedChoiceRow(
+            items = TrackedEventType.entries,
+            isSelected = { it.eventType in selectedTrackedEventTypes },
+            onClick = { onTrackedEventTypeToggle(it.eventType) },
+            label = { stringResource(it.labelRes) },
+            testTag = { it.testTag },
+            role = Role.Checkbox,
+            modifier = Modifier.testTag(Tags.TRACKED_EVENT_TYPES_ROW),
+            itemWidth = Dimens.preferencesEventTypeChipWidth,
         )
 
         // Keeps the last row clear of the pinned Save button
@@ -313,6 +351,47 @@ fun PreferenceScreenStateless(
   }
 }
 
+private const val KEY_USER_ID = "userId"
+private const val KEY_PREFERRED_STUDY_TIMES = "preferredStudyTimes"
+private const val KEY_PREFERRED_LOCATIONS = "preferredLocations"
+private const val KEY_SESSION_LENGTH_MINUTES = "sessionLengthMinutes"
+private const val KEY_BREAK_LENGTH_MINUTES = "breakLengthMinutes"
+private const val KEY_BREAK_FREQUENCY_MINUTES = "breakFrequencyMinutes"
+private const val KEY_TRACKED_EVENT_TYPES = "trackedEventTypes"
+
+/**
+ * [Saver] for [UserPreferences] so unsaved draft selections on [PreferencesScreen] survive
+ * configuration changes such as screen rotation.
+ */
+private val UserPreferencesSaver: Saver<UserPreferences, Any> =
+    mapSaver(
+        save = { prefs ->
+          mapOf(
+              KEY_USER_ID to prefs.userId,
+              KEY_PREFERRED_STUDY_TIMES to ArrayList(prefs.preferredStudyTimes.map { it.name }),
+              KEY_PREFERRED_LOCATIONS to ArrayList(prefs.preferredLocations),
+              KEY_SESSION_LENGTH_MINUTES to prefs.sessionLengthMinutes,
+              KEY_BREAK_LENGTH_MINUTES to prefs.breakLengthMinutes,
+              KEY_BREAK_FREQUENCY_MINUTES to prefs.breakFrequencyMinutes,
+              KEY_TRACKED_EVENT_TYPES to ArrayList(prefs.trackedEventTypes.map { it.name }),
+          )
+        },
+        restore = { saved ->
+          @Suppress("UNCHECKED_CAST")
+          UserPreferences(
+              userId = saved[KEY_USER_ID] as String,
+              preferredStudyTimes =
+                  (saved[KEY_PREFERRED_STUDY_TIMES] as List<String>).map { TimeOfDay.valueOf(it) },
+              preferredLocations = saved[KEY_PREFERRED_LOCATIONS] as List<String>,
+              sessionLengthMinutes = saved[KEY_SESSION_LENGTH_MINUTES] as Int,
+              breakLengthMinutes = saved[KEY_BREAK_LENGTH_MINUTES] as Int,
+              breakFrequencyMinutes = saved[KEY_BREAK_FREQUENCY_MINUTES] as Int,
+              trackedEventTypes =
+                  (saved[KEY_TRACKED_EVENT_TYPES] as List<String>).map { EventType.valueOf(it) },
+          )
+        },
+    )
+
 /*
    Preview with the selected preferences being the ones from the mockup on Figma
 */
@@ -326,12 +405,14 @@ private fun PreferencesScreenPreview() {
         selectedSessionLength = SessionLength.ONE_HOUR,
         selectedBreakDuration = BreakDuration.TEN_MIN,
         selectedBreakFrequency = BreakFrequency.EVERY_45_MIN,
+        selectedTrackedEventTypes = PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES,
         onImportClick = {},
         onAddLocationClick = {},
         onStudyTimeToggle = {},
         onSessionLengthSelect = {},
         onBreakDurationSelect = {},
         onBreakFrequencySelect = {},
+        onTrackedEventTypeToggle = {},
         onSaveClick = {},
     )
   }

@@ -1,6 +1,8 @@
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
+import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
 import org.junit.Assert.assertFalse
@@ -70,5 +72,34 @@ class PreferencesValidationTest {
     val draft = original.copy(preferredStudyTimes = emptyList())
 
     assertFalse(canSavePreferences(draft, original, isEditing = true, hasOtherChanges = true))
+  fun onboardingAllowsEmptyTrackedEventTypes() {
+    val draft = original.copy(trackedEventTypes = emptyList())
+
+    assertTrue(canSavePreferences(draft, original, isEditing = false))
+  }
+
+  @Test
+  fun editingAllowsEmptyTrackedEventTypes() {
+    val withTypes = original.copy(trackedEventTypes = listOf(EventType.STUDY_SESSION))
+    val draft = withTypes.copy(trackedEventTypes = emptyList())
+
+    assertTrue(canSavePreferences(draft, withTypes, isEditing = true))
+  }
+
+  @Test
+  fun editingAllowsChangedTrackedEventTypes() {
+    val withTypes = original.copy(trackedEventTypes = listOf(EventType.STUDY_SESSION))
+    val draft = withTypes.copy(trackedEventTypes = listOf(EventType.STUDY_SESSION, EventType.EXAM))
+
+    assertTrue(canSavePreferences(draft, withTypes, isEditing = true))
+  }
+
+  @Test
+  fun editingTreatsReorderedTrackedEventTypesAsUnchanged() {
+    val withTypes =
+        original.copy(trackedEventTypes = listOf(EventType.STUDY_SESSION, EventType.LAB))
+    val draft = withTypes.copy(trackedEventTypes = listOf(EventType.LAB, EventType.STUDY_SESSION))
+
+    assertFalse(canSavePreferences(draft, withTypes, isEditing = true))
   }
 }

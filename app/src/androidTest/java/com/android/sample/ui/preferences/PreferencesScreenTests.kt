@@ -1,6 +1,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 import android.content.Context
@@ -15,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
@@ -238,6 +240,8 @@ class PreferencesScreenTests {
     composeTestRule.click(Tags.SESSION_LENGTH_2_HOURS)
     composeTestRule.click(Tags.BREAK_DURATION_15_MIN)
     composeTestRule.click(Tags.BREAK_FREQUENCY_1_HOUR)
+    composeTestRule.click(Tags.TRACKED_EVENT_TYPE_STUDY) // deselect
+    composeTestRule.click(Tags.TRACKED_EVENT_TYPE_EXAM) // select
     composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
 
     val saved = waitForSave(repository)
@@ -246,6 +250,15 @@ class PreferencesScreenTests {
     assert(saved.sessionLengthMinutes == 120)
     assert(saved.breakLengthMinutes == 15)
     assert(saved.breakFrequencyMinutes == 60)
+    assert(
+        saved.trackedEventTypes ==
+            listOf(
+                EventType.EXERCISE_SESSION,
+                EventType.LAB,
+                EventType.PROJECT,
+                EventType.EXAM,
+            )
+    )
     assert(savedCallbacks == 1)
   }
 
