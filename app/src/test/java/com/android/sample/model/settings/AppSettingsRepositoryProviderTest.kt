@@ -46,28 +46,12 @@ class AppSettingsRepositoryProviderTest {
   }
 
   @Test
-  fun getRepositoryWithoutContextReturnsTheExistingSharedInstance() {
-    val shared = AppSettingsRepositoryProvider.getRepository(context)
-
-    assertSame(shared, AppSettingsRepositoryProvider.getRepository())
-  }
-
-  @Test
-  fun getRepositoryWithoutContextFallsBackToOneInMemoryRepository() {
-    val fallback = AppSettingsRepositoryProvider.getRepository()
-
-    assertTrue(fallback is InMemoryAppSettingsRepository)
-    assertSame(fallback, AppSettingsRepositoryProvider.getRepository())
-  }
-
-  @Test
-  fun setRepositoryReplacesTheRepositoryForBothGetters() {
+  fun setRepositoryReplacesTheRepository() {
     val replacement = InMemoryAppSettingsRepository()
 
     AppSettingsRepositoryProvider.setRepository(replacement)
 
     assertSame(replacement, AppSettingsRepositoryProvider.getRepository(context))
-    assertSame(replacement, AppSettingsRepositoryProvider.getRepository())
   }
 
   @Test
@@ -77,19 +61,10 @@ class AppSettingsRepositoryProviderTest {
 
     AppSettingsRepositoryProvider.setRepository(null)
 
-    assertNotSame(replacement, AppSettingsRepositoryProvider.getRepository())
+    assertNotSame(replacement, AppSettingsRepositoryProvider.getRepository(context))
     assertTrue(
         AppSettingsRepositoryProvider.getRepository(context)
             is SharedPreferencesAppSettingsRepository
     )
-  }
-
-  @Test
-  fun setRepositoryToNullDiscardsTheFallbackRepository() {
-    val oldFallback = AppSettingsRepositoryProvider.getRepository()
-
-    AppSettingsRepositoryProvider.setRepository(null)
-
-    assertNotSame(oldFallback, AppSettingsRepositoryProvider.getRepository())
   }
 }
