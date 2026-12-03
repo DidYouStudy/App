@@ -369,16 +369,27 @@ class CurrentSessionRingTest {
     )
   }
 
-  /** Studying mode shows focus title, segment countdown, next-break subtitle, and a11y label. */
+  /**
+   * Studying mode shows focus title, segment countdown, next-break subtitle, and whole-session
+   * accessibility percentage (matching the ring fill rather than segment progress).
+   */
   @Test
   fun currentSessionRing_studyingBeforeBreak_showsTitleCountdownSubtitleAndDescription() {
     val context = ApplicationProvider.getApplicationContext<Context>()
+    val minute36 = start.plus(Duration.ofMinutes(36))
+    val studyRing =
+        defaultRing.copy(
+            progress = 0.8f,
+            segmentRemaining = Duration.ofMinutes(9),
+            sessionRemaining = Duration.ofMinutes(24),
+            segmentEndsAt = start.plus(Duration.ofMinutes(45)),
+        )
     composeTestRule.setContent {
       CurrentSessionRing(
-          ring = defaultRing,
+          ring = studyRing,
           eventType = EventType.STUDY_SESSION,
           isRecording = false,
-          now = now,
+          now = minute36,
       )
     }
 
@@ -388,19 +399,19 @@ class CurrentSessionRingTest {
             context.getString(
                 R.string.dashboard_ring_content_description,
                 context.getString(R.string.dashboard_ring_mode_study),
-                50,
+                60,
             )
         )
     composeTestRule
         .onNodeWithText(context.getString(R.string.dashboard_time_to_focus))
         .assertIsDisplayed()
-    composeTestRule.onNodeWithText("15:00").assertIsDisplayed()
+    composeTestRule.onNodeWithText("9:00").assertIsDisplayed()
     composeTestRule
         .onNodeWithText(context.getString(R.string.dashboard_until_next_break))
         .assertIsDisplayed()
   }
 
-  /** Break mode shows break title, segment countdown, next-focus subtitle, and a11y label. */
+  /** Break mode shows break title, segment countdown, next-focus subtitle, and session %. */
   @Test
   fun currentSessionRing_breakBeforeFocus_showsTitleCountdownSubtitleAndDescription() {
     val context = ApplicationProvider.getApplicationContext<Context>()
@@ -420,7 +431,7 @@ class CurrentSessionRingTest {
             context.getString(
                 R.string.dashboard_ring_content_description,
                 context.getString(R.string.dashboard_ring_mode_break),
-                25,
+                50,
             )
         )
     composeTestRule

@@ -30,13 +30,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
-import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.eventColor
@@ -196,7 +194,7 @@ fun CurrentSessionRing(
   val progressArcColor = eventColor(eventType, darkTheme = !darkTheme)
   val trackBackgroundColor =
       eventColor(eventType, darkTheme = darkTheme).copy(alpha = RING_TRACK_OPACITY)
-  val accessibilityLabel = ringAccessibilityLabel(ring)
+  val accessibilityLabel = ringAccessibilityLabel(ring, now)
 
   val segments = calculateRingSegments(ring, now, isRecording, intervals, canRecord)
 
@@ -374,18 +372,29 @@ private fun ringTitleText(ring: RingState): String =
     }
 
 /**
- * Returns the localized accessibility description combining the active ring mode and percentage.
+ * Returns the localized accessibility description combining the active ring mode and overall
+ * session progress percentage matching the filled ring.
  */
 @Composable
-private fun ringAccessibilityLabel(ring: RingState): String {
+private fun ringAccessibilityLabel(ring: RingState, now: Instant): String {
   val modeLabel =
       when {
         ring.isOvertime -> stringResource(R.string.dashboard_overtime)
         ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_ring_mode_break)
         else -> stringResource(R.string.dashboard_ring_mode_study)
       }
-  val percentage = (ring.progress * PERCENTAGE_FACTOR).toInt()
+  val percentage = sessionProgressPercentage(ring, now)
   return stringResource(R.string.dashboard_ring_content_description, modeLabel, percentage)
+}
+
+/** Computes the whole-session completion percentage (0..100) matching the visual ring fill. */
+private fun sessionProgressPercentage(ring: RingState, now: Instant): Int {
+  if (ring.isOvertime) return PERCENTAGE_FACTOR
+  val totalMillis = Duration.between(ring.sessionStartsAt, ring.sessionEndsAt).toMillis()
+  if (totalMillis <= ZERO_MILLIS) return ZERO_MILLIS.toInt()
+  val elapsedMillis =
+      Duration.between(ring.sessionStartsAt, now).toMillis().coerceIn(ZERO_MILLIS, totalMillis)
+  return ((elapsedMillis * PERCENTAGE_FACTOR) / totalMillis).toInt()
 }
 
 /** Returns the localized subtitle describing what follows the current non-overtime segment. */
@@ -397,42 +406,3 @@ private fun ringSubtitleText(ring: RingState): String =
       ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_until_next_focus_period)
       else -> stringResource(R.string.dashboard_until_next_break)
     }
-
-/** Previews CurrentSessionRing with multiple study and break intervals. */
-@Preview(showBackground = true, fontScale = 2f)
-@Composable
-internal fun CurrentSessionRingMultiSegmentPreview() {
-  val now = Instant.now()
-  val start = now.minus(Duration.ofHours(2))
-  val end = now.plus(Duration.ofHours(1))
-  val ring =
-      RingState(
-          mode = RingMode.STUDYING,
-          progress = 0.65f,
-          segmentRemaining = Duration.ofMinutes(25),
-          sessionRemaining = Duration.ofMinutes(60),
-          isOvertime = false,
-          segmentEndsAt = now.plus(Duration.ofMinutes(25)),
-          sessionEndsAt = end,
-          sessionStartsAt = start,
-          breakFrequency = Duration.ofMinutes(45),
-          breakLength = Duration.ofMinutes(15),
-      )
-  val intervals =
-      listOf(
-          StudyInterval(startedAt = start, endedAt = start.plus(Duration.ofMinutes(45))),
-          StudyInterval(
-              startedAt = start.plus(Duration.ofMinutes(60)),
-              endedAt = start.plus(Duration.ofMinutes(105)),
-          ),
-          StudyInterval(startedAt = start.plus(Duration.ofMinutes(120)), endedAt = null),
-      )
-  DidYouStudyTheme {
-    CurrentSessionRing(
-        ring = ring,
-        eventType = EventType.STUDY_SESSION,
-        isRecording = true,
-        intervals = intervals,
-    )
-  }
-}
