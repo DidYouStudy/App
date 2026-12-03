@@ -1717,6 +1717,127 @@ class GroupSessionsViewModelTest {
     assertTrue(collectionCount > initialCollections)
   }
 
+  /**
+   * A transient null location within [LOCATION_LOSS_GRACE] keeps the previous position and
+   * radius-filtered rooms, and a new fix cancels the pending null.
+   */
+  @Test
+  fun transientNullLocation_withinGracePeriod_retainsPreviousLocationAndFilteredRooms() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val nearRoom = session("near", ALICE, location = "CM 1")
+    val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+    val userLocation = MutableStateFlow<Location?>(Location(0.0, 0.0))
+    val viewModel =
+        createViewModel(
+            sessionsRepository =
+                FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+            locationProvider = LocationProvider { userLocation },
+            campusLocationRepository =
+                FakeCampusLocationRepository(
+                    listOf(
+                        campusLocation("CM 1", longitude = 0.001),
+                        campusLocation("BC 2", longitude = 0.005),
+                    ),
+                ),
+        )
+    val collector = observe(viewModel)
+    viewModel.onRadiusFilterSelected(250)
+    assertEquals(listOf("near"), visibleIds(viewModel))
+
+    userLocation.value = null
+    advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds - 1)
+    runCurrent()
+
+    assertEquals(Location(0.0, 0.0), viewModel.uiState.value.userLocation)
+    assertEquals(listOf("near"), visibleIds(viewModel))
+    assertEquals(listOf("CM 1"), viewModel.uiState.value.rooms.map { it.room.name })
+
+    val updatedLocation = Location(0.0, 0.004)
+    userLocation.value = updatedLocation
+    advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds)
+    runCurrent()
+
+    assertEquals(updatedLocation, viewModel.uiState.value.userLocation)
+    assertEquals(listOf("far"), visibleIds(viewModel))
+    collector.cancel()
+  }
+
+  /**
+   * A sustained null location past [LOCATION_LOSS_GRACE] clears userLocation and stops distance
+   * filtering in both sessions and rooms.
+   */
+  @Test
+  fun sustainedNullLocation_pastGracePeriod_clearsUserLocationAndStopsDistanceFiltering() =
+      runTest {
+        authRepository.currentUser.value = account(ALICE)
+        val nearRoom = session("near", ALICE, location = "CM 1")
+        val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+        val userLocation = MutableStateFlow<Location?>(Location(0.0, 0.0))
+        val viewModel =
+            createViewModel(
+                sessionsRepository =
+                    FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+                locationProvider = LocationProvider { userLocation },
+                campusLocationRepository =
+                    FakeCampusLocationRepository(
+                        listOf(
+                            campusLocation("CM 1", longitude = 0.001),
+                            campusLocation("BC 2", longitude = 0.005),
+                        ),
+                    ),
+            )
+        val collector = observe(viewModel)
+        viewModel.onRadiusFilterSelected(250)
+        assertEquals(listOf("near"), visibleIds(viewModel))
+
+        userLocation.value = null
+        advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds)
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.userLocation)
+        assertEquals(listOf("near", "far"), visibleIds(viewModel))
+        assertEquals(listOf("CM 1", "BC 2"), viewModel.uiState.value.rooms.map { it.room.name })
+        collector.cancel()
+      }
+
+  /** Selecting a radius updates selectedRadiusMeters and rooms in the same state emission. */
+  @Test
+  fun onRadiusFilterSelected_updatesRadiusAndRoomsAtomically() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val nearRoom = session("near", ALICE, location = "CM 1")
+    val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+    val viewModel =
+        createViewModel(
+            sessionsRepository =
+                FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+            locationProvider = LocationProvider { flowOf(Location(0.0, 0.0)) },
+            campusLocationRepository =
+                FakeCampusLocationRepository(
+                    listOf(
+                        campusLocation("CM 1", longitude = 0.001),
+                        campusLocation("BC 2", longitude = 0.005),
+                    ),
+                ),
+        )
+    val emittedStates = mutableListOf<GroupSessionsUiState>()
+    val collector =
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect(emittedStates::add) }
+    runCurrent()
+
+    emittedStates.clear()
+    viewModel.onRadiusFilterSelected(250)
+    runCurrent()
+
+    assertTrue(emittedStates.isNotEmpty())
+    assertTrue(
+        emittedStates.none { state ->
+          state.selectedRadiusMeters == 250 && state.rooms.any { it.room.name == "BC 2" }
+        },
+    )
+    assertEquals(listOf("CM 1"), viewModel.uiState.value.rooms.map { it.room.name })
+    collector.cancel()
+  }
+
   /** The roster shares the pending host read and loads only the selected session's members. */
   @Test
   fun participantsShowHostFirstAndDistinguishUnknownFromFailedReads() = runTest {
