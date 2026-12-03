@@ -146,7 +146,7 @@ fun PreferencesScreen(
                       draft.copy(
                           trackedEventTypes =
                               if (eventType in draft.trackedEventTypes)
-                                  draft.trackedEventTypes - eventType
+                                  draft.trackedEventTypes.filterNot { it == eventType }
                               else draft.trackedEventTypes + eventType
                       )
                 },

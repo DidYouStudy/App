@@ -250,6 +250,39 @@ class PreferencesTrackedEventTypesTest {
     assertEquals(emptyList<EventType>(), repository.saved?.trackedEventTypes)
   }
 
+  /** Deselecting an event type removes all duplicate occurrences in a single tap. */
+  @Test
+  fun deselectingDuplicateTrackedEventTypesRemovesAllOccurrences() {
+    val repoWithDuplicates =
+        RecordingPreferencesRepository(
+            initial =
+                UserPreferences(
+                    userId = userId,
+                    trackedEventTypes = listOf(EventType.STUDY_SESSION, EventType.STUDY_SESSION),
+                )
+        )
+    val authRepository = TestAuthRepository()
+    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    val vmWithDuplicates = PreferencesViewModel(repoWithDuplicates, authRepository)
+
+    composeTestRule.setContent {
+      PreferencesScreen(
+          viewModel = vmWithDuplicates,
+          onImportClick = {},
+          onAddLocationClick = {},
+          onSaved = {},
+          onBack = {},
+      )
+    }
+
+    scrollToChip(Tags.TRACKED_EVENT_TYPE_STUDY)
+    composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPE_STUDY).assertIsSelected().performClick()
+    composeTestRule.onNodeWithTag(Tags.TRACKED_EVENT_TYPE_STUDY).assertIsNotSelected()
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+    assertEquals(emptyList<EventType>(), repoWithDuplicates.saved?.trackedEventTypes)
+  }
+
   /** Leaving the screen via the back button discards unsaved toggles without calling Save. */
   @Test
   fun leavingWithoutSavingDiscardsUnsavedToggles() {
