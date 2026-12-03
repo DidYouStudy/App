@@ -3,12 +3,19 @@
 package com.android.sample.ui.dashboard
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -17,9 +24,11 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.Dimens
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -437,5 +446,144 @@ class CurrentSessionRingTest {
     composeTestRule
         .onNodeWithText(context.getString(R.string.dashboard_until_session_ends))
         .assertIsDisplayed()
+  }
+
+  /**
+   * At the largest font scale (2x), title, timer, and subtitle all render below the ring with no
+   * overlap or text clipping.
+   */
+  @Test
+  fun currentSessionRing_atLargestFontScale_doesNotOverlapRingAndShowsFullText() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DidYouStudyTheme {
+          CurrentSessionRing(
+              ring = defaultRing,
+              eventType = EventType.STUDY_SESSION,
+              isRecording = false,
+              now = now,
+          )
+        }
+      }
+    }
+
+    val rootBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val ringBottom = rootBounds.top + Dimens.currentSessionRingSize
+
+    val titleNode =
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.dashboard_time_to_focus))
+            .assertIsDisplayed()
+    val timerNode = composeTestRule.onNodeWithText("15:00").assertIsDisplayed()
+    val subtitleNode =
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.dashboard_until_next_break))
+            .assertIsDisplayed()
+
+    val titleBounds = titleNode.getUnclippedBoundsInRoot()
+    val timerBounds = timerNode.getUnclippedBoundsInRoot()
+    val subtitleBounds = subtitleNode.getUnclippedBoundsInRoot()
+
+    assertTrue("Title must render below the ring at 2x font scale", titleBounds.top >= ringBottom)
+    assertTrue("Timer must render below title", timerBounds.top >= titleBounds.bottom)
+    assertTrue("Subtitle must render below timer", subtitleBounds.top >= timerBounds.bottom)
+    assertNoVisualOverflow(titleNode, context.getString(R.string.dashboard_time_to_focus))
+    assertNoVisualOverflow(timerNode, "15:00")
+    assertNoVisualOverflow(subtitleNode, context.getString(R.string.dashboard_until_next_break))
+  }
+
+  /**
+   * At the largest font scale (2x) in overtime mode, title, long H:MM:SS timer, and "past planned
+   * end" all render cleanly below the ring without losing words.
+   */
+  @Test
+  fun currentSessionRing_overtimeAtLargestFontScale_showsCompletePastPlannedEndWithoutOverflow() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val overtimeRing =
+        defaultRing.copy(
+            progress = 1f,
+            isOvertime = true,
+            segmentRemaining = Duration.ZERO,
+            sessionRemaining = Duration.ZERO,
+        )
+    val overtimeNow = end.plus(Duration.ofHours(1).plusMinutes(5).plusSeconds(9))
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DidYouStudyTheme {
+          CurrentSessionRing(
+              ring = overtimeRing,
+              eventType = EventType.COURSE,
+              isRecording = true,
+              now = overtimeNow,
+          )
+        }
+      }
+    }
+
+    val rootBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val ringBottom = rootBounds.top + Dimens.currentSessionRingSize
+
+    val titleNode =
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.dashboard_overtime))
+            .assertIsDisplayed()
+    val timerNode = composeTestRule.onNodeWithText("1:05:09").assertIsDisplayed()
+    val subtitleNode =
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.dashboard_past_planned_end))
+            .assertIsDisplayed()
+
+    val titleBounds = titleNode.getUnclippedBoundsInRoot()
+    val timerBounds = timerNode.getUnclippedBoundsInRoot()
+    val subtitleBounds = subtitleNode.getUnclippedBoundsInRoot()
+
+    assertTrue("Overtime title must render below ring", titleBounds.top >= ringBottom)
+    assertTrue("Overtime timer must render below title", timerBounds.top >= titleBounds.bottom)
+    assertTrue(
+        "Overtime subtitle must render below timer",
+        subtitleBounds.top >= timerBounds.bottom,
+    )
+    assertNoVisualOverflow(titleNode, context.getString(R.string.dashboard_overtime))
+    assertNoVisualOverflow(timerNode, "1:05:09")
+    assertNoVisualOverflow(subtitleNode, context.getString(R.string.dashboard_past_planned_end))
+  }
+
+  private fun assertNoVisualOverflow(
+      node: androidx.compose.ui.test.SemanticsNodeInteraction,
+      expectedText: String,
+  ) {
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+    val layout = layouts.single()
+    val lastLine = layout.lineCount - 1
+    assertEquals(
+        "All characters must be laid out without truncation",
+        expectedText.length,
+        layout.getLineEnd(lastLine, visibleEnd = true),
+    )
+    assertFalse("Text must not overflow vertically", layout.didOverflowHeight)
+    assertFalse("Text must not be ellipsized", layout.isLineEllipsized(lastLine))
+    for (line in 0..lastLine) {
+      val renderedWidth = layout.getLineRight(line) - layout.getLineLeft(line)
+      assertTrue(
+          "Rendered line width ($renderedWidth) must fit within layout width (${layout.size.width})",
+          renderedWidth <= layout.size.width + 1f,
+      )
+    }
   }
 }
