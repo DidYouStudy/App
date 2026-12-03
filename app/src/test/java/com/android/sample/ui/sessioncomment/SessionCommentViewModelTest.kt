@@ -138,7 +138,9 @@ class SessionCommentViewModelTest {
   private suspend fun storedComment(): String? =
       studyLogRepository.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID).first().getOrThrow()?.comment
 
-  // A1
+  // --- 1. Load ---
+
+  // A1: a saved log shows the event, the focus time and the comment
   @Test
   fun load_existingLog_exposesEventFocusTimeAndComment() = runTest {
     recordInterval("2026-11-02T09:20:00Z", "2026-11-02T10:20:00Z")
@@ -158,7 +160,7 @@ class SessionCommentViewModelTest {
     assertNull(state.loadError)
   }
 
-  // A2
+  // A2: no log yet shows no focus time and an empty draft
   @Test
   fun load_noLog_showsNoFocusTimeAndEmptyDraft() = runTest {
     val state = loadedViewModel().uiState.value
@@ -170,7 +172,98 @@ class SessionCommentViewModelTest {
     assertNull(state.loadError)
   }
 
-  // A4
+  // A3: an unfinished interval is not counted as focus time
+  @Test
+  fun load_onlyAnOpenInterval_showsNoFocusTime() = runTest {
+    studyLogRepository
+        .startInterval(SAMPLE_OWNER_ID, target, Instant.parse("2026-11-02T09:20:00Z"))
+        .getOrThrow()
+
+    assertNull(loadedViewModel().uiState.value.focusedSeconds)
+  }
+
+  // A21: loading the same event again does not reload it
+  @Test
+  fun load_sameEventTwice_readsTheEventOnce() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("Mine")
+
+    viewModel.load(SAMPLE_EVENT_ID)
+
+    assertEquals("Mine", viewModel.uiState.value.draft)
+    verifyBlocking(eventsRepository, times(1)) { getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID) }
+  }
+
+  // --- 2. Load error ---
+
+  // A38: while the event is still loading, Save is off
+  @Test
+  fun load_whileTheEventIsStillLoading_isLoadingAndCannotSave() = runTest {
+    val pending = CompletableDeferred<Result<PersonalEvent>>()
+    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID)) doSuspendableAnswer
+        {
+          pending.await()
+        }
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    assertTrue(viewModel.uiState.value.isLoading)
+    assertFalse(viewModel.uiState.value.canSave)
+
+    pending.complete(Result.success(event))
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  // A14: signed out shows an error and reads nothing
+  @Test
+  fun load_signedOut_reportsNoUserAndReadsNothing() = runTest {
+    currentUser.value = null
+
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(SessionCommentError.NO_SIGNED_IN_USER, state.loadError)
+    assertFalse(state.canSave)
+    verifyBlocking(eventsRepository, never()) { getEvent(any(), any()) }
+  }
+
+  // A15: a failed event read shows an error and blocks saving
+  @Test
+  fun load_eventReadFails_reportsLoadFailedAndBlocksSaving() = runTest {
+    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
+        .thenReturn(Result.failure(EventsException(EventsError.STORAGE_FAILURE)))
+
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("New")
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
+    assertFalse(state.canSave)
+  }
+
+  // A16: a failed log read shows an error and never saves
+  @Test
+  fun load_logObserveFails_reportsLoadFailedAndNeverSaves() = runTest {
+    val logs: StudyLogRepository = mock()
+    whenever(logs.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
+        .thenReturn(flowOf(Result.failure(StudyLogException(StudyLogError.STORAGE_FAILURE))))
+    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
+
+    viewModel.onDraftChange("New")
+    viewModel.save()
+
+    val state = viewModel.uiState.value
+    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
+    assertFalse(state.canSave)
+    verifyBlocking(logs, never()) { saveComment(any(), any(), anyOrNull()) }
+  }
+
+  // --- 3. Edit the draft ---
+
+  // A4: typing new text turns Save on
   @Test
   fun onDraftChange_newText_marksUnsavedChangesAndEnablesSave() = runTest {
     val viewModel = loadedViewModel()
@@ -183,7 +276,27 @@ class SessionCommentViewModelTest {
     assertTrue(state.canSave)
   }
 
-  // A5
+  // A13: a freshly loaded comment cannot be saved
+  @Test
+  fun freshlyLoaded_cannotSave() = runTest {
+    storeComment("Good")
+
+    assertFalse(loadedViewModel().uiState.value.canSave)
+  }
+
+  // A13: changing only surrounding spaces is not a change
+  @Test
+  fun draftEqualToSavedCommentIgnoringSpaces_hasNoUnsavedChanges() = runTest {
+    storeComment("Good")
+    val viewModel = loadedViewModel()
+
+    viewModel.onDraftChange(" Good ")
+
+    assertFalse(viewModel.uiState.value.hasUnsavedChanges)
+    assertFalse(viewModel.uiState.value.canSave)
+  }
+
+  // A5: text over the limit is cut to 500 characters
   @Test
   fun onDraftChange_overLimit_keepsTheFirst500Characters() = runTest {
     val viewModel = loadedViewModel()
@@ -193,7 +306,9 @@ class SessionCommentViewModelTest {
     assertEquals("a".repeat(500), viewModel.uiState.value.draft)
   }
 
-  // A6
+  // --- 4. Save ---
+
+  // A6: saving stores the comment with the event's metadata
   @Test
   fun save_newDraft_storesCommentAndReportsSaved() = runTest {
     val viewModel = loadedViewModel()
@@ -215,7 +330,7 @@ class SessionCommentViewModelTest {
     assertEquals(SAMPLE_END, stored?.plannedEnd)
   }
 
-  // A6 (one-shot flag)
+  // A6: the saved flag is consumed once
   @Test
   fun onSavedHandled_afterSave_clearsTheSavedFlag() = runTest {
     val viewModel = loadedViewModel()
@@ -227,17 +342,7 @@ class SessionCommentViewModelTest {
     assertFalse(viewModel.uiState.value.isSaved)
   }
 
-  // A3
-  @Test
-  fun load_onlyAnOpenInterval_showsNoFocusTime() = runTest {
-    studyLogRepository
-        .startInterval(SAMPLE_OWNER_ID, target, Instant.parse("2026-11-02T09:20:00Z"))
-        .getOrThrow()
-
-    assertNull(loadedViewModel().uiState.value.focusedSeconds)
-  }
-
-  // A7
+  // A7: saving an empty draft deletes the comment
   @Test
   fun save_blankDraft_clearsTheStoredComment() = runTest {
     storeComment("Good")
@@ -251,7 +356,7 @@ class SessionCommentViewModelTest {
     assertEquals("", viewModel.uiState.value.savedComment)
   }
 
-  // A8
+  // A8: surrounding spaces are trimmed before saving
   @Test
   fun save_trimsSurroundingWhitespace() = runTest {
     val viewModel = loadedViewModel()
@@ -263,91 +368,7 @@ class SessionCommentViewModelTest {
     assertEquals("Hi", viewModel.uiState.value.savedComment)
   }
 
-  // A13
-  @Test
-  fun draftEqualToSavedCommentIgnoringSpaces_hasNoUnsavedChanges() = runTest {
-    storeComment("Good")
-    val viewModel = loadedViewModel()
-
-    viewModel.onDraftChange(" Good ")
-
-    assertFalse(viewModel.uiState.value.hasUnsavedChanges)
-    assertFalse(viewModel.uiState.value.canSave)
-  }
-
-  // A13
-  @Test
-  fun freshlyLoaded_cannotSave() = runTest {
-    storeComment("Good")
-
-    assertFalse(loadedViewModel().uiState.value.canSave)
-  }
-
-  // A14
-  @Test
-  fun load_signedOut_reportsNoUserAndReadsNothing() = runTest {
-    currentUser.value = null
-
-    val viewModel = loadedViewModel()
-    viewModel.onDraftChange("New")
-
-    val state = viewModel.uiState.value
-    assertFalse(state.isLoading)
-    assertEquals(SessionCommentError.NO_SIGNED_IN_USER, state.loadError)
-    assertFalse(state.canSave)
-    verifyBlocking(eventsRepository, never()) { getEvent(any(), any()) }
-  }
-
-  // A15
-  @Test
-  fun load_eventReadFails_reportsLoadFailedAndBlocksSaving() = runTest {
-    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
-        .thenReturn(Result.failure(EventsException(EventsError.STORAGE_FAILURE)))
-
-    val viewModel = loadedViewModel()
-    viewModel.onDraftChange("New")
-
-    val state = viewModel.uiState.value
-    assertFalse(state.isLoading)
-    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
-    assertFalse(state.canSave)
-  }
-
-  // A16
-  @Test
-  fun load_logObserveFails_reportsLoadFailedAndNeverSaves() = runTest {
-    val logs: StudyLogRepository = mock()
-    whenever(logs.observeLog(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))
-        .thenReturn(flowOf(Result.failure(StudyLogException(StudyLogError.STORAGE_FAILURE))))
-    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
-
-    viewModel.onDraftChange("New")
-    viewModel.save()
-
-    val state = viewModel.uiState.value
-    assertEquals(SessionCommentError.LOAD_FAILED, state.loadError)
-    assertFalse(state.canSave)
-    verifyBlocking(logs, never()) { saveComment(any(), any(), anyOrNull()) }
-  }
-
-  // A17
-  @Test
-  fun save_fails_keepsTheDraftAndAllowsRetry() = runTest {
-    val viewModel =
-        createViewModel(FailingSaveRepository(studyLogRepository)).also { it.load(SAMPLE_EVENT_ID) }
-    viewModel.onDraftChange("New")
-
-    viewModel.save()
-
-    val state = viewModel.uiState.value
-    assertEquals(SessionCommentError.SAVE_FAILED, state.saveError)
-    assertEquals("New", state.draft)
-    assertFalse(state.isSaving)
-    assertFalse(state.isSaved)
-    assertTrue(state.canSave)
-  }
-
-  // A18
+  // A18: a double tap saves only once
   @Test
   fun save_whileAnotherSaveRuns_callsTheRepositoryOnce() = runTest {
     val logs = GatedSaveRepository(studyLogRepository)
@@ -364,7 +385,26 @@ class SessionCommentViewModelTest {
     assertTrue(viewModel.uiState.value.isSaved)
   }
 
-  // A19
+  // --- 5. Save fails ---
+
+  // A17: a failed save keeps the draft and allows a retry
+  @Test
+  fun save_fails_keepsTheDraftAndAllowsRetry() = runTest {
+    val viewModel =
+        createViewModel(FailingSaveRepository(studyLogRepository)).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("New")
+
+    viewModel.save()
+
+    val state = viewModel.uiState.value
+    assertEquals(SessionCommentError.SAVE_FAILED, state.saveError)
+    assertEquals("New", state.draft)
+    assertFalse(state.isSaving)
+    assertFalse(state.isSaved)
+    assertTrue(state.canSave)
+  }
+
+  // A19: typing after a failed save hides the error
   @Test
   fun onDraftChange_afterAFailedSave_clearsTheSaveError() = runTest {
     val viewModel =
@@ -377,7 +417,32 @@ class SessionCommentViewModelTest {
     assertNull(viewModel.uiState.value.saveError)
   }
 
-  // A20
+  // --- 6. Log changed elsewhere ---
+
+  // A40: an untouched draft follows a late comment
+  @Test
+  fun lateLogEmission_untouchedDraft_followsTheSavedComment() = runTest {
+    val viewModel = loadedViewModel()
+
+    storeComment("Good")
+
+    val state = viewModel.uiState.value
+    assertEquals("Good", state.draft)
+    assertFalse(state.hasUnsavedChanges)
+    assertFalse(state.canSave)
+  }
+
+  // A20: a new interval updates the focus time
+  @Test
+  fun intervalRecordedAfterLoad_updatesTheFocusTime() = runTest {
+    val viewModel = loadedViewModel()
+
+    recordInterval("2026-11-02T09:20:00Z", "2026-11-02T09:50:00Z")
+
+    assertEquals(1800L, viewModel.uiState.value.focusedSeconds)
+  }
+
+  // A20: an edited draft keeps the user's text
   @Test
   fun logChangesElsewhere_updatesSavedCommentButKeepsTheDraft() = runTest {
     val viewModel = loadedViewModel()
@@ -389,47 +454,9 @@ class SessionCommentViewModelTest {
     assertEquals("Other", viewModel.uiState.value.savedComment)
   }
 
-  // A20 (focus time stays live)
-  @Test
-  fun intervalRecordedAfterLoad_updatesTheFocusTime() = runTest {
-    val viewModel = loadedViewModel()
+  // --- 7. Another event opened ---
 
-    recordInterval("2026-11-02T09:20:00Z", "2026-11-02T09:50:00Z")
-
-    assertEquals(1800L, viewModel.uiState.value.focusedSeconds)
-  }
-
-  // A21
-  @Test
-  fun load_sameEventTwice_readsTheEventOnce() = runTest {
-    val viewModel = loadedViewModel()
-    viewModel.onDraftChange("Mine")
-
-    viewModel.load(SAMPLE_EVENT_ID)
-
-    assertEquals("Mine", viewModel.uiState.value.draft)
-    verifyBlocking(eventsRepository, times(1)) { getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID) }
-  }
-
-  // A38 (mutation: isLoading)
-  @Test
-  fun load_whileTheEventIsStillLoading_isLoadingAndCannotSave() = runTest {
-    val pending = CompletableDeferred<Result<PersonalEvent>>()
-    whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID)) doSuspendableAnswer
-        {
-          pending.await()
-        }
-    val viewModel = loadedViewModel()
-    viewModel.onDraftChange("New")
-
-    assertTrue(viewModel.uiState.value.isLoading)
-    assertFalse(viewModel.uiState.value.canSave)
-
-    pending.complete(Result.success(event))
-    assertFalse(viewModel.uiState.value.isLoading)
-  }
-
-  // A39 (mutation: job cancel and reset on another event)
+  // A39: opening another event resets the state and ignores the old log
   @Test
   fun load_anotherEvent_resetsStateAndIgnoresThePreviousLog() = runTest {
     val other = samplePersonalEvent(id = "event-2", subject = "Physics")
@@ -446,18 +473,5 @@ class SessionCommentViewModelTest {
     assertEquals("Physics", state.subject)
     assertEquals("", state.savedComment)
     assertEquals("", state.draft)
-  }
-
-  // A40 (review F1): a late emission fills an untouched draft instead of leaving it empty
-  @Test
-  fun lateLogEmission_untouchedDraft_followsTheSavedComment() = runTest {
-    val viewModel = loadedViewModel()
-
-    storeComment("Good")
-
-    val state = viewModel.uiState.value
-    assertEquals("Good", state.draft)
-    assertFalse(state.hasUnsavedChanges)
-    assertFalse(state.canSave)
   }
 }
