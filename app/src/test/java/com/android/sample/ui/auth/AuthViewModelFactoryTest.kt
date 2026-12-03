@@ -83,7 +83,7 @@ class AuthViewModelFactoryTest {
 
             override suspend fun updateProfilePictureUrl(
                 userId: String,
-                url: String,
+                url: String?,
             ): Result<Unit> =
                 Result.failure(UnsupportedOperationException("Not needed in this test"))
           }

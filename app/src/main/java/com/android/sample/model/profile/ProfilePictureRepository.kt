@@ -4,11 +4,11 @@ package com.android.sample.model.profile
 /**
  * Provides profile picture storage without exposing Cloud Storage to ViewModels or screens.
  *
- * It only stores the image bytes. Saving the returned URL in the user's [UserProfile] is the job of
- * [ProfileRepository]. Implementations return [Result] so callers can handle failures explicitly
- * without depending on a particular storage SDK.
+ * It only stores and deletes the image files. Saving or clearing the URL in the user's
+ * [UserProfile] is the job of [ProfileRepository]. Implementations return [Result] so callers can
+ * handle failures explicitly without depending on a particular storage SDK.
  */
-fun interface ProfilePictureRepository {
+interface ProfilePictureRepository {
   /**
    * Uploads a new profile picture without overwriting the one at [currentUrl], so that URL keeps
    * working until the caller has saved the new one.
@@ -30,4 +30,17 @@ fun interface ProfilePictureRepository {
       jpegBytes: ByteArray,
       currentUrl: String?,
   ): Result<String>
+
+  /**
+   * Deletes every picture stored for the user, including an older one the profile no longer points
+   * to. Having nothing to delete is a success, so a call that failed halfway can simply be
+   * repeated. The profile is not changed: clearing its URL is the caller's job.
+   *
+   * @param userId stable authentication identifier; it names the stored pictures.
+   * @return [Result.success] once no picture is left; [Result.failure] containing a
+   *   [ProfilePictureException].
+   * @throws kotlinx.coroutines.CancellationException when the coroutine is cancelled. Cancellation
+   *   is propagated rather than converted into a failed [Result].
+   */
+  suspend fun deleteProfilePictures(userId: String): Result<Unit>
 }

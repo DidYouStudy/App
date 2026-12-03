@@ -202,12 +202,12 @@ class ProfileRepositoryFirestore(
    * without its `uid`; that case is reported as [ProfileError.FIRESTORE_FAILURE].
    *
    * @param userId stable authentication identifier and profile document ID.
-   * @param url URL the profile picture can be loaded from.
+   * @param url URL the profile picture can be loaded from, or null for no picture.
    * @return [Result.success] once saved; [Result.failure] containing [ProfileException] with a
    *   stable [ProfileError] category.
    * @throws CancellationException when the coroutine is cancelled.
    */
-  override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> {
+  override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> {
     if (userId.isBlank()) {
       return Result.failure(ProfileException(ProfileError.INVALID_USER_ID))
     }

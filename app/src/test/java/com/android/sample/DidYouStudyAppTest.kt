@@ -24,6 +24,7 @@ import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
@@ -49,6 +50,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.mock
 import org.robolectric.annotation.Config
 
 /** Unit tests for [DidYouStudyApp] covering loading, destination resolution, and logout flow. */
@@ -73,9 +75,7 @@ class DidYouStudyAppTest {
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(profileRepository)
     // Settings needs one, and the real one would start Cloud Storage.
-    ProfilePictureRepositoryProvider.setRepository { _, _, _ ->
-      Result.failure(UnsupportedOperationException("Not needed in this test"))
-    }
+    ProfilePictureRepositoryProvider.setRepository(mock<ProfilePictureRepository>())
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
   }
@@ -344,7 +344,7 @@ class DidYouStudyAppTest {
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.failure(UnsupportedOperationException("Not needed in navigation tests"))
 
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 }
