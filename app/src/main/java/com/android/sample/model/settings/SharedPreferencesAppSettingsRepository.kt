@@ -60,7 +60,9 @@ class SharedPreferencesAppSettingsRepository(
         notificationsEnabled =
             sharedPreferences.getBoolean(KEY_NOTIFICATIONS_ENABLED, defaults.notificationsEnabled),
         reminderLeadMinutes =
-            sharedPreferences.getInt(KEY_REMINDER_LEAD_MINUTES, defaults.reminderLeadMinutes),
+            sharedPreferences
+                .getInt(KEY_REMINDER_LEAD_MINUTES, defaults.reminderLeadMinutes)
+                .coerceAtLeast(0),
         timerSoundEnabled =
             sharedPreferences.getBoolean(KEY_TIMER_SOUND_ENABLED, defaults.timerSoundEnabled),
         timerVibrationEnabled =
