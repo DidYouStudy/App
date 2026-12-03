@@ -334,7 +334,6 @@ fun PreferenceScreenStateless(
             subjects = subjects,
             onAdd = onSubjectAdd,
             onToggle = onSubjectToggle,
-            saveFailed = subjectsSaveFailed,
         )
 
         // Keeps the last row clear of the pinned Save button
@@ -342,14 +341,28 @@ fun PreferenceScreenStateless(
       }
     }
 
-    // Save button
-    WidePillButton(
-        text = stringResource(id = R.string.preferences_save_button),
-        onClick = onSaveClick,
-        testTag = Tags.SAVE_BUTTON,
+    // Save button, with the subjects error right above it so a failure is seen wherever the
+    // student edited the list
+    Column(
         modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.large),
-        enabled = saveEnabled,
-    )
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
+      if (subjectsSaveFailed) {
+        Text(
+            text = stringResource(R.string.preferences_subjects_save_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag(Tags.SUBJECTS_SAVE_ERROR),
+        )
+      }
+      WidePillButton(
+          text = stringResource(id = R.string.preferences_save_button),
+          onClick = onSaveClick,
+          testTag = Tags.SAVE_BUTTON,
+          enabled = saveEnabled,
+      )
+    }
   }
 }
 

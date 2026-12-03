@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -24,9 +26,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
+import com.android.sample.model.event.applyTextLimit
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.theme.Spacing
 
@@ -40,7 +44,6 @@ import com.android.sample.ui.theme.Spacing
  * @param onAdd Called with the typed name when Add is tapped; returns true if the subject was
  *   accepted, in which case the field is cleared.
  * @param onToggle Called with a subject's spelling when its checkbox is tapped.
- * @param saveFailed Whether saving the subjects failed, which shows an error under the list.
  * @param modifier Modifier applied to the section.
  */
 @Composable
@@ -49,11 +52,12 @@ internal fun TrackedSubjectsSection(
     onAdd: (String) -> Boolean,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
-    saveFailed: Boolean = false,
 ) {
   // Survives rotation, like the draft held by the ViewModel.
   var name by rememberSaveable { mutableStateOf("") }
   val limitReached = subjects.size >= MAX_SUBJECTS
+  // Shared by the Add button and the keyboard's Done key; blank input is ignored.
+  val submit = { if (name.isNotBlank() && !limitReached && onAdd(name)) name = "" }
 
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
     SectionLabel(stringResource(R.string.preferences_subjects_label), Tags.SUBJECTS_LABEL)
@@ -70,14 +74,19 @@ internal fun TrackedSubjectsSection(
     ) {
       OutlinedTextField(
           value = name,
-          onValueChange = { name = it.take(MAX_SUBJECT_LENGTH) },
-          placeholder = { Text(stringResource(R.string.preferences_subjects_input_hint)) },
+          onValueChange = {
+            name = applyTextLimit(current = name, newValue = it, limit = MAX_SUBJECT_LENGTH)
+          },
+          // A label (not a placeholder) so TalkBack still reads it once the student has typed.
+          label = { Text(stringResource(R.string.preferences_subjects_input_hint)) },
           singleLine = true,
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { submit() }),
           enabled = !limitReached,
           modifier = Modifier.weight(1f).testTag(Tags.SUBJECT_INPUT),
       )
       FilledTonalButton(
-          onClick = { if (onAdd(name)) name = "" },
+          onClick = submit,
           enabled = name.isNotBlank() && !limitReached,
           modifier = Modifier.testTag(Tags.SUBJECT_ADD_BUTTON),
       ) {
@@ -112,15 +121,6 @@ internal fun TrackedSubjectsSection(
           modifier = Modifier.testTag(Tags.SUBJECTS_COUNTER),
       )
       subjects.forEach { SubjectCard(it, onToggle) }
-    }
-
-    if (saveFailed) {
-      Text(
-          text = stringResource(R.string.preferences_subjects_save_failed),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.error,
-          modifier = Modifier.testTag(Tags.SUBJECTS_SAVE_ERROR),
-      )
     }
   }
 }

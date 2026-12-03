@@ -222,6 +222,56 @@ class ScheduleImportViewModelTest {
     assertTrue(decisions().isDecided("Algebra"))
   }
 
+  /** An ICS file with one event per subject name. */
+  private fun icsWith(subjects: List<String>): String =
+      "BEGIN:VCALENDAR\n" +
+          subjects
+              .mapIndexed { i, s ->
+                "BEGIN:VEVENT\nUID:e$i@x\nSUMMARY:$s\nCATEGORIES:Cours\n" +
+                    "DTSTART;TZID=Europe/Zurich:20261015T080000\nDURATION:PT1H\nEND:VEVENT\n"
+              }
+              .joinToString("") +
+          "END:VCALENDAR"
+
+  @Test
+  fun importSchedule_tracksAtMostFiftySubjects() = runTest {
+    val file = icsWith((1..60).map { "Subject %02d".format(it) })
+
+    viewModel.importSchedule { ByteArrayInputStream(file.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(60), viewModel.state.value)
+    assertEquals(MAX_SUBJECTS, decisions().decidedCount)
+  }
+
+  @Test
+  fun importSchedule_onlyFillsTheRoomLeftByEarlierDecisions() = runTest {
+    trackedSubjects.saveDecisions(
+        "user-1",
+        (1..48).associate { "Old $it" to true },
+    )
+
+    viewModel.importSchedule {
+      ByteArrayInputStream(icsWith(listOf("A", "B", "C", "D")).toByteArray())
+    }
+
+    awaitSettled()
+    assertEquals(MAX_SUBJECTS, decisions().decidedCount)
+    assertTrue(decisions().isDecided("A"))
+    assertTrue(decisions().isDecided("B"))
+    assertFalse(decisions().isDecided("C"))
+  }
+
+  @Test
+  fun importSchedule_skipsSubjectNamesLongerThanTheLimit() = runTest {
+    val file = icsWith(listOf("x".repeat(MAX_SUBJECT_LENGTH + 1), "Algebra"))
+
+    viewModel.importSchedule { ByteArrayInputStream(file.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(listOf("Algebra"), decisions().trackedSubjects)
+  }
+
   @Test
   fun importSchedule_failedImport_savesNothing() = runTest {
     viewModel.importSchedule { ByteArrayInputStream("nope".toByteArray()) }

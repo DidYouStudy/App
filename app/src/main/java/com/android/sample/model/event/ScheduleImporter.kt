@@ -108,7 +108,7 @@ class ScheduleImporter(
     fun distinctSubjects(events: List<PersonalEvent>): List<String> =
         events
             .mapNotNull { it.details.subject?.trim()?.takeIf(String::isNotEmpty) }
-            .distinctBy { it.lowercase(Locale.ROOT) }
+            .distinctBy(SubjectCatalogFirestoreMapper::key)
             .sortedWith(compareBy { it.lowercase(Locale.ROOT) })
 
     /**

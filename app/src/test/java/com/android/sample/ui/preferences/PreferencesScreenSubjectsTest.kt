@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -146,6 +147,27 @@ class PreferencesScreenSubjectsTest {
   }
 
   @Test
+  fun addSubject_viaTheKeyboardDoneKey() {
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput("Algebra")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performImeAction()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).performScrollTo().assertIsOn()
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+  }
+
+  @Test
+  fun doneKeyOnBlankInput_addsNothing() {
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput("  ")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performImeAction()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertDoesNotExist()
+  }
+
+  @Test
   fun addSubject_enablesAddOnlyForNonBlankInput() {
     launch()
     val input = composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT)
@@ -233,9 +255,10 @@ class PreferencesScreenSubjectsTest {
 
     composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
 
+    // The error sits above the pinned Save button, so no scrolling is needed to see it.
     composeTestRule
         .onNodeWithTag(Tags.SUBJECTS_SAVE_ERROR)
-        .performScrollTo()
+        .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.preferences_subjects_save_failed))
     composeTestRule.onNodeWithTag(Tags.subjectCard("Chemistry")).assertExists()
     assertEquals(0, saved)

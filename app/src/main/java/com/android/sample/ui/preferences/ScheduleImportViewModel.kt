@@ -80,7 +80,8 @@ class ScheduleImportViewModel(
 
   /**
    * Saves the subjects of [summary] that have no decision yet as tracked, leaving earlier decisions
-   * (including subjects the student unticked) untouched.
+   * (including subjects the student unticked) untouched. At most [MAX_SUBJECTS] subjects end up
+   * decided and names longer than [MAX_SUBJECT_LENGTH] are skipped; those stay undecided.
    *
    * Best effort: if the current decisions cannot be read nothing is written (saving blind could
    * overwrite a choice), and a failed write is only logged, since the events are already imported
@@ -93,7 +94,10 @@ class ScheduleImportViewModel(
           Log.w(TAG, "Could not read subject decisions after import", it)
           return
         }
-    val undecided = decisions.undecided(summary.subjects)
+    // A file is the easiest way to send many subjects: respect the same limits as the manual add.
+    val room = (MAX_SUBJECTS - decisions.decidedCount).coerceAtLeast(0)
+    val undecided =
+        decisions.undecided(summary.subjects).filter { it.length <= MAX_SUBJECT_LENGTH }.take(room)
     if (undecided.isEmpty()) return
     trackedSubjectRepository.saveDecisions(ownerId, undecided.associateWith { true }).onFailure {
       Log.w(TAG, "Could not track the imported subjects", it)

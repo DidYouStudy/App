@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
 internal const val MAX_SUBJECTS = 50
 
 /** Longest subject name accepted when adding a subject by hand. */
-internal const val MAX_SUBJECT_LENGTH = 100
+internal const val MAX_SUBJECT_LENGTH = EventTextLimits.SUBJECT
 
 /** One row of the "Choose subjects to track" section: a subject and whether it is tracked. */
 data class TrackedSubjectItem(val spelling: String, val tracked: Boolean)

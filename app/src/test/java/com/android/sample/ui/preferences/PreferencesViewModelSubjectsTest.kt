@@ -270,6 +270,42 @@ class PreferencesViewModelSubjectsTest {
   }
 
   @Test
+  fun updatePreferences_whenPreferencesFailAfterSubjectsWereSaved_keepsSubjectsAndEdits() =
+      runTest {
+        `when`(preferences.savePreferences(any()))
+            .thenReturn(Result.failure(IllegalStateException("boom")))
+        tracked.saveDecisions(userId, mapOf("Algebra" to true))
+        val vm = viewModel()
+        vm.toggleSubject("Algebra")
+        var saved = 0
+
+        vm.updatePreferences(UserPreferences(userId = userId)) { saved++ }
+
+        // The subjects are already stored, the screen shows the error, and the draft is kept.
+        assertFalse(stored().isTracked("Algebra"))
+        assertEquals(PreferencesUiState.Error(PreferencesError.SAVE_FAILED), vm.uiState.value)
+        assertEquals(0, saved)
+        assertEquals(listOf("Algebra" to false), vm.items())
+        assertTrue(vm.hasSubjectChanges.value)
+        assertFalse(vm.subjectsSaveFailed.value)
+      }
+
+  @Test
+  fun subjects_draftSurvivesAnImportThatTracksNewSubjects() = runTest {
+    tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    val vm = viewModel()
+    vm.toggleSubject("Algebra")
+
+    // An import on the same screen tracks Physics in the repository.
+    tracked.saveDecisions(userId, mapOf("Physics" to true))
+
+    assertEquals(listOf("Algebra" to false, "Physics" to true), vm.items())
+    vm.updatePreferences(UserPreferences(userId = userId))
+    assertFalse(stored().isTracked("Algebra"))
+    assertTrue(stored().isTracked("Physics"))
+  }
+
+  @Test
   fun editingAgainAfterAFailedSave_clearsTheError() = runTest {
     val failing =
         object : TrackedSubjectRepository by tracked {
