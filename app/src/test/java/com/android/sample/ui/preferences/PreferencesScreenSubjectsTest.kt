@@ -1,0 +1,274 @@
+// Co-authored-by: Claude Opus 5.5
+package com.android.sample.ui.preferences
+
+import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.R
+import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectError
+import com.android.sample.model.subject.TrackedSubjectException
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.ui.auth.TestAuthRepository
+import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.mockito.kotlin.any
+
+/** Checks the "Choose subjects to track" section of [PreferencesScreen]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+class PreferencesScreenSubjectsTest {
+  @get:Rule val composeTestRule = createComposeRule()
+
+  private val context = ApplicationProvider.getApplicationContext<Context>()
+  private val userId = "user-1"
+  private lateinit var tracked: InMemoryTrackedSubjectRepository
+  private var saved = 0
+
+  @Before
+  fun setUp() = runTest {
+    Dispatchers.setMain(UnconfinedTestDispatcher())
+    tracked = InMemoryTrackedSubjectRepository()
+    saved = 0
+  }
+
+  @After
+  fun tearDown() {
+    Dispatchers.resetMain()
+  }
+
+  /** Opens the screen in edit mode, where Save only enables once something changed. */
+  private fun launch(subjects: TrackedSubjectRepository = tracked) {
+    val preferences = mock(PreferencesRepository::class.java)
+    runBlocking {
+      `when`(preferences.getPreferences(userId))
+          .thenReturn(Result.success(UserPreferences(userId = userId)))
+      `when`(preferences.savePreferences(any())).thenReturn(Result.success(Unit))
+    }
+    val auth = TestAuthRepository()
+    auth.currentUser.value = UserAccount(userId, null, null, null)
+    val viewModel = PreferencesViewModel(preferences, auth, subjects)
+    composeTestRule.setContent {
+      PreferencesScreen(
+          viewModel = viewModel,
+          onImportClick = {},
+          onAddLocationClick = {},
+          onSaved = { saved++ },
+          onBack = {},
+      )
+    }
+  }
+
+  /**
+   * Scrolls to the node and triggers its click action. The pinned Save button overlaps the bottom
+   * of the scrolled content, so a touch at the node's position could land on Save instead.
+   */
+  private fun SemanticsNodeInteraction.activate() =
+      performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+  private fun addSubject(name: String) {
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput(name)
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).activate()
+  }
+
+  private fun counter(tracked: Int, total: Int) =
+      context.resources.getQuantityString(
+          R.plurals.preferences_subjects_counter,
+          total,
+          tracked,
+          total,
+      )
+
+  @Test
+  fun emptyState_showsHeadingSubtitleAndAddRowButNoCards() {
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_LABEL).performScrollTo().assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(Tags.SUBJECTS_LABEL)
+        .assertTextEquals(context.getString(R.string.preferences_subjects_label))
+    composeTestRule
+        .onNodeWithTag(Tags.SUBJECTS_SUBTITLE)
+        .assertTextEquals(context.getString(R.string.preferences_subjects_subtitle))
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertDoesNotExist()
+  }
+
+  @Test
+  fun addSubject_showsATrackedCardAndUpdatesTheCounter() {
+    launch()
+
+    addSubject("Algebra")
+
+    composeTestRule
+        .onNodeWithTag(Tags.subjectCard("Algebra"))
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertIsOn()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(1, 1))
+    // The field was cleared, so there is nothing left to add.
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+  }
+
+  @Test
+  fun addSubject_viaTheKeyboardDoneKey() {
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput("Algebra")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performImeAction()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).performScrollTo().assertIsOn()
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+  }
+
+  @Test
+  fun doneKeyOnBlankInput_addsNothing() {
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput("  ")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performImeAction()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertDoesNotExist()
+  }
+
+  @Test
+  fun addSubject_enablesAddOnlyForNonBlankInput() {
+    launch()
+    val input = composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT)
+
+    input.performScrollTo().performTextInput("   ")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+    input.performTextInput("Algebra")
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsEnabled()
+  }
+
+  @Test
+  fun untickingASubject_showsNotTrackedAndUpdatesTheCounter() = runTest {
+    tracked.saveDecisions(userId, mapOf("Algebra" to true, "Biology" to true))
+    launch()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).performScrollTo()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(2, 2))
+    val notTracked = context.getString(R.string.preferences_subjects_not_tracked)
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(1, 2))
+    composeTestRule.onNodeWithText(notTracked).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(2, 2))
+    composeTestRule.onNodeWithText(notTracked).assertDoesNotExist()
+  }
+
+  @Test
+  fun edits_areNotStoredUntilSaveIsTapped() = runTest {
+    tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).activate()
+    addSubject("Chemistry")
+
+    val before = tracked.observeDecisions(userId).first().getOrThrow()
+    assertTrue(before.isTracked("Algebra"))
+    assertFalse(before.isDecided("Chemistry"))
+    assertEquals(0, saved)
+  }
+
+  @Test
+  fun save_persistsTheSubjectsAndCallsOnSaved() = runTest {
+    tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    launch()
+    // Nothing changed yet, so Save is disabled in edit mode.
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).activate()
+    addSubject("Chemistry")
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+
+    val after = tracked.observeDecisions(userId).first().getOrThrow()
+    assertFalse(after.isTracked("Algebra"))
+    assertTrue(after.isTracked("Chemistry"))
+    assertEquals(1, saved)
+  }
+
+  @Test
+  fun atFiftySubjects_addIsDisabledWithAMessage_butSubjectsCanStillBeToggled() = runTest {
+    tracked.saveDecisions(userId, (1..MAX_SUBJECTS).associate { "Subject $it" to true })
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_LIMIT_MESSAGE).performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(50, 50))
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Subject 7")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(49, 50))
+  }
+
+  @Test
+  fun save_whenSubjectsFail_showsAnErrorAndStaysOpenWithTheDraft() = runTest {
+    val failing =
+        object : TrackedSubjectRepository by tracked {
+          override suspend fun saveDecisions(ownerId: String, decisions: Map<String, Boolean>) =
+              Result.failure<Unit>(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE))
+        }
+    launch(failing)
+    addSubject("Chemistry")
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+
+    // The error sits above the pinned Save button, so no scrolling is needed to see it.
+    composeTestRule
+        .onNodeWithTag(Tags.SUBJECTS_SAVE_ERROR)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.preferences_subjects_save_failed))
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Chemistry")).assertExists()
+    assertEquals(0, saved)
+  }
+
+  @Test
+  fun preview_showsTheSectionWithItsSubjects() {
+    composeTestRule.setContent { TrackedSubjectsSectionPreview() }
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_LABEL).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).assertIsDisplayed()
+  }
+}

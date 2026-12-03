@@ -25,6 +25,11 @@ import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UsernamePolicy
+import com.android.sample.model.settings.AppSettings
+import com.android.sample.model.settings.AppSettingsRepository
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
+import com.android.sample.model.settings.InMemoryAppSettingsRepository
+import com.android.sample.model.settings.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,12 +44,15 @@ import kotlinx.coroutines.launch
  *   the translated default name.
  * @property profilePictureUrl URL of the picture the user uploaded, or null without one.
  * @property isLoading Whether the profile is still loading.
- * @property isUploadingPicture Whether a newly picked profile picture is being prepared, uploaded
- *   and saved.
+ * @property isUploadingPicture Whether the profile picture is being changed: a new one prepared,
+ *   uploaded and saved, or the current one removed.
  * @property error Failure to report to the user, or null when there is none.
  * @property usernameEdit State of the "Edit username" dialog, or null while it is closed.
  * @property isOffline Whether the device has no connection; the screen then shows the offline
  *   banner. Always false when the ViewModel has no connectivity observer.
+ * @property email Google email of the signed-in user, or null when nobody is signed in or the
+ *   account has no email.
+ * @property appSettings Current device-local app settings (theme, reminders and timer feedback).
  */
 data class SettingsUiState(
     val username: String? = null,
@@ -54,21 +62,27 @@ data class SettingsUiState(
     val error: SettingsError? = null,
     val usernameEdit: UsernameEditState? = null,
     val isOffline: Boolean = false,
+    val email: String? = null,
+    val appSettings: AppSettings = AppSettings(),
 )
 
 /**
  * Manages Settings screen state by observing the authenticated user and fetching their profile.
  *
- * Exposes profile information and actions like signing out and changing the profile picture. The
- * username falls back to Google Auth values when the profile has none; the picture is only the one
- * saved in the profile, never the Google account photo. [connectivityObserver] drives
+ * Exposes profile information and actions like signing out and changing or removing the profile
+ * picture. The username falls back to Google Auth values when the profile has none; the picture is
+ * only the one saved in the profile, never the Google account photo. [connectivityObserver] drives
  * [SettingsUiState.isOffline] while [uiState] has a collector; with the default null nothing is
- * observed and the screen never shows the offline banner.
+ * observed and the screen never shows the offline banner.The device-local app settings are read
+ * from and written to [appSettingsRepository], and the signed-in user's email is exposed alongside
+ * them.
  *
  * @param authRepository source of the signed-in user.
- * @param profileRepository reads the profile and saves the new picture URL in it.
- * @param profilePictureRepository stores the picture and returns the URL it can be loaded from.
+ * @param profileRepository reads the profile and saves or clears the picture URL in it.
+ * @param profilePictureRepository stores and deletes the picture files.
  * @param imageCompressor turns a picked image into a small JPEG before the upload.
+ * @param connectivityObserver reports whether the device is online, or null to skip the banner.
+ * @param appSettingsRepository device-local settings (theme, reminders and timer feedback).
  */
 class SettingsViewModel(
     private val authRepository: AuthRepository,
@@ -76,9 +90,13 @@ class SettingsViewModel(
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository = InMemoryAppSettingsRepository(),
 ) : ViewModel() {
 
-  private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
+  private val _uiState =
+      MutableStateFlow(
+          SettingsUiState(isLoading = true, appSettings = appSettingsRepository.settings.value)
+      )
   val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
   /** ID of the signed-in user, or null when nobody is signed in; target of username changes. */
@@ -91,6 +109,7 @@ class SettingsViewModel(
 
   init {
     observeConnectivityWhileObserved()
+    observeAppSettings()
     viewModelScope.launch {
       try {
         authRepository.currentUser.collect { userAccount ->
@@ -99,10 +118,17 @@ class SettingsViewModel(
           if (userAccount == null) {
             observedUserId = null
             // Keep the connectivity indication: it does not depend on who is signed in.
-            _uiState.value =
-                SettingsUiState(isLoading = false, isOffline = _uiState.value.isOffline)
+            _uiState.update {
+              SettingsUiState(
+                  isLoading = false,
+                  isOffline = it.isOffline,
+                  appSettings = it.appSettings,
+              )
+            }
             return@collect
           }
+
+          _uiState.update { it.copy(email = userAccount.email) }
 
           val profileResult = profileRepository.getProfile(userAccount.uid)
           val profile = profileResult.getOrNull()
@@ -116,7 +142,7 @@ class SettingsViewModel(
           val pictureUrl = profile?.profilePictureUrl?.takeIf { it.isNotBlank() }
 
           // Another account replacing the shown one does not inherit its picture upload: that
-          // upload's result is discarded when it arrives (see onPictureSelected), so the indicator
+          // upload's result is discarded when it arrives (see changePicture), so the indicator
           // must not wait for it. The first account seen is not a replacement: a pick made before
           // the profile loaded is still its own.
           val previousUserId = observedUserId
@@ -127,6 +153,7 @@ class SettingsViewModel(
             it.copy(
                 username = username,
                 profilePictureUrl = pictureUrl,
+                email = userAccount.email,
                 isLoading = false,
                 isUploadingPicture = it.isUploadingPicture && !accountReplaced,
                 error = null,
@@ -142,6 +169,38 @@ class SettingsViewModel(
       }
     }
   }
+
+  /** Keeps [SettingsUiState.appSettings] in sync with the [appSettingsRepository]. */
+  private fun observeAppSettings() {
+    viewModelScope.launch {
+      appSettingsRepository.settings.collect { settings ->
+        _uiState.update { it.copy(appSettings = settings) }
+      }
+    }
+  }
+
+  /** Saves the appearance chosen by the user; the whole app follows it immediately. */
+  fun onThemeModeChange(mode: ThemeMode) = appSettingsRepository.setThemeMode(mode)
+
+  /** Saves whether study-session reminders are turned on. */
+  fun onNotificationsEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setNotificationsEnabled(enabled)
+
+  /**
+   * Saves how many minutes before a session the reminder is due.
+   *
+   * @param minutes Lead time in minutes; 0 means at the start.
+   */
+  fun onReminderLeadMinutesChange(minutes: Int) =
+      appSettingsRepository.setReminderLeadMinutes(minutes)
+
+  /** Saves whether the study timer plays a sound when it ends. */
+  fun onTimerSoundEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerSoundEnabled(enabled)
+
+  /** Saves whether the device vibrates when the study timer ends. */
+  fun onTimerVibrationEnabledChange(enabled: Boolean) =
+      appSettingsRepository.setTimerVibrationEnabled(enabled)
 
   /**
    * Tracks whether the device is offline, only while the UI state has an active observer.
@@ -192,16 +251,63 @@ class SettingsViewModel(
    * @param uri location of the picked image, or null when nothing was picked.
    */
   fun onPictureSelected(uri: String?) {
-    if (uri == null || _uiState.value.isUploadingPicture) return
+    if (uri == null) return
+    changePicture(SettingsError.UPLOAD_PICTURE_FAILED) { userId -> uploadPicture(userId, uri) }
+  }
+
+  /**
+   * Removes the signed-in user's profile picture; to be called once the user has confirmed it.
+   *
+   * The state's [SettingsUiState.profilePictureUrl] becomes null once the files are deleted and the
+   * profile is cleared. Does nothing while a picture change is still running. Any failure is
+   * reported as [SettingsError.REMOVE_PICTURE_FAILED] and the URL is kept, so calling this again
+   * finishes the removal. Going offline, the time limit and account changes are handled as in
+   * [onPictureSelected].
+   */
+  fun onRemovePicture() {
+    changePicture(SettingsError.REMOVE_PICTURE_FAILED) { userId ->
+      // On success the state shows no picture.
+      removePicture(userId).map { null }
+    }
+  }
+
+  /**
+   * Runs [change], a write to the signed-in user's profile picture, while the state shows it as in
+   * progress. Does nothing while a previous change is still running.
+   *
+   * The write is bounded by [runOnlineWrite], so it also fails when the device goes offline or it
+   * takes too long. Any failure, whether returned or thrown, is reported as [failureError] and the
+   * previous URL is kept; so is it when nobody is signed in. If the signed-in account changes
+   * during the write, the result belongs to the previous user and is not written to the state.
+   *
+   * @param failureError the error shown when the change fails.
+   * @param change the write for the given user ID; returns the URL the state shows once it
+   *   succeeds, or null for no picture.
+   */
+  private fun changePicture(
+      failureError: SettingsError,
+      change: suspend (userId: String) -> Result<String?>,
+  ) {
+    if (_uiState.value.isUploadingPicture) return
     val userId = authRepository.currentUserId
     if (userId == null) {
-      _uiState.update { it.copy(error = SettingsError.UPLOAD_PICTURE_FAILED) }
+      _uiState.update { it.copy(error = failureError) }
       return
     }
     _uiState.update { it.copy(isUploadingPicture = true) }
     viewModelScope.launch {
-      // Bounded, so an offline or stalled upload cannot keep the spinner running.
-      val result = runOnlineWrite(connectivityObserver) { uploadPicture(userId, uri) }
+      // Bounded, so an offline or stalled write cannot keep the spinner running.
+      val result =
+          runOnlineWrite(connectivityObserver) {
+            try {
+              change(userId)
+            } catch (exception: CancellationException) {
+              throw exception
+            } catch (exception: Exception) {
+              // The steps should return their failures; one that throws must not crash the app.
+              Result.failure(exception)
+            }
+          }
       // Users see only the translated message; the cause goes to the log for debugging.
       result.exceptionOrNull()?.let { Log.w(TAG, "Failed to change the profile picture", it) }
       if (authRepository.currentUserId != userId) return@launch
@@ -210,9 +316,7 @@ class SettingsViewModel(
             onSuccess = { url ->
               state.copy(profilePictureUrl = url, isUploadingPicture = false, error = null)
             },
-            onFailure = {
-              state.copy(isUploadingPicture = false, error = SettingsError.UPLOAD_PICTURE_FAILED)
-            },
+            onFailure = { state.copy(isUploadingPicture = false, error = failureError) },
         )
       }
     }
@@ -225,32 +329,46 @@ class SettingsViewModel(
    *
    * @param userId authentication ID of the user whose picture is replaced.
    * @param uri location of the picked image.
-   * @return the new picture URL, or the failure of a step, whether returned or thrown.
+   * @return the new picture URL, or the failure a step returned; what a step throws is left to
+   *   [changePicture].
    * @throws CancellationException when the coroutine is cancelled, also by the time limit.
    */
   private suspend fun uploadPicture(userId: String, uri: String): Result<String> {
-    return try {
-      val jpegBytes =
-          imageCompressor.compress(uri).getOrElse {
-            return Result.failure(it)
-          }
-      // By userId, not from the screen, which may show another account by now.
-      val profile =
-          profileRepository.getProfile(userId).getOrElse {
-            return Result.failure(it)
-          }
-      val currentUrl = profile?.profilePictureUrl
-      val url =
-          profilePictureRepository.uploadProfilePicture(userId, jpegBytes, currentUrl).getOrElse {
-            return Result.failure(it)
-          }
-      profileRepository.updateProfilePictureUrl(userId, url).map { url }
-    } catch (exception: CancellationException) {
-      throw exception
-    } catch (exception: Exception) {
-      // The steps should return their failures; one that throws must not crash the app.
-      Result.failure(exception)
+    val jpegBytes =
+        imageCompressor.compress(uri).getOrElse {
+          return Result.failure(it)
+        }
+    // By userId, not from the screen, which may show another account by now.
+    val profile =
+        profileRepository.getProfile(userId).getOrElse {
+          return Result.failure(it)
+        }
+    val currentUrl = profile?.profilePictureUrl
+    val url =
+        profilePictureRepository.uploadProfilePicture(userId, jpegBytes, currentUrl).getOrElse {
+          return Result.failure(it)
+        }
+    return profileRepository.updateProfilePictureUrl(userId, url).map { url }
+  }
+
+  /**
+   * Deletes the stored pictures, then clears the URL in the profile, stopping at the first failure.
+   *
+   * The files go first. If clearing the URL then fails, the profile still points to a deleted file,
+   * which screens show as their fallback. Calling this again finishes the removal, because deleting
+   * files that are already gone succeeds.
+   *
+   * @param userId authentication ID of the user whose picture is removed.
+   * @return success once both are done, or the failure a step returned; what a step throws is left
+   *   to [changePicture].
+   * @throws CancellationException when the coroutine is cancelled, also by the time limit.
+   */
+  private suspend fun removePicture(userId: String): Result<Unit> {
+    profilePictureRepository.deleteProfilePictures(userId).getOrElse {
+      return Result.failure(it)
     }
+    // A null URL is how a profile says it has no picture, as when it was created.
+    return profileRepository.updateProfilePictureUrl(userId, null)
   }
 
   /** Opens the "Edit username" dialog pre-filled with the current username. */
@@ -353,13 +471,14 @@ class SettingsViewModel(
   }
 }
 
-/** Supplies an injected repository when Android creates the settings ViewModel. */
+/** Supplies the injected repositories when Android creates the settings ViewModel. */
 class SettingsViewModelFactory(
     private val authRepository: AuthRepository,
     private val profileRepository: ProfileRepository,
     private val profilePictureRepository: ProfilePictureRepository,
     private val imageCompressor: ImageCompressor,
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val appSettingsRepository: AppSettingsRepository,
 ) : ViewModelProvider.Factory {
   /**
    * Creates a SettingsViewModel and rejects unrelated ViewModel types rather than casting blindly.
@@ -375,6 +494,7 @@ class SettingsViewModelFactory(
         profilePictureRepository,
         imageCompressor,
         connectivityObserver,
+        appSettingsRepository,
     )
         as T
   }
@@ -396,6 +516,7 @@ fun settingsViewModel(): SettingsViewModel {
               profilePictureRepository = ProfilePictureRepositoryProvider.getRepository(context),
               connectivityObserver = connectivityObserver,
               imageCompressor = AndroidImageCompressor(context),
+              appSettingsRepository = AppSettingsRepositoryProvider.getRepository(context),
           )
   )
 }

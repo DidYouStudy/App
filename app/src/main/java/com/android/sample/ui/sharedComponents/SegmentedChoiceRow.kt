@@ -68,6 +68,9 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
  * @param role Accessibility role assigned to each option (e.g. [Role.RadioButton] or
  *   [Role.Checkbox]).
  * @param modifier Modifier applied to the row.
+ * @param height Height of each segment choice.
+ * @param itemWidth Optional fixed width for each item. When set, the row scrolls horizontally.
+ * @param enabled Whether the items can be selected; when false, taps are ignored.
  * @param height Minimum height of each segment choice.
  * @param itemWidth Optional minimum width for each item. When set, the row scrolls horizontally.
  */
@@ -82,6 +85,7 @@ fun <T> SegmentedChoiceRow(
     modifier: Modifier = Modifier,
     height: Dp = Dimens.preferencesChoiceHeight,
     itemWidth: Dp? = null,
+    enabled: Boolean = true,
 ) {
   Row(
       modifier =
@@ -104,6 +108,7 @@ fun <T> SegmentedChoiceRow(
                   )
                   .selectable(
                       selected = selected,
+                      enabled = enabled,
                       role = role,
                       onClick = { onClick(item) },
                   )

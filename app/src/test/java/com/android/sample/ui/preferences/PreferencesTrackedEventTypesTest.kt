@@ -36,6 +36,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
@@ -87,7 +88,7 @@ class PreferencesTrackedEventTypesTest {
     repository = RecordingPreferencesRepository(UserPreferences(userId = userId))
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    viewModel = PreferencesViewModel(repository, authRepository)
+    viewModel = PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
   @After
@@ -273,7 +274,8 @@ class PreferencesTrackedEventTypesTest {
         )
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    val vmWithDuplicates = PreferencesViewModel(repoWithDuplicates, authRepository)
+    val vmWithDuplicates =
+        PreferencesViewModel(repoWithDuplicates, authRepository, InMemoryTrackedSubjectRepository())
 
     composeTestRule.setContent {
       PreferencesScreen(

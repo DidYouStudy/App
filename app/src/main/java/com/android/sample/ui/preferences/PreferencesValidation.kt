@@ -14,15 +14,18 @@ import com.android.sample.model.preferences.UserPreferences
  * @param draft Preferences currently selected on screen.
  * @param original Preferences the screen was loaded with.
  * @param isEditing True when editing existing preferences rather than onboarding.
+ * @param hasOtherChanges True when something outside [UserPreferences] changed (the subject list),
+ *   which also counts as a change in edit mode.
  * @return True if Save should be enabled.
  */
 internal fun canSavePreferences(
     draft: UserPreferences,
     original: UserPreferences,
     isEditing: Boolean,
+    hasOtherChanges: Boolean = false,
 ): Boolean {
   if (draft.preferredStudyTimes.isEmpty()) return false
-  return !isEditing || hasChanges(draft, original)
+  return !isEditing || hasOtherChanges || hasChanges(draft, original)
 }
 
 /**

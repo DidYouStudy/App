@@ -63,6 +63,18 @@ class PreferencesValidationTest {
   }
 
   @Test
+  fun editingAllowsSavingWhenOnlyOtherChangesExist() {
+    assertTrue(canSavePreferences(original, original, isEditing = true, hasOtherChanges = true))
+  }
+
+  @Test
+  fun otherChangesDoNotAllowSavingWithoutStudyTime() {
+    val draft = original.copy(preferredStudyTimes = emptyList())
+
+    assertFalse(canSavePreferences(draft, original, isEditing = true, hasOtherChanges = true))
+  }
+
+  @Test
   fun onboardingAllowsEmptyTrackedEventTypes() {
     val draft = original.copy(trackedEventTypes = emptyList())
 
