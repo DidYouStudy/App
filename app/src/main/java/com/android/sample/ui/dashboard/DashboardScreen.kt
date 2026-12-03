@@ -6,6 +6,7 @@
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.dashboard
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +19,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,6 +106,7 @@ fun DashboardScreen(
       onPauseTracking = viewModel::pauseRecording,
       onEndEvent = viewModel::endEvent,
       onToggleTask = viewModel::toggleTask,
+      onActionErrorShown = viewModel::clearActionError,
       isOffline = isOffline,
   )
 }
@@ -120,6 +125,8 @@ fun DashboardScreen(
  * @param onPauseTracking invoked when pausing time tracking for an event.
  * @param onEndEvent invoked when ending an event.
  * @param onToggleTask invoked when toggling task completion status.
+ * @param onActionErrorShown invoked after an action error snackbar has finished displaying.
+ * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
  */
 @Composable
@@ -136,11 +143,27 @@ fun DashboardScreen(
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
+    onActionErrorShown: () -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
 ) {
   var pendingEndEventId by remember { mutableStateOf<String?>(null) }
+  val actionErrorMessage = uiState.actionError?.let { stringResource(it.toMessageRes()) }
+
+  LaunchedEffect(uiState.actionError, actionErrorMessage) {
+    if (uiState.actionError != null && actionErrorMessage != null) {
+      snackbarHostState.showSnackbar(actionErrorMessage)
+      onActionErrorShown()
+    }
+  }
 
   Scaffold(
+      snackbarHost = {
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.testTag(DashboardContentTestTags.ACTION_ERROR_SNACKBAR),
+        )
+      },
       topBar = {
         MainTopAppBar(
             isOffline = isOffline,
@@ -245,6 +268,16 @@ fun DashboardScreen(
     )
   }
 }
+
+/** Maps a [DashboardActionError] to its localized user-facing string resource. */
+@StringRes
+private fun DashboardActionError.toMessageRes(): Int =
+    when (this) {
+      DashboardActionError.START_RECORDING_FAILED -> R.string.dashboard_error_start_recording
+      DashboardActionError.PAUSE_RECORDING_FAILED -> R.string.dashboard_error_pause_recording
+      DashboardActionError.END_EVENT_FAILED -> R.string.dashboard_error_end_event
+      DashboardActionError.SAVE_TASKS_FAILED -> R.string.dashboard_error_save_tasks
+    }
 
 @Preview(showBackground = true)
 @Composable

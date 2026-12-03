@@ -21,6 +21,7 @@ object DashboardContentTestTags {
   const val ERROR_CONTAINER = "dashboard_errorContainer"
   const val ERROR_TEXT = "dashboard_errorText"
   const val RETRY_BUTTON = "dashboard_retryButton"
+  const val ACTION_ERROR_SNACKBAR = "dashboard_actionErrorSnackbar"
 
   const val CURRENT_EVENT_CARD_SECTION = "dashboard_currentEventCardSection"
   const val CURRENT_EVENT_TITLE = "dashboard_currentEventTitle"

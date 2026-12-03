@@ -8,11 +8,13 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -46,6 +48,7 @@ import java.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -512,6 +515,53 @@ class DashboardScreenTest {
     assertNull(endedEventId)
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
+  }
+
+  /** Every DashboardActionError displays its localized message in the snackbar and clears it. */
+  @Test
+  fun actionError_displaysLocalizedSnackbarMessageAndClearsOnDismiss() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val cases =
+        listOf(
+            DashboardActionError.START_RECORDING_FAILED to R.string.dashboard_error_start_recording,
+            DashboardActionError.PAUSE_RECORDING_FAILED to R.string.dashboard_error_pause_recording,
+            DashboardActionError.END_EVENT_FAILED to R.string.dashboard_error_end_event,
+            DashboardActionError.SAVE_TASKS_FAILED to R.string.dashboard_error_save_tasks,
+        )
+
+    var actionError by mutableStateOf<DashboardActionError?>(null)
+    var clearedCount = 0
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(isLoading = false, actionError = actionError),
+          navigationActions = null,
+          onActionErrorShown = {
+            clearedCount++
+            actionError = null
+          },
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.autoAdvance = false
+
+    cases.forEachIndexed { index, (error, messageRes) ->
+      Snapshot.withMutableSnapshot { actionError = error }
+      composeTestRule.mainClock.advanceTimeByFrame()
+      composeTestRule.mainClock.advanceTimeBy(500)
+      composeTestRule.mainClock.advanceTimeBy(500)
+
+      composeTestRule
+          .onNodeWithTag(DashboardContentTestTags.ACTION_ERROR_SNACKBAR)
+          .assertIsDisplayed()
+      composeTestRule.onNodeWithText(context.getString(messageRes)).assertIsDisplayed()
+
+      composeTestRule.mainClock.advanceTimeBy(5_000)
+      composeTestRule.mainClock.advanceTimeByFrame()
+      assertTrue(
+          "Expected onActionErrorShown after snackbar timeout for $error",
+          clearedCount == index + 1,
+      )
+    }
   }
 
   private class FakePreferencesRepository : PreferencesRepository {
