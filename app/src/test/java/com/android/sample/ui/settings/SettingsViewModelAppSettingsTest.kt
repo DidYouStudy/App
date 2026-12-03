@@ -6,10 +6,12 @@ import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
+import com.android.sample.model.profile.UserProfile
 import com.android.sample.model.settings.AppSettings
 import com.android.sample.model.settings.AppSettingsRepository
 import com.android.sample.model.settings.InMemoryAppSettingsRepository
 import com.android.sample.model.settings.ThemeMode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
@@ -64,14 +67,6 @@ class SettingsViewModelAppSettingsTest {
   // ---------------------------------------------------------------------------
   // Exposed settings
   // ---------------------------------------------------------------------------
-
-  @Test
-  fun uiStateDefaultsHaveNoEmailAndDefaultSettings() {
-    val state = SettingsUiState()
-
-    assertNull(state.email)
-    assertEquals(AppSettings(), state.appSettings)
-  }
 
   @Test
   fun exposesTheDefaultSettingsInitially() {
@@ -231,6 +226,38 @@ class SettingsViewModelAppSettingsTest {
 
     currentUser.value = null
     assertNull(viewModel.uiState.value.email)
+  }
+
+  /** Shows the new account's email without waiting for its profile lookup. */
+  @Test
+  fun emailUpdatesWhileTheNewAccountProfileIsLoading() = runTest {
+    whenever(profileRepository.getProfile(USER_ID)).thenReturn(Result.success(null))
+    val pendingProfile = CompletableDeferred<Result<UserProfile?>>()
+    whenever(profileRepository.getProfile(OTHER_USER_ID)).doSuspendableAnswer {
+      pendingProfile.await()
+    }
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    val viewModel = createViewModel()
+
+    currentUser.value = UserAccount(OTHER_USER_ID, OTHER_EMAIL, "Bob", null)
+
+    assertEquals(OTHER_EMAIL, viewModel.uiState.value.email)
+
+    pendingProfile.complete(Result.success(null))
+  }
+
+  /** Keeps the auth email visible if loading the profile throws. */
+  @Test
+  fun emailRemainsAvailableWhenProfileLookupThrows() = runTest {
+    whenever(profileRepository.getProfile(USER_ID)).doSuspendableAnswer {
+      throw IllegalStateException("Profile lookup failed")
+    }
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+
+    val viewModel = createViewModel()
+
+    assertEquals(EMAIL, viewModel.uiState.value.email)
+    assertEquals(SettingsError.LOAD_PROFILE_FAILED, viewModel.uiState.value.error)
   }
 
   @Test

@@ -66,6 +66,7 @@ import coil3.compose.SubcomposeAsyncImage
 import com.android.sample.R
 import com.android.sample.model.settings.ThemeMode
 import com.android.sample.ui.preferences.SectionLabel
+import com.android.sample.ui.sharedComponents.AvatarPicture
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.Dimens
@@ -237,21 +238,14 @@ internal fun ProfileCard(
       // Reset for each new URL, so the ring is already there when the upload indicator turns off.
       var isImageLoading by
           remember(profilePictureUrl) { mutableStateOf(!profilePictureUrl.isNullOrBlank()) }
-      if (profilePictureUrl.isNullOrBlank()) {
+      // The default icon stands in without a picture, while it loads and if it cannot be loaded.
+      AvatarPicture(
+          pictureUrl = profilePictureUrl,
+          modifier = Modifier.fillMaxSize(),
+          contentDescription = stringResource(R.string.settings_profile_picture),
+          onLoadingChanged = { isImageLoading = it },
+      ) {
         DefaultAvatarIcon()
-      } else {
-        SubcomposeAsyncImage(
-            model = profilePictureUrl,
-            contentDescription = stringResource(R.string.settings_profile_picture),
-            modifier = Modifier.fillMaxSize().clip(CircleShape),
-            contentScale = ContentScale.Crop,
-            onLoading = { isImageLoading = true },
-            onSuccess = { isImageLoading = false },
-            onError = { isImageLoading = false },
-            // The default icon stands in while the picture loads and if it cannot be loaded.
-            loading = { DefaultAvatarIcon() },
-            error = { DefaultAvatarIcon() },
-        )
       }
 
       // A ring around the avatar while a new picture is prepared, uploaded and saved, and while
@@ -267,17 +261,20 @@ internal fun ProfileCard(
   }
 }
 
-/** Displays the generic person icon used as the avatar placeholder. */
+/**
+ * Displays the generic person icon used as the avatar placeholder. It has no description of its
+ * own: the avatar it sits in describes both the placeholder and the picture.
+ */
 @Composable
 internal fun DefaultAvatarIcon() {
-  // The tag tells the placeholder apart from a loaded picture, which has the same description.
+  // The tag tells the placeholder apart from a loaded picture.
   Box(
       modifier = Modifier.fillMaxSize().testTag(SettingsScreenTestTags.DEFAULT_AVATAR_ICON),
       contentAlignment = Alignment.Center,
   ) {
     Icon(
         imageVector = Icons.Outlined.Person,
-        contentDescription = stringResource(R.string.settings_profile_picture),
+        contentDescription = null,
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(Dimens.settingsAvatarIconSize),
     )

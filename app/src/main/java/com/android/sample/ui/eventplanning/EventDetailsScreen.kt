@@ -367,6 +367,7 @@ private fun EventDetailsParticipants(participants: List<EventMember>) {
             isUnavailable = participant.isUnavailable,
             avatarTestTag = EventDetailsScreenTestTags.PARTICIPANT_AVATAR,
             modifier = Modifier.testTag(EventDetailsScreenTestTags.participantRow(index)),
+            pictureUrl = participant.profilePictureUrl,
         )
       }
     }

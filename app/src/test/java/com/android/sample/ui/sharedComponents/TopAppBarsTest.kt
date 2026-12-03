@@ -1,7 +1,10 @@
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sharedComponents
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -15,7 +18,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
+import com.android.sample.ui.profile.LocalProfileButtonState
 import com.android.sample.ui.profile.ProfileButtonTestTags
+import com.android.sample.ui.profile.ProfileButtonUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,6 +32,8 @@ import org.mockito.kotlin.verify
 @RunWith(AndroidJUnit4::class)
 class TopAppBarsTest {
   @get:Rule val composeTestRule = createComposeRule()
+
+  @get:Rule val imageLoader = FakeImageLoaderRule()
 
   @Test
   fun mainTopAppBarDisplaysTitleAndProfileButton() {
@@ -82,6 +89,33 @@ class TopAppBarsTest {
 
     composeTestRule.onNodeWithTag("customAction").assertIsDisplayed().assertTextEquals("Today")
     composeTestRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).assertIsDisplayed()
+  }
+
+  /** The profile button shows the picture the app provides, without each screen passing it. */
+  @Test
+  fun mainTopAppBarProfileButtonShowsTheProvidedPicture() {
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalProfileButtonState provides ProfileButtonUiState(ANN_URL)) {
+        MainTopAppBar(title = "Dashboard")
+      }
+    }
+
+    composeTestRule.waitUntil { ANN_URL in imageLoader.requestedUrls }
+  }
+
+  /** A state passed to the bar is shown instead of the provided one. */
+  @Test
+  fun mainTopAppBarProfileStateParameterOverridesTheProvidedPicture() {
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalProfileButtonState provides ProfileButtonUiState(ANN_URL)) {
+        MainTopAppBar(title = "Dashboard", profileState = ProfileButtonUiState(BEN_URL))
+      }
+    }
+
+    composeTestRule.waitUntil { BEN_URL in imageLoader.requestedUrls }
+    composeTestRule.waitForIdle()
+
+    assertEquals(listOf(BEN_URL), imageLoader.requestedUrls.toList())
   }
 
   @Test
@@ -201,5 +235,10 @@ class TopAppBarsTest {
     }
 
     composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+  }
+
+  private companion object {
+    const val ANN_URL = "https://example.com/ann.jpg"
+    const val BEN_URL = "https://example.com/ben.jpg"
   }
 }

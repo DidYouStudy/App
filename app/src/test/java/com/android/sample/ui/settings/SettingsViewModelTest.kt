@@ -105,6 +105,8 @@ class SettingsViewModelTest {
         )
 
     assertEquals("Google Name", viewModel.uiState.value.username)
+    // Without a profile there is no picture, even though the account has a Google photo.
+    assertNull(viewModel.uiState.value.profilePictureUrl)
 
     // Simulate sign-out or session termination
     currentUserFlow.value = null
@@ -149,7 +151,7 @@ class SettingsViewModelTest {
   }
 
   @Test
-  fun init_fallsBackToGoogleAuth_whenFirestoreValuesAreBlank() = runTest {
+  fun init_fallsBackToGoogleNameButNotPhoto_whenFirestoreValuesAreBlank() = runTest {
     val userAccount =
         UserAccount(
             uid = "user123",
@@ -157,7 +159,7 @@ class SettingsViewModelTest {
             displayName = "Google Name",
             photoUrl = "http://google.photo",
         )
-    val emptyProfile = UserProfile(uid = "user123", username = "", profilePictureUrl = null)
+    val emptyProfile = UserProfile(uid = "user123", username = "", profilePictureUrl = " ")
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(emptyProfile))
 
     currentUserFlow.value = userAccount
@@ -172,7 +174,7 @@ class SettingsViewModelTest {
     val state = viewModel.uiState.value
     assertFalse(state.isLoading)
     assertEquals("Google Name", state.username)
-    assertEquals("http://google.photo", state.profilePictureUrl)
+    assertNull(state.profilePictureUrl)
   }
 
   @Test
