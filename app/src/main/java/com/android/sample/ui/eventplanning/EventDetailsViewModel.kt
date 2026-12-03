@@ -19,10 +19,10 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
+import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
-import com.android.sample.model.profile.UsernameLookup
-import com.android.sample.model.profile.lookupUsername
+import com.android.sample.model.profile.lookupDisplayProfile
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
  * @property isHost true for the session's creator, who is always listed first.
  * @property isCurrentUser true for the signed-in user's own row.
  * @property isUnavailable true when the profile failed to load, as opposed to having no name.
+ * @property profilePictureUrl URL of the member's uploaded picture, or null without one or without
+ *   a username.
  */
 data class EventMember(
     val userId: String,
@@ -51,6 +53,7 @@ data class EventMember(
     val isHost: Boolean,
     val isCurrentUser: Boolean = false,
     val isUnavailable: Boolean = false,
+    val profilePictureUrl: String? = null,
 )
 
 /**
@@ -90,7 +93,7 @@ data class EventDetailsUiState(
  * @param authRepository source of the currently authenticated user.
  * @param eventsRepository repository storing personal events.
  * @param groupSessionsRepository repository storing shared group sessions.
- * @param profileRepository source of member usernames for group sessions.
+ * @param profileRepository source of member usernames and pictures for group sessions.
  * @param clock provider for current time and time zone.
  */
 class EventDetailsViewModel(
@@ -187,13 +190,15 @@ class EventDetailsViewModel(
             .orderedMemberIds()
             .map { userId ->
               async {
-                val lookup = profileRepository.lookupUsername(userId)
+                val lookup = profileRepository.lookupDisplayProfile(userId)
+                val found = lookup as? DisplayProfileLookup.Found
                 EventMember(
                     userId = userId,
-                    username = (lookup as? UsernameLookup.Found)?.username,
+                    username = found?.username,
                     isHost = userId == session.createdBy,
                     isCurrentUser = userId == ownerId,
-                    isUnavailable = lookup is UsernameLookup.Unavailable,
+                    isUnavailable = lookup is DisplayProfileLookup.Unavailable,
+                    profilePictureUrl = found?.profilePictureUrl,
                 )
               }
             }

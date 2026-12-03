@@ -1,8 +1,10 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.model.preferences
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.model.event.EventType
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -126,5 +128,45 @@ class PreferencesRepositoryFirestoreEmulatorTest {
         FirebaseFirestoreException.Code.PERMISSION_DENIED,
         (error as FirebaseFirestoreException).code,
     )
+  }
+
+  /**
+   * Existing Firestore documents written before `trackedEventTypes` existed deserialize cleanly
+   * with [PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES].
+   */
+  @Test
+  fun legacyDocumentWithoutTrackedEventTypesUsesDefaults() = runBlocking {
+    val legacyDoc =
+        mapOf(
+            "userId" to uid,
+            "preferredStudyTimes" to listOf("MORNING", "AFTERNOON"),
+            "preferredLocations" to emptyList<String>(),
+            "sessionLengthMinutes" to 60,
+            "breakLengthMinutes" to 10,
+            "breakFrequencyMinutes" to 45,
+        )
+    db.collection("preferences").document(uid).set(legacyDoc).await()
+
+    val loaded = repository.getPreferences(uid).getOrThrow()
+
+    assertEquals(PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES, loaded?.trackedEventTypes)
+  }
+
+  /** Saving custom and empty `trackedEventTypes` round-trips through Firestore cleanly. */
+  @Test
+  fun savingCustomAndEmptyTrackedEventTypesRoundTrips() = runBlocking {
+    val custom =
+        UserPreferences(
+            userId = uid,
+            trackedEventTypes = listOf(EventType.COURSE, EventType.EXAM, EventType.OTHER),
+        )
+    repository.savePreferences(custom).getOrThrow()
+    sync()
+    assertEquals(custom, repository.getPreferences(uid).getOrThrow())
+
+    val empty = custom.copy(trackedEventTypes = emptyList())
+    repository.savePreferences(empty).getOrThrow()
+    sync()
+    assertEquals(empty, repository.getPreferences(uid).getOrThrow())
   }
 }
