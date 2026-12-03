@@ -1,10 +1,12 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,10 +23,12 @@ import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.ui.navigation.NavigationTestTags
+import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +47,9 @@ import org.mockito.kotlin.whenever
 class SettingsScreenTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  // Keeps tests that show a picture off the network.
+  @get:Rule val imageLoader = FakeImageLoaderRule()
+
   private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
   private lateinit var authRepository: AuthRepository
@@ -58,15 +65,18 @@ class SettingsScreenTest {
       username: String = "Alice",
       isLoading: Boolean = false,
       isUploadingPicture: Boolean = false,
+      profilePictureUrl: String? = null,
   ) {
     composeTestRule.setContent {
       SettingsScreenStateless(
           username = username,
+          profilePictureUrl = profilePictureUrl,
           isLoading = isLoading,
           isUploadingPicture = isUploadingPicture,
           onBackClick = { events += "back" },
           onEditUsernameClick = { events += "editUsername" },
-          onChangeProfilePictureClick = { events += "changeProfilePicture" },
+          onChangePictureClick = { events += "changePicture" },
+          onRemovePictureClick = { events += "removePicture" },
           onModifyPreferencesClick = { events += "preferences" },
           onLogoutClick = { events += "logout" },
       )
@@ -190,9 +200,9 @@ class SettingsScreenTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.settings_edit_username))
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.settings_change_profile_picture))
+        .assertTextEquals(context.getString(R.string.settings_edit_profile_picture))
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.PREFERENCES_BUTTON)
         .assertIsDisplayed()
@@ -228,16 +238,61 @@ class SettingsScreenTest {
     assertEquals(listOf("editUsername"), events)
   }
 
+  /** The edit button only opens the menu; its change item calls back and closes the menu. */
   @Test
-  fun changeProfilePictureInvokesOnlyItsCallback() {
+  fun editPictureButtonOpensAMenuWhoseUploadItemInvokesOnlyItsCallback() {
     val events = mutableListOf<String>()
     setStatelessContent(events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .assertDoesNotExist()
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
+
+    assertEquals(emptyList<String>(), events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.settings_change_profile_picture))
+        .performClick()
+
+    assertEquals(listOf("changePicture"), events)
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** Without a picture there is nothing to remove, so the menu does not offer it. */
+  @Test
+  fun menuHidesTheRemoveItemWithoutAPicture() {
+    setStatelessContent(mutableListOf())
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
 
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** With a picture, the remove item comes below the change item and only calls its callback. */
+  @Test
+  fun menuOffersRemovalBelowChangeWhenThereIsAPicture() {
+    val events = mutableListOf<String>()
+    setStatelessContent(events, profilePictureUrl = "https://example.test/avatar.jpg")
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
+
+    val change = composeTestRule.onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
+    val remove = composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON)
+    assertTrue(change.getUnclippedBoundsInRoot().top < remove.getUnclippedBoundsInRoot().top)
+    remove
+        .assertTextEquals(context.getString(R.string.settings_remove_profile_picture))
         .performClick()
 
-    assertEquals(listOf("changeProfilePicture"), events)
+    assertEquals(listOf("removePicture"), events)
+    remove.assertDoesNotExist()
   }
 
   /**
@@ -250,9 +305,7 @@ class SettingsScreenTest {
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.PICTURE_UPLOADING_INDICATOR)
         .assertIsDisplayed()
-    composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON)
-        .assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).assertIsNotEnabled()
   }
 
   @Test
@@ -283,6 +336,7 @@ class SettingsScreenTest {
     listOf(
             NavigationTestTags.GO_BACK_BUTTON,
             SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
+            SettingsScreenTestTags.EDIT_PICTURE_BUTTON,
             SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
             SettingsScreenTestTags.PREFERENCES_BUTTON,
             SettingsScreenTestTags.LOGOUT_BUTTON,

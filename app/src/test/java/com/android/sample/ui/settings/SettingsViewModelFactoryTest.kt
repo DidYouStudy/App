@@ -1,5 +1,6 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
@@ -180,6 +181,9 @@ class SettingsViewModelFactoryTest {
         jpegBytes: ByteArray,
         currentUrl: String?,
     ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+    override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 
   /** Compressor that is never used by these tests. */
@@ -220,7 +224,7 @@ class SettingsViewModelFactoryTest {
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.success(UserProfile(uid = userId))
 
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 }

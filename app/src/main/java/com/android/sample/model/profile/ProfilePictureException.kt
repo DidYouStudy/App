@@ -4,7 +4,7 @@ package com.android.sample.model.profile
 /**
  * Domain exception returned inside a failed profile picture repository [Result].
  *
- * @param error stable category describing the upload failure.
+ * @param error stable category describing the failure.
  * @param cause underlying validation, Storage, or unexpected exception, when available.
  */
 class ProfilePictureException(val error: ProfilePictureError, cause: Throwable? = null) :

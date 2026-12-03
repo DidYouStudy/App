@@ -29,19 +29,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +90,14 @@ object SettingsScreenTestTags {
   const val LOADING_INDICATOR = "settings_loading_indicator"
   const val PICTURE_UPLOADING_INDICATOR = "settings_picture_uploading_indicator"
   const val EDIT_USERNAME_BUTTON = "settings_edit_username_button"
+  const val EDIT_PICTURE_BUTTON = "settings_edit_picture_button"
   const val CHANGE_PROFILE_PICTURE_BUTTON = "settings_change_profile_picture_button"
+  const val REMOVE_PROFILE_PICTURE_BUTTON = "settings_remove_profile_picture_button"
+
+  // Remove picture confirmation dialog
+  const val REMOVE_PICTURE_DIALOG = "settings_remove_picture_dialog"
+  const val REMOVE_PICTURE_CONFIRM_BUTTON = "settings_remove_picture_confirm_button"
+  const val REMOVE_PICTURE_CANCEL_BUTTON = "settings_remove_picture_cancel_button"
 
   // Edit username dialog
   const val EDIT_USERNAME_DIALOG = "settings_edit_username_dialog"
@@ -150,10 +165,12 @@ internal fun SettingsHeader(onBackClick: () -> Unit, isOffline: Boolean = false)
  *   default icon when it is blank, while the picture loads, and if it cannot be loaded. A progress
  *   indicator surrounds the avatar while the picture loads.
  * @param isLoading Whether the profile information is loading.
- * @param isUploadingPicture Whether a new picture is being uploaded: the avatar then shows a
- *   progress indicator and the profile-picture action is disabled.
+ * @param isUploadingPicture Whether the picture is being changed: the avatar then shows a progress
+ *   indicator and the profile-picture action is disabled.
  * @param onEditUsernameClick Called when the username edit action is tapped.
- * @param onChangeProfilePictureClick Called when the profile-picture action is tapped.
+ * @param onChangePictureClick Called when "Change profile picture" is chosen in the menu.
+ * @param onRemovePictureClick Called when "Remove profile picture" is chosen in the menu, which
+ *   offers it only when there is a picture.
  */
 @Composable
 internal fun ProfileCard(
@@ -162,7 +179,8 @@ internal fun ProfileCard(
     isLoading: Boolean,
     isUploadingPicture: Boolean,
     onEditUsernameClick: () -> Unit,
-    onChangeProfilePictureClick: () -> Unit,
+    onChangePictureClick: () -> Unit,
+    onRemovePictureClick: () -> Unit,
 ) {
   val avatarSize = Dimens.settingsAvatarSize
 
@@ -209,12 +227,12 @@ internal fun ProfileCard(
             onClick = onEditUsernameClick,
             testTag = SettingsScreenTestTags.EDIT_USERNAME_BUTTON,
         )
-        // Opens the flow for choosing a profile picture.
-        SmallEditButton(
-            text = stringResource(R.string.settings_change_profile_picture),
-            onClick = onChangeProfilePictureClick,
-            testTag = SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON,
+        // Opens the menu for editing the profile picture.
+        EditPictureButton(
             enabled = !isUploadingPicture,
+            hasPicture = !profilePictureUrl.isNullOrBlank(),
+            onChangePictureClick = onChangePictureClick,
+            onRemovePictureClick = onRemovePictureClick,
         )
       }
     }
@@ -252,6 +270,108 @@ internal fun ProfileCard(
       }
     }
   }
+}
+
+/**
+ * Displays the "Edit profile picture" action, which opens a menu of the ways to edit it.
+ *
+ * @param enabled Whether the menu can be opened; when false the action is greyed out.
+ * @param hasPicture Whether there is a picture to remove; the remove item is hidden without one.
+ * @param onChangePictureClick Called when "Change profile picture" is chosen; the menu closes
+ *   first.
+ * @param onRemovePictureClick Called when "Remove profile picture" is chosen; the menu closes
+ *   first.
+ */
+@Composable
+private fun EditPictureButton(
+    enabled: Boolean,
+    hasPicture: Boolean,
+    onChangePictureClick: () -> Unit,
+    onRemovePictureClick: () -> Unit,
+) {
+  var isMenuOpen by remember { mutableStateOf(false) }
+
+  // The box anchors the menu to the button rather than to the whole card.
+  Box {
+    SmallEditButton(
+        text = stringResource(R.string.settings_edit_profile_picture),
+        onClick = { isMenuOpen = true },
+        testTag = SettingsScreenTestTags.EDIT_PICTURE_BUTTON,
+        enabled = enabled,
+    )
+    DropdownMenu(
+        expanded = isMenuOpen,
+        onDismissRequest = { isMenuOpen = false },
+        shape = RoundedCornerShape(Dimens.cornerMedium),
+    ) {
+      DropdownMenuItem(
+          text = { Text(stringResource(R.string.settings_change_profile_picture)) },
+          // Decorative: the item's text already says what it does.
+          leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+          onClick = {
+            isMenuOpen = false
+            onChangePictureClick()
+          },
+          modifier = Modifier.testTag(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON),
+      )
+      if (hasPicture) {
+        HorizontalDivider()
+        // In the error color, to set the destructive action apart.
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.settings_remove_profile_picture)) },
+            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+            colors =
+                MenuDefaults.itemColors(
+                    textColor = MaterialTheme.colorScheme.error,
+                    leadingIconColor = MaterialTheme.colorScheme.error,
+                ),
+            onClick = {
+              isMenuOpen = false
+              onRemovePictureClick()
+            },
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PROFILE_PICTURE_BUTTON),
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Asks the user to confirm that their profile picture should be removed.
+ *
+ * The dialog only reports the answer; showing and hiding it is up to the caller.
+ *
+ * @param onConfirm Called when the user taps "Remove".
+ * @param onDismiss Called when the user taps "Cancel", outside the dialog, or goes back.
+ */
+@Composable
+internal fun RemovePictureDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PICTURE_DIALOG),
+      shape = RoundedCornerShape(Dimens.cornerMedium),
+      title = { Text(stringResource(R.string.settings_remove_picture_dialog_title)) },
+      text = { Text(stringResource(R.string.settings_remove_picture_dialog_message)) },
+      confirmButton = {
+        // In the error color, as the picture cannot be brought back.
+        TextButton(
+            onClick = onConfirm,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PICTURE_CONFIRM_BUTTON),
+            colors =
+                ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+          Text(stringResource(R.string.settings_remove_picture_confirm))
+        }
+      },
+      dismissButton = {
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PICTURE_CANCEL_BUTTON),
+        ) {
+          Text(stringResource(R.string.settings_remove_picture_cancel))
+        }
+      },
+  )
 }
 
 /**
