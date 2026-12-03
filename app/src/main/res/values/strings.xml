@@ -209,9 +209,9 @@
     <string name="group_session_filter_time_today">Today</string>
     <string name="group_session_filter_time_this_week">This week</string>
     <string name="group_session_filter_any">Any</string>
-    <string name="group_session_filter_radius_250">&lt; 250m</string>
-    <string name="group_session_filter_radius_500">&lt; 500m</string>
-    <string name="group_session_filter_radius_1000">&lt; 1km</string>
+    <string name="group_session_filter_radius_100">&lt; 100m</string>
+    <string name="group_session_filter_radius_200">&lt; 200m</string>
+    <string name="group_session_filter_radius_350">&lt; 350m</string>
     <string name="group_session_filter_zone_co">CO</string>
     <string name="group_session_filter_zone_cm">CM</string>
     <string name="group_session_filter_zone_bc">BC</string>

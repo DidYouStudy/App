@@ -79,17 +79,17 @@ class GroupSessionScreenFiltersTest {
     composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.zoneChip("CM")).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.LAB_SWITCH).performClick()
     composeTestRule.waitForIdle()
 
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
     assertEquals(setOf("CM"), viewModel.uiState.value.selectedZones)
     assertEquals(true, viewModel.uiState.value.showLabRoomType)
 
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200))
         .assertIsSelected()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.zoneChip("CM")).assertIsSelected()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.LAB_SWITCH).assertIsOn()
@@ -136,18 +136,18 @@ class GroupSessionScreenFiltersTest {
     composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.waitForIdle()
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
 
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.SHOW_SESSIONS).performClick()
     composeTestRule.onNodeWithText("Filter sessions").assertDoesNotExist()
     openFilterSheet()
 
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200))
         .assertIsSelected()
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
   }
 
   /** Applies a selected zone to the ViewModel rather than keeping it only in the sheet. */
@@ -185,7 +185,7 @@ class GroupSessionScreenFiltersTest {
     composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.zoneChip("CM")).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.LAB_SWITCH).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.RESET_ALL).performClick()
@@ -329,7 +329,7 @@ class GroupSessionScreenFiltersTest {
     val viewModel = setScreenWithRegistry(registry)
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
 
     assertEquals(
         listOf(
@@ -339,9 +339,9 @@ class GroupSessionScreenFiltersTest {
         registry.launchedPermissions,
     )
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200))
         .assertIsSelected()
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
   }
 
   /** Hides the permission rationale after a granted result selects the pending radius. */
@@ -355,7 +355,7 @@ class GroupSessionScreenFiltersTest {
     val rationaleHint =
         appContext.getString(R.string.group_session_filter_location_permission_rationale)
     val settingsHint = appContext.getString(R.string.group_session_filter_precise_denied_hint)
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule
         .onNodeWithTag(GroupSessionFilterSheetTestTags.PERMISSION_RATIONALE)
         .assertIsDisplayed()
@@ -369,7 +369,7 @@ class GroupSessionScreenFiltersTest {
     composeTestRule
         .onNodeWithTag(GroupSessionFilterSheetTestTags.PERMISSION_RATIONALE)
         .assertDoesNotExist()
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
   }
 
   /** Leaves Any selected when the location permission request is denied. */
@@ -385,7 +385,7 @@ class GroupSessionScreenFiltersTest {
     val viewModel = setScreenWithRegistry(registry)
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(250)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(100)).performClick()
     composeTestRule.waitForIdle()
     composeTestRule
         .onNodeWithTag(GroupSessionScreenTestTags.APPROXIMATE_LOCATION_CONFIRM)
@@ -419,7 +419,7 @@ class GroupSessionScreenFiltersTest {
     val viewModel = setScreenWithRegistry(registry)
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     assertEquals(1, registry.launchCount)
 
     registry.dispatchResultMap(
@@ -448,7 +448,7 @@ class GroupSessionScreenFiltersTest {
     registry.dispatchGrantedResult()
     composeTestRule.waitForIdle()
 
-    assertEquals(500, viewModel.uiState.value.selectedRadiusMeters)
+    assertEquals(200, viewModel.uiState.value.selectedRadiusMeters)
   }
 
   /**
@@ -461,7 +461,7 @@ class GroupSessionScreenFiltersTest {
     val viewModel = setScreenWithRegistry(registry)
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(250)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(100)).performClick()
     registry.dispatchResultMap(
         mapOf(
             Manifest.permission.ACCESS_FINE_LOCATION to false,
@@ -505,7 +505,7 @@ class GroupSessionScreenFiltersTest {
     val preciseHint =
         ApplicationProvider.getApplicationContext<Application>()
             .getString(R.string.group_session_filter_precise_denied_hint)
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.waitForIdle()
     assertEquals(2, registry.launchCount)
     composeTestRule
@@ -527,7 +527,7 @@ class GroupSessionScreenFiltersTest {
     composeTestRule
         .onNodeWithTag(GroupSessionFilterSheetTestTags.PERMISSION_RATIONALE)
         .assertDoesNotExist()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.waitForIdle()
     composeTestRule
         .onNodeWithTag(GroupSessionScreenTestTags.PRECISE_SETTINGS_DIALOG)
@@ -548,7 +548,7 @@ class GroupSessionScreenFiltersTest {
     restorationTester.setContent { GroupSessionScreen(viewModel = viewModel) }
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.zoneChip("CM")).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.LAB_SWITCH).performClick()
 
@@ -559,7 +559,7 @@ class GroupSessionScreenFiltersTest {
     }
 
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200))
         .assertIsSelected()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.zoneChip("CM")).assertIsSelected()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.LAB_SWITCH).assertIsOn()
@@ -578,7 +578,7 @@ class GroupSessionScreenFiltersTest {
     }
 
     openFilterSheet()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.SHOW_SESSIONS).performClick()
     composeTestRule.waitForIdle()
 
