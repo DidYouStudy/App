@@ -2,6 +2,7 @@
 package com.android.sample.model.studylog
 
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.EventType
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -27,6 +28,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -437,6 +439,61 @@ class StudyLogRepositoryFirestoreTest {
     assertTrue(repository.deleteLog("owner", "event-1").isSuccess)
     verify(logDoc).delete()
     verify(logDoc, never()).get(any<Source>())
+  }
+
+  /** Deletion waits for the collection cache barrier before completing. */
+  @Test
+  fun deleteLog_waitsForCacheBarrier() = runTest {
+    val deleted = mock(Task::class.java) as Task<Void>
+    `when`(deleted.isComplete).thenReturn(false)
+    `when`(logDoc.delete()).thenReturn(deleted)
+    val barrier = TaskCompletionSource<QuerySnapshot>()
+    val query = mock(Query::class.java)
+    `when`(logs.whereEqualTo(FieldPath.documentId(), "event-1")).thenReturn(query)
+    `when`(query.get(Source.CACHE)).thenReturn(barrier.task)
+
+    val call =
+        async(start = CoroutineStart.UNDISPATCHED) { repository.deleteLog("owner", "event-1") }
+    testScheduler.runCurrent()
+    verify(logDoc).delete()
+    assertFalse(call.isCompleted)
+
+    barrier.setResult(mock(QuerySnapshot::class.java))
+    assertTrue(call.await().isSuccess)
+  }
+
+  /** A completed permission failure from delete is returned as PERMISSION_DENIED. */
+  @Test
+  fun deleteLog_failedAcknowledgement_returnsPermissionDenied() = runTest {
+    val failed = failedTask(FirebaseFirestoreException.Code.PERMISSION_DENIED)
+    `when`(logDoc.delete()).thenReturn(failed)
+    val query = mock(Query::class.java)
+    `when`(logs.whereEqualTo(FieldPath.documentId(), "event-1")).thenReturn(query)
+    `when`(query.get(Source.CACHE)).thenReturn(Tasks.forResult(mock(QuerySnapshot::class.java)))
+
+    assertError(
+        repository.deleteLog("owner", "event-1"),
+        StudyLogError.PERMISSION_DENIED,
+    )
+  }
+
+  /** A task at the maximum text length is written successfully. */
+  @Test
+  fun saveTasks_acceptsMaximumTaskTextLength() = runTest {
+    stubMissingDocumentInCache()
+    val successful = mock(Task::class.java) as Task<Void>
+    `when`(successful.isComplete).thenReturn(true)
+    `when`(successful.isSuccessful).thenReturn(true)
+    `when`(logDoc.set(any())).thenReturn(successful)
+    val task = EventTask("a".repeat(EventTextLimits.TASK))
+
+    assertTrue(repository.saveTasks("owner", target, listOf(task)).isSuccess)
+    verify(logDoc)
+        .set(
+            StudyLogFirestoreMapper.encode(
+                StudyLogChanges.create(target).copy(tasks = listOf(task))
+            )
+        )
   }
 
   /** A sign-out observed before a document snapshot prevents the snapshot from being emitted. */
