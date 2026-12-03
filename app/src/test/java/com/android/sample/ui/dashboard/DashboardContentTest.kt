@@ -7,12 +7,17 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -872,6 +877,73 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
         .assertIsDisplayed()
+  }
+
+  /** Rapid double taps on Start/Pause within the cooldown window ignore the second tap. */
+  @Test
+  fun currentSessionCard_trackingToggleCooldown_ignoresRapidDoubleTap() {
+    var isRecording by mutableStateOf(false)
+    val calls = mutableListOf<String>()
+    val baseSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      CurrentSessionCard(
+          currentSession = baseSession.copy(isRecording = isRecording),
+          onStartTracking = {
+            calls.add("start")
+            isRecording = true
+          },
+          onPauseTracking = {
+            calls.add("pause")
+            isRecording = false
+          },
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.autoAdvance = false
+
+    // First tap starts tracking; Pause replaces Start but stays disabled during the cooldown.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).performClick()
+    composeTestRule.mainClock.advanceTimeBy(150L)
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertEquals(listOf("start"), calls)
+
+    // After the cooldown expires, Pause becomes enabled and handles a tap; immediate re-start is
+    // ignored during the next cooldown window.
+    composeTestRule.mainClock.advanceTimeBy(600L)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsEnabled()
+        .performClick()
+    composeTestRule.mainClock.advanceTimeBy(150L)
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertEquals(listOf("start", "pause"), calls)
+
+    composeTestRule.mainClock.advanceTimeBy(600L)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).assertIsEnabled()
   }
 
   /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */

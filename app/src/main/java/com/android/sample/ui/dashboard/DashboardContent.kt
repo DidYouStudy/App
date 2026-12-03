@@ -74,6 +74,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
+private const val TRACKING_TOGGLE_COOLDOWN_MS = 600L
+
 /**
  * One planned study slot shown in 'Your day' (display model with preformatted times, not a domain
  * model).
@@ -261,11 +263,19 @@ fun CurrentSessionCard(
 
   // Synchronized ticker for both ring timer and remaining session duration
   var now by remember { mutableStateOf(Instant.now()) }
+  var isTrackingToggleCoolingDown by remember(currentSession.session.id) { mutableStateOf(false) }
 
   LaunchedEffect(currentSession.ring.sessionEndsAt, currentSession.ring.segmentEndsAt) {
     while (isActive) {
       now = Instant.now()
       delay(1.seconds)
+    }
+  }
+
+  LaunchedEffect(isTrackingToggleCoolingDown) {
+    if (isTrackingToggleCoolingDown) {
+      delay(TRACKING_TOGGLE_COOLDOWN_MS)
+      isTrackingToggleCoolingDown = false
     }
   }
 
@@ -370,7 +380,13 @@ fun CurrentSessionCard(
         if (currentSession.canRecord) {
           if (currentSession.isRecording) {
             Button(
-                onClick = onPauseTracking,
+                onClick = {
+                  if (!isTrackingToggleCoolingDown) {
+                    isTrackingToggleCoolingDown = true
+                    onPauseTracking()
+                  }
+                },
+                enabled = !isTrackingToggleCoolingDown,
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
@@ -398,8 +414,13 @@ fun CurrentSessionCard(
             }
           } else {
             Button(
-                onClick = onStartTracking,
-                enabled = !currentSession.isBlockedByOtherRunning,
+                onClick = {
+                  if (!isTrackingToggleCoolingDown) {
+                    isTrackingToggleCoolingDown = true
+                    onStartTracking()
+                  }
+                },
+                enabled = !currentSession.isBlockedByOtherRunning && !isTrackingToggleCoolingDown,
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
