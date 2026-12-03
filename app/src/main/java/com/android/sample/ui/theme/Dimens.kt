@@ -71,6 +71,10 @@ object Dimens {
   val settingsPillButtonHeight = 50.dp
   val settingsPillIconSize = 22.dp
   val settingsLogoutButtonHeight = 52.dp
+  val settingsSwitchRowVerticalPadding = 4.dp
+  /** Opacity of Settings controls that are switched off, matching the Material disabled state. */
+  const val SETTINGS_DISABLED_ALPHA = 0.38f
+  const val SETTINGS_PREVIEW_HEIGHT_DP = 1100
 
   // Preferences screen
   val preferencesWideButtonHeight = 56.dp

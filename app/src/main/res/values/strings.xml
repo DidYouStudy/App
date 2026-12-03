@@ -112,6 +112,29 @@
     <string name="settings_change_profile_picture">Change profile picture</string>
     <string name="settings_preferences_button">Modify your preferences</string>
     <string name="settings_friends_button">Manage friends list</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_notifications_title">Notifications &amp; reminders</string>
+    <string name="settings_session_reminders">Session reminders</string>
+    <string name="settings_reminder_lead_at_start">At start</string>
+    <string name="settings_reminder_lead_5_min">5 min</string>
+    <string name="settings_reminder_lead_10_min">10 min</string>
+    <string name="settings_reminder_lead_15_min">15 min</string>
+    <string name="settings_timer_feedback_title">Timer feedback</string>
+    <string name="settings_timer_sound">Timer sound</string>
+    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_account_title">Account</string>
+    <string name="settings_account_email_label">Google email</string>
+    <!-- Shown in place of the email when nobody is signed in -->
+    <string name="settings_account_signed_out">Not signed in</string>
+    <string name="settings_system_info_title">System &amp; info</string>
+    <string name="settings_app_permissions">App permissions</string>
+    <!-- %1$s: the app version name, for example 1.0 -->
+    <string name="settings_app_version">Version %1$s</string>
+    <!-- Shown as the version name when it cannot be read -->
+    <string name="settings_version_unknown">unknown</string>
     <string name="settings_logout_button">Log out</string>
 
     <!-- Event Planning -->
