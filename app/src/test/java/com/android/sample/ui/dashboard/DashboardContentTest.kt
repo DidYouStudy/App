@@ -20,17 +20,22 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -51,6 +56,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
@@ -1115,6 +1121,285 @@ class DashboardContentTest {
         "Button text '$expectedText' must not overflow vertically",
         layout.didOverflowHeight,
     )
+  }
+
+  /** Start button is disabled and ignores clicks when another overlapping session is running. */
+  @Test
+  fun currentSessionCard_blockedByOtherRunning_disablesStartButton() {
+    val blockedSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "blocked-1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Physics",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isBlockedByOtherRunning = true,
+            isRecording = false,
+        )
+    var startedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(blockedSession),
+          onStartTracking = { startedId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertNull(startedId)
+  }
+
+  /** Tapping a personal current session card invokes onEventCardClick with its session id. */
+  @Test
+  fun currentSessionCard_personalCardClick_invokesOnEventCardClickWithId() {
+    val personalSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "personal-42",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    isClickable = true,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+    var clickedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(personalSession),
+          onEventCardClick = { clickedId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.currentEventCard(0)).performClick()
+    assertEquals("personal-42", clickedId)
+  }
+
+  /** Swiping the carousel to page 1 displays the second session and moves the active dot. */
+  @Test
+  fun currentSessionCarousel_swipeToSecondPage_showsSecondSessionAndMovesActiveDot() {
+    val session1 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val session2 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s2",
+                    startTime = "09:00",
+                    endTime = "11:00",
+                    subject = "Quantum Mechanics",
+                    eventType = EventType.COURSE,
+                ),
+            ring = createTestRing(),
+            canRecord = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session1, session2),
+      )
+    }
+
+    composeTestRule.onNodeWithText("Algebra").assertIsDisplayed()
+    val dots =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR)
+            .onChildren()
+    dots.assertCountEquals(2)
+    dots[0].assertIsSelected()
+    dots[1].assertIsNotSelected()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Quantum Mechanics").assertIsDisplayed()
+    dots[0].assertIsNotSelected()
+    dots[1].assertIsSelected()
+  }
+
+  /** Pager indicator dots are hidden when only one current session is active. */
+  @Test
+  fun currentSessionCarousel_singleSession_hidesPagerIndicator() {
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR)
+        .assertDoesNotExist()
+  }
+
+  /** Overtime card shows the "Overtime" label both inside the ring and below the ring. */
+  @Test
+  fun currentSessionCard_overtime_showsOvertimeTextBelowRing() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val overtimeLabel = context.getString(R.string.dashboard_overtime)
+    val overtimeSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:00",
+                    subject = "Analysis",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring =
+                createTestRing(
+                    progress = 1f,
+                    segmentRemaining = Duration.ZERO,
+                    sessionRemaining = Duration.ZERO,
+                    isOvertime = true,
+                ),
+            canRecord = true,
+            isRecording = true,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = listOf(overtimeSession))
+    }
+
+    val ringBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+    val overtimeNodes = composeTestRule.onAllNodesWithText(overtimeLabel, useUnmergedTree = true)
+    overtimeNodes.assertCountEquals(2)
+    val belowRingExists =
+        (0 until 2).any { idx ->
+          overtimeNodes[idx].getUnclippedBoundsInRoot().top >= ringBounds.bottom
+        }
+    assertTrue("Expected an 'Overtime' label below the ring", belowRingExists)
+  }
+
+  /** Tapping the second task checkbox invokes onToggleTask with index 1 (not 0). */
+  @Test
+  fun currentSessionCard_tappingSecondTask_invokesOnToggleTaskWithIndex1() {
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            tasks = listOf(EventTask("Task A"), EventTask("Task B")),
+        )
+    var toggledEventId: String? = null
+    var toggledIndex: Int? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onToggleTask = { eventId, index ->
+            toggledEventId = eventId
+            toggledIndex = index
+          },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.taskCheckbox(1)).performClick()
+    assertEquals("s1", toggledEventId)
+    assertEquals(1, toggledIndex)
+  }
+
+  /** The entire CurrentSessionCard remains readable without clipped text at 2x font scale. */
+  @Test
+  @Config(qualifiers = "w360dp-h1200dp")
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_atLargestFontScale_rendersFullCardWithoutClipping() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    location = "CE 1 515",
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+            tasks = listOf(EventTask("Read chapter 3")),
+        )
+
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+      }
+    }
+
+    assertFullTextVisible("Algebra")
+    assertFullTextVisible("CE 1 515")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+        .assertIsDisplayed()
+    assertFullTextVisible(context.getString(R.string.dashboard_start_tracking_time))
+    assertFullTextVisible(context.getString(R.string.dashboard_end_event))
+    assertFullTextVisible("Read chapter 3")
+  }
+
+  private fun assertFullTextVisible(expectedText: String) {
+    val node =
+        composeTestRule.onNodeWithText(expectedText, useUnmergedTree = true).assertIsDisplayed()
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+    val layout = layouts.single()
+    val lastLine = layout.lineCount - 1
+    assertEquals(expectedText.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    assertFalse("Text '$expectedText' must not be ellipsized", layout.isLineEllipsized(lastLine))
+    assertFalse("Text '$expectedText' must not overflow vertically", layout.didOverflowHeight)
   }
 
   /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */
