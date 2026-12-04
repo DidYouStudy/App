@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,7 +72,7 @@ class PreferencesViewModelLoggingTest {
   private fun signedInViewModel(): PreferencesViewModel {
     val authRepository = TestAuthRepository()
     authRepository.currentUser.value = UserAccount(userId, null, null, null)
-    return PreferencesViewModel(repository, authRepository)
+    return PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
   /** Asserts that exactly one log entry carries [cause], and that it is a warning. */

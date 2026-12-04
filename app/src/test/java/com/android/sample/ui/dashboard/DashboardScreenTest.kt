@@ -8,11 +8,13 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
@@ -30,6 +32,8 @@ import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
@@ -39,8 +43,12 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
+import java.time.Duration
+import java.time.Instant
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -407,6 +415,153 @@ class DashboardScreenTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  }
+
+  /** End Event Dialog opens on click and invoking Confirm triggers onEndEvent. */
+  @Test
+  fun endEventDialog_confirmButtonInvokesOnEndEvent() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val currentSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "session-1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = true,
+        )
+    var endedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(currentSessions = listOf(currentSession), isLoading = false),
+          navigationActions = null,
+          onEndEvent = { endedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG_CONFIRM).performClick()
+
+    assertEquals("session-1", endedEventId)
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
+  }
+
+  /** End Event Dialog Cancel button dismisses the dialog without invoking onEndEvent. */
+  @Test
+  fun endEventDialog_cancelButtonDismissesDialog() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val currentSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "session-1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = true,
+        )
+    var endedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(currentSessions = listOf(currentSession), isLoading = false),
+          navigationActions = null,
+          onEndEvent = { endedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG_CANCEL).performClick()
+
+    assertNull(endedEventId)
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
+  }
+
+  /** Every DashboardActionError displays its localized message in the snackbar and clears it. */
+  @Test
+  fun actionError_displaysLocalizedSnackbarMessageAndClearsOnDismiss() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val cases =
+        listOf(
+            DashboardActionError.START_RECORDING_FAILED to R.string.dashboard_error_start_recording,
+            DashboardActionError.PAUSE_RECORDING_FAILED to R.string.dashboard_error_pause_recording,
+            DashboardActionError.END_EVENT_FAILED to R.string.dashboard_error_end_event,
+            DashboardActionError.SAVE_TASKS_FAILED to R.string.dashboard_error_save_tasks,
+        )
+
+    var actionError by mutableStateOf<DashboardActionError?>(null)
+    var clearedCount = 0
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(isLoading = false, actionError = actionError),
+          navigationActions = null,
+          onActionErrorShown = {
+            clearedCount++
+            actionError = null
+          },
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.autoAdvance = false
+
+    cases.forEachIndexed { index, (error, messageRes) ->
+      Snapshot.withMutableSnapshot { actionError = error }
+      composeTestRule.mainClock.advanceTimeByFrame()
+      composeTestRule.mainClock.advanceTimeBy(500)
+      composeTestRule.mainClock.advanceTimeBy(500)
+
+      composeTestRule
+          .onNodeWithTag(DashboardContentTestTags.ACTION_ERROR_SNACKBAR)
+          .assertIsDisplayed()
+      composeTestRule.onNodeWithText(context.getString(messageRes)).assertIsDisplayed()
+
+      composeTestRule.mainClock.advanceTimeBy(5_000)
+      composeTestRule.mainClock.advanceTimeByFrame()
+      assertTrue(
+          "Expected onActionErrorShown after snackbar timeout for $error",
+          clearedCount == index + 1,
+      )
+    }
   }
 
   private class FakePreferencesRepository : PreferencesRepository {

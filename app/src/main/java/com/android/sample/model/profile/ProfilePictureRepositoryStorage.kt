@@ -6,6 +6,7 @@ import com.android.sample.R
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.storage.StorageReference
 import java.net.URI
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
@@ -16,16 +17,16 @@ import kotlinx.coroutines.tasks.await
  * Each user has two picture slots, `profilePictures/{userId}_a.jpg` and
  * `profilePictures/{userId}_b.jpg`. A new picture always goes to the slot the profile does not
  * currently point to, so the current picture and its URL stay valid until the caller has saved the
- * new URL. The next upload then reuses the older slot, so at most two files exist per user and
- * nothing needs deleting. Firebase access stays in this model-layer class so ViewModels depend only
- * on [ProfilePictureRepository].
+ * new URL. The next upload then reuses the older slot, so at most two files exist per user. Files
+ * are only deleted when the user removes their picture, and then both slots are emptied. Firebase
+ * access stays in this model-layer class so ViewModels depend only on [ProfilePictureRepository].
  *
  * The Storage folder and the content type must match `storage.rules`, so they are read once from
  * non-translatable string resources ([R.string.profile_picture_storage_folder] and
  * [R.string.profile_picture_content_type]) instead of being hard-coded here.
  *
  * @param context used only to read those two resources; it is not retained.
- * @param storage Cloud Storage client used for uploads and URL lookups.
+ * @param storage Cloud Storage client used for uploads, URL lookups and deletions.
  */
 class ProfilePictureRepositoryStorage(
     context: Context,
@@ -53,16 +54,14 @@ class ProfilePictureRepositoryStorage(
       jpegBytes: ByteArray,
       currentUrl: String?,
   ): Result<String> {
-    // A "/" would turn the file name into a sub-folder, which the Storage rules refuse anyway.
-    if (userId.isBlank() || userId.contains('/')) {
+    if (!isValidUserId(userId)) {
       return Result.failure(ProfilePictureException(ProfilePictureError.INVALID_USER_ID))
     }
     if (jpegBytes.isEmpty()) {
       return Result.failure(ProfilePictureException(ProfilePictureError.EMPTY_IMAGE))
     }
     return execute {
-      val reference =
-          storage.reference.child("$folder/${userId}_${freeSlot(userId, currentUrl)}.jpg")
+      val reference = slotReference(userId, freeSlot(userId, currentUrl))
       // The Storage rules only accept image/jpeg, so the type is always declared explicitly.
       val metadata = StorageMetadata.Builder().setContentType(contentType).build()
       val upload = reference.putBytes(jpegBytes, metadata)
@@ -76,6 +75,41 @@ class ProfilePictureRepositoryStorage(
       reference.downloadUrl.await().toString()
     }
   }
+
+  /**
+   * Deletes both of the user's picture slots, one after the other. A slot without a file counts as
+   * deleted. Any other failure stops the deletion, and calling this again finishes it.
+   *
+   * @param userId stable authentication identifier; must not be blank or contain `/`.
+   * @return [Result.success] once neither slot holds a file; [Result.failure] containing
+   *   [ProfilePictureException] with a stable [ProfilePictureError] category.
+   * @throws CancellationException when the coroutine is cancelled.
+   */
+  override suspend fun deleteProfilePictures(userId: String): Result<Unit> {
+    if (!isValidUserId(userId)) {
+      return Result.failure(ProfilePictureException(ProfilePictureError.INVALID_USER_ID))
+    }
+    return execute {
+      listOf(SLOT_A, SLOT_B).forEach { slot ->
+        try {
+          slotReference(userId, slot).delete().await()
+        } catch (exception: StorageException) {
+          // A missing file is already deleted; any other error is a real failure.
+          if (exception.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw exception
+        }
+      }
+    }
+  }
+
+  /**
+   * Tells whether [userId] can name a picture file. A "/" would turn the file name into a
+   * sub-folder, which the Storage rules refuse anyway.
+   */
+  private fun isValidUserId(userId: String): Boolean = userId.isNotBlank() && !userId.contains('/')
+
+  /** Returns the file of the user's picture [slot], [SLOT_A] or [SLOT_B]. */
+  private fun slotReference(userId: String, slot: String): StorageReference =
+      storage.reference.child("$folder/${userId}_$slot.jpg")
 
   /**
    * Chooses the slot a new picture is uploaded to: the one [currentUrl] does not point to.

@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.navigation
 
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.android.sample.DidYouStudyApp
@@ -669,6 +671,7 @@ class MainActivityNavigationTests {
   @Test
   fun loggingOutFromSettingsSignsOutAndNavigatesToSignIn() {
     composeTestRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     composeTestRule.waitUntil(timeoutMillis = 20_000) {
@@ -907,6 +910,9 @@ private class FakeProfilePictureRepository : ProfilePictureRepository {
       jpegBytes: ByteArray,
       currentUrl: String?,
   ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+  override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
+      Result.failure(UnsupportedOperationException("Not needed in this test"))
 }
 
 private class FakeProfileRepository : ProfileRepository {
@@ -918,6 +924,6 @@ private class FakeProfileRepository : ProfileRepository {
   override suspend fun createProfile(userId: String): Result<UserProfile> =
       Result.failure(UnsupportedOperationException("Profiles are not created in navigation tests"))
 
-  override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+  override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
       Result.failure(UnsupportedOperationException("Not needed in this test"))
 }

@@ -495,7 +495,7 @@ class GroupSessionScreenOfflineTest {
     override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
 
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 

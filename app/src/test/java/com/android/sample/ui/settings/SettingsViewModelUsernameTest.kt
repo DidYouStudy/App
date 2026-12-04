@@ -47,7 +47,7 @@ class FakeProfileRepository(private val profile: UserProfile?) : ProfileReposito
     return onUpdate(username)
   }
 
-  override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+  override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
       Result.failure(UnsupportedOperationException("Not needed in this test"))
 }
 

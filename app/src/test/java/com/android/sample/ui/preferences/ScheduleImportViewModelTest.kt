@@ -4,6 +4,11 @@ package com.android.sample.ui.preferences
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.TrackedSubjectError
+import com.android.sample.model.subject.TrackedSubjectException
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
@@ -11,12 +16,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,6 +35,7 @@ class ScheduleImportViewModelTest {
 
   private lateinit var auth: TestAuthRepository
   private lateinit var viewModel: ScheduleImportViewModel
+  private lateinit var trackedSubjects: InMemoryTrackedSubjectRepository
 
   private val validIcs =
       """
@@ -47,7 +56,8 @@ class ScheduleImportViewModelTest {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     auth = TestAuthRepository()
     auth.currentUser.value = UserAccount("user-1", null, null, null)
-    viewModel = ScheduleImportViewModel(ScheduleImporter(InMemoryEventsRepository()), auth)
+    trackedSubjects = InMemoryTrackedSubjectRepository()
+    viewModel = viewModelWith(trackedSubjects)
   }
 
   @After
@@ -160,19 +170,183 @@ class ScheduleImportViewModelTest {
 
   @Test
   fun factory_createsScheduleImportViewModel() {
-    val factory = ScheduleImportViewModelFactory(ScheduleImporter(InMemoryEventsRepository()), auth)
+    val factory = factoryWith(trackedSubjects)
 
     assertTrue(factory.create(ScheduleImportViewModel::class.java) is ScheduleImportViewModel)
   }
 
   @Test
   fun factory_rejectsOtherViewModelClasses() {
-    val factory = ScheduleImportViewModelFactory(ScheduleImporter(InMemoryEventsRepository()), auth)
+    val factory = factoryWith(trackedSubjects)
 
     assertThrows(IllegalArgumentException::class.java) {
       factory.create(androidx.lifecycle.ViewModel::class.java)
     }
   }
+
+  @Test
+  fun importSchedule_tracksUndecidedImportedSubjects() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(listOf("Algebra"), decisions().trackedSubjects)
+  }
+
+  @Test
+  fun importSchedule_keepsEarlierDecisions() = runTest {
+    // The student unticked Algebra earlier: a re-import must not track it again.
+    trackedSubjects.saveDecisions("user-1", mapOf("algebra" to false, "Biology" to true))
+
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertFalse(decisions().isTracked("Algebra"))
+    assertTrue(decisions().isTracked("Biology"))
+  }
+
+  @Test
+  fun importSchedule_tracksOnlyTheNewSubjectsOfAFileWithSeveralSubjects() = runTest {
+    trackedSubjects.saveDecisions("user-1", mapOf("Algebra" to false))
+    val twoSubjects =
+        validIcs.replace(
+            "END:VCALENDAR",
+            "BEGIN:VEVENT\nUID:b@x\nSUMMARY:Biology\nCATEGORIES:Cours\n" +
+                "DTSTART;TZID=Europe/Zurich:20261016T080000\nDURATION:PT2H\nEND:VEVENT\nEND:VCALENDAR",
+        )
+
+    viewModel.importSchedule { ByteArrayInputStream(twoSubjects.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(listOf("Biology"), decisions().trackedSubjects)
+    assertTrue(decisions().isDecided("Algebra"))
+  }
+
+  /** An ICS file with one event per subject name. */
+  private fun icsWith(subjects: List<String>): String =
+      "BEGIN:VCALENDAR\n" +
+          subjects
+              .mapIndexed { i, s ->
+                "BEGIN:VEVENT\nUID:e$i@x\nSUMMARY:$s\nCATEGORIES:Cours\n" +
+                    "DTSTART;TZID=Europe/Zurich:20261015T080000\nDURATION:PT1H\nEND:VEVENT\n"
+              }
+              .joinToString("") +
+          "END:VCALENDAR"
+
+  @Test
+  fun importSchedule_tracksAtMostFiftySubjects() = runTest {
+    val file = icsWith((1..60).map { "Subject %02d".format(it) })
+
+    viewModel.importSchedule { ByteArrayInputStream(file.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(60), viewModel.state.value)
+    assertEquals(MAX_SUBJECTS, decisions().decidedCount)
+  }
+
+  @Test
+  fun importSchedule_onlyFillsTheRoomLeftByEarlierDecisions() = runTest {
+    trackedSubjects.saveDecisions(
+        "user-1",
+        (1..48).associate { "Old $it" to true },
+    )
+
+    viewModel.importSchedule {
+      ByteArrayInputStream(icsWith(listOf("A", "B", "C", "D")).toByteArray())
+    }
+
+    awaitSettled()
+    assertEquals(MAX_SUBJECTS, decisions().decidedCount)
+    assertTrue(decisions().isDecided("A"))
+    assertTrue(decisions().isDecided("B"))
+    assertFalse(decisions().isDecided("C"))
+  }
+
+  @Test
+  fun importSchedule_skipsSubjectNamesLongerThanTheLimit() = runTest {
+    val file = icsWith(listOf("x".repeat(MAX_SUBJECT_LENGTH + 1), "Algebra"))
+
+    viewModel.importSchedule { ByteArrayInputStream(file.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(listOf("Algebra"), decisions().trackedSubjects)
+  }
+
+  @Test
+  fun importSchedule_failedImport_savesNothing() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream("nope".toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Failure, viewModel.state.value)
+    assertEquals(0, decisions().decidedCount)
+  }
+
+  @Test
+  fun importSchedule_whenSavingSubjectsFails_stillReportsSuccess() = runTest {
+    val failing =
+        object : TrackedSubjectRepository by trackedSubjects {
+          override suspend fun saveDecisions(
+              ownerId: String,
+              decisions: Map<String, Boolean>,
+          ): Result<Unit> =
+              Result.failure(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE))
+        }
+    viewModel = viewModelWith(failing)
+
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertEquals(0, decisions().decidedCount)
+  }
+
+  @Test
+  fun importSchedule_whenReadingDecisionsFails_savesNothingAndStillSucceeds() = runTest {
+    var saves = 0
+    val unreadable =
+        object : TrackedSubjectRepository by trackedSubjects {
+          override fun observeDecisions(ownerId: String) =
+              flowOf(
+                  Result.failure<SubjectDecisions>(
+                      TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE)
+                  )
+              )
+
+          override suspend fun saveDecisions(
+              ownerId: String,
+              decisions: Map<String, Boolean>,
+          ): Result<Unit> {
+            saves++
+            return Result.success(Unit)
+          }
+        }
+    viewModel = viewModelWith(unreadable)
+
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertEquals(0, saves)
+  }
+
+  @Test
+  fun importSchedule_withoutSubjects_savesNothing() = runTest {
+    val noSubject = validIcs.replace("SUMMARY:Algebra\n", "").replace("Cours", "Unknown")
+
+    viewModel.importSchedule { ByteArrayInputStream(noSubject.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertEquals(0, decisions().decidedCount)
+  }
+
+  private fun viewModelWith(subjects: TrackedSubjectRepository) =
+      ScheduleImportViewModel(ScheduleImporter(InMemoryEventsRepository()), auth, subjects)
+
+  private fun factoryWith(subjects: TrackedSubjectRepository) =
+      ScheduleImportViewModelFactory(ScheduleImporter(InMemoryEventsRepository()), auth, subjects)
+
+  private suspend fun decisions() = trackedSubjects.observeDecisions("user-1").first().getOrThrow()
 
   /** The importer reads on Dispatchers.IO, so wait (bounded) until the import leaves Importing. */
   private fun awaitSettled() {

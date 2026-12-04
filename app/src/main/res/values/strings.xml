@@ -2,6 +2,7 @@
 <!-- Co-authored-by: Claude Opus 5.5 -->
 <!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
+<!-- Co-authored-by: Gemini <noreply@google.com> -->
 <resources>
     <string name="app_name">DidYouStudy</string>
     <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
@@ -23,6 +24,16 @@
     <string name="sign_in_error_no_credential">No Google account found on this device. Add one in your device settings.</string>
     <string name="sign_in_error_unknown">Something went wrong. Please try again.</string>
     <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_current_event">Current event</string>
+    <string name="dashboard_start_tracking_time">Start tracking time</string>
+    <string name="dashboard_pause_tracking_time">Pause tracking time</string>
+    <string name="dashboard_end_event">End event</string>
+    <string name="dashboard_end_event_dialog_title">End event</string>
+    <string name="dashboard_end_event_dialog_message">Are you sure you want to end this event?</string>
+    <string name="dashboard_end_event_dialog_confirm">End event</string>
+    <string name="dashboard_end_event_dialog_cancel">Cancel</string>
+    <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Stats</string>
     <string name="dashboard_no_sessions">No study sessions planned today.</string>
@@ -36,11 +47,29 @@
     <string name="dashboard_fab_event">Event</string>
     <string name="dashboard_fab_group_session">Group session</string>
     <string name="dashboard_load_sessions_error">Could not load study sessions.</string>
+    <string name="dashboard_error_start_recording">Could not start tracking time. Please try again.</string>
+    <string name="dashboard_error_pause_recording">Could not pause tracking time. Please try again.</string>
+    <string name="dashboard_error_end_event">Could not end the event. Please try again.</string>
+    <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
+    <string name="dashboard_break_time">Break time!</string>
+    <string name="dashboard_time_to_focus">Time to focus!</string>
+    <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
+    <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
+    <string name="dashboard_until_next_focus_period">until next focus period</string>
+    <string name="dashboard_until_next_break">until next break</string>
+    <string name="dashboard_until_session_ends">until session ends</string>
+    <string name="dashboard_overtime">Overtime</string>
+    <string name="dashboard_past_planned_end">past planned end</string>
+    <string name="dashboard_ring_mode_study">Study</string>
+    <string name="dashboard_ring_mode_break">Break</string>
+    <!-- %1$s: ring mode label (Study, Break, or Overtime); %2$d: progress percentage -->
+    <string name="dashboard_ring_content_description">%1$s, %2$d%%</string>
     <string name="default_username">User</string>
     <string name="settings_error_failed_to_load_profile">Failed to load user profile.</string>
     <string name="settings_error_failed_to_sign_out">Failed to sign out.</string>
     <string name="settings_error_failed_to_upload_picture">Failed to update your profile picture.</string>
+    <string name="settings_error_failed_to_remove_picture">Failed to remove your profile picture. Try again.</string>
     <string name="profile_button_description">Open profile</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today_label">Today</string>
@@ -74,6 +103,21 @@
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
     <string name="preferences_break_frequency_label">How often would you like to take breaks?</string>
+    <string name="preferences_subjects_label">Choose subjects to track</string>
+    <string name="preferences_subjects_subtitle">Add subjects anytime, with or without a calendar import.</string>
+    <string name="preferences_subjects_input_hint">Enter subject name</string>
+    <string name="preferences_subjects_add_button">Add</string>
+    <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <plurals name="preferences_subjects_limit_reached">
+        <item quantity="one">You can have up to %1$d subject.</item>
+        <item quantity="other">You can have up to %1$d subjects.</item>
+    </plurals>
+    <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
+    <plurals name="preferences_subjects_counter">
+        <item quantity="one">%1$d of %2$d subject tracked</item>
+        <item quantity="other">%1$d of %2$d subjects tracked</item>
+    </plurals>
+    <string name="preferences_tracked_event_types_label">Choose event types to track</string>
     <string name="preferences_save_button">Save</string>
     <string name="preferences_error_no_signed_in_user">No signed-in user.</string>
     <string name="preferences_error_load_failed">Failed to load preferences.</string>
@@ -94,9 +138,37 @@
     <string name="settings_username_error_profile_unavailable">Your profile could not be found. Sign out and back in, then try again.</string>
     <string name="settings_username_error_failure">Could not save your username. Check your connection and try again.</string>
     <string name="settings_username_error_offline">You\'re offline. Connect to the internet and try again.</string>
+    <string name="settings_edit_profile_picture">Edit profile picture</string>
     <string name="settings_change_profile_picture">Change profile picture</string>
+    <string name="settings_remove_profile_picture">Remove profile picture</string>
+    <string name="settings_remove_picture_dialog_title">Remove profile picture?</string>
+    <string name="settings_remove_picture_dialog_message">Your uploaded photo will be deleted.</string>
+    <string name="settings_remove_picture_confirm">Remove</string>
+    <string name="settings_remove_picture_cancel">Cancel</string>
     <string name="settings_preferences_button">Modify your preferences</string>
-    <string name="settings_friends_button">Manage friends list</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_notifications_title">Notifications &amp; reminders</string>
+    <string name="settings_session_reminders">Session reminders</string>
+    <string name="settings_reminder_lead_at_start">At start</string>
+    <string name="settings_reminder_lead_5_min">5 min</string>
+    <string name="settings_reminder_lead_10_min">10 min</string>
+    <string name="settings_reminder_lead_15_min">15 min</string>
+    <string name="settings_timer_feedback_title">Timer feedback</string>
+    <string name="settings_timer_sound">Timer sound</string>
+    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_account_title">Account</string>
+    <string name="settings_account_email_label">Google email</string>
+    <!-- Shown in place of the email when nobody is signed in -->
+    <string name="settings_account_signed_out">Not signed in</string>
+    <string name="settings_system_info_title">System &amp; info</string>
+    <string name="settings_app_permissions">App permissions</string>
+    <!-- %1$s: the app version name, for example 1.0 -->
+    <string name="settings_app_version">Version %1$s</string>
+    <!-- Shown as the version name when it cannot be read -->
+    <string name="settings_version_unknown">unknown</string>
     <string name="settings_logout_button">Log out</string>
 
     <!-- Event Planning -->
@@ -208,9 +280,9 @@
     <string name="group_session_filter_time_today">Today</string>
     <string name="group_session_filter_time_this_week">This week</string>
     <string name="group_session_filter_any">Any</string>
-    <string name="group_session_filter_radius_250">&lt; 250m</string>
-    <string name="group_session_filter_radius_500">&lt; 500m</string>
-    <string name="group_session_filter_radius_1000">&lt; 1km</string>
+    <string name="group_session_filter_radius_100">&lt; 100m</string>
+    <string name="group_session_filter_radius_200">&lt; 200m</string>
+    <string name="group_session_filter_radius_350">&lt; 350m</string>
     <string name="group_session_filter_zone_co">CO</string>
     <string name="group_session_filter_zone_cm">CM</string>
     <string name="group_session_filter_zone_bc">BC</string>
@@ -281,6 +353,9 @@
     <string name="group_session_view_mode_map">Map view</string>
     <string name="group_session_center_location_description">Center on user location</string>
     <string name="group_session_user_location_placeholder">User location marker</string>
+    <string name="group_session_filter_radius_label">Pins in this area</string>
+    <!-- %1$d: active distance filter radius in metres -->
+    <string name="group_session_filter_radius_placeholder">Filter radius: %1$d m</string>
     <string name="group_session_precise_location_title">Use precise location</string>
     <string name="group_session_precise_location_message">This app needs precise location to show your position on the map and filter nearby sessions. Approximate or disabled location acts as if no location was shared.</string>
     <string name="group_session_precise_location_confirm">Continue</string>
