@@ -16,21 +16,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +47,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
@@ -55,6 +63,7 @@ import com.android.sample.ui.theme.Spacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 /** Test tags for the Session comment screen. */
 object SessionCommentScreenTestTags {
@@ -69,6 +78,7 @@ object SessionCommentScreenTestTags {
   const val NO_FOCUS_TIME = "sessionCommentNoFocusTime"
   const val FIELD = "sessionCommentField"
   const val COUNTER = "sessionCommentCounter"
+  const val DICTATE_BUTTON = "sessionCommentDictateButton"
   const val SAVE_BUTTON = "sessionCommentSaveButton"
   const val CANCEL_BUTTON = "sessionCommentCancelButton"
   const val SAVE_ERROR = "sessionCommentSaveError"
@@ -76,11 +86,12 @@ object SessionCommentScreenTestTags {
   const val DISCARD_DIALOG = "sessionCommentDiscardDialog"
   const val DISCARD_CONFIRM = "sessionCommentDiscardConfirm"
   const val DISCARD_KEEP_EDITING = "sessionCommentDiscardKeepEditing"
+  const val SNACKBAR = "sessionCommentSnackbar"
 }
 
 /**
- * Session comment screen: loads [eventId], shows its focus time, and lets the user write a comment.
- * Leaving with unsaved changes asks for confirmation first.
+ * Session comment screen: loads [eventId], shows its focus time, and lets the user write or dictate
+ * a comment. Leaving with unsaved changes asks for confirmation first.
  *
  * @param eventId ID of the personal event to comment on.
  * @param onNavigateBack invoked when the user leaves without saving.
@@ -101,6 +112,15 @@ fun SessionCommentScreen(
   val leave = { if (state.hasUnsavedChanges) showDiscardDialog = true else onNavigateBack() }
   BackHandler(onBack = leave)
 
+  val snackbarHostState = remember { SnackbarHostState() }
+  val unavailableMessage = stringResource(R.string.session_comment_dictation_unavailable)
+  val scope = rememberCoroutineScope()
+  val dictate =
+      rememberDictationLauncher(
+          onText = viewModel::onDictationResult,
+          onUnavailable = { scope.launch { snackbarHostState.showSnackbar(unavailableMessage) } },
+      )
+
   LaunchedEffect(eventId) { viewModel.load(eventId) }
   LaunchedEffect(state.isSaved) {
     if (state.isSaved) {
@@ -113,7 +133,9 @@ fun SessionCommentScreen(
       state = state,
       zone = zone,
       showDiscardDialog = showDiscardDialog,
+      snackbarHostState = snackbarHostState,
       onDraftChange = viewModel::onDraftChange,
+      onDictate = dictate,
       onSave = viewModel::save,
       onBack = leave,
       onDiscardConfirm = {
@@ -131,7 +153,9 @@ fun SessionCommentScreen(
  * @param modifier modifier applied to the screen scaffold.
  * @param zone time zone used to format the event's date and times.
  * @param showDiscardDialog whether the "Discard changes?" dialog is shown.
+ * @param snackbarHostState host for transient messages (voice input unavailable).
  * @param onDraftChange called with the new field text.
+ * @param onDictate called when the Dictate button is tapped.
  * @param onSave called when Save is tapped.
  * @param onBack called by the back arrow and Cancel.
  * @param onDiscardConfirm called when the user confirms discarding the draft.
@@ -143,7 +167,9 @@ internal fun SessionCommentStateless(
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
     showDiscardDialog: Boolean = false,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onDraftChange: (String) -> Unit = {},
+    onDictate: () -> Unit = {},
     onSave: () -> Unit = {},
     onBack: () -> Unit = {},
     onDiscardConfirm: () -> Unit = {},
@@ -152,6 +178,12 @@ internal fun SessionCommentStateless(
   Scaffold(
       modifier = modifier.testTag(SessionCommentScreenTestTags.SCREEN),
       containerColor = MaterialTheme.colorScheme.background,
+      snackbarHost = {
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.testTag(SessionCommentScreenTestTags.SNACKBAR),
+        )
+      },
       topBar = {
         SecondaryMediumTopAppBar(
             title = stringResource(R.string.session_comment_title),
@@ -191,7 +223,7 @@ internal fun SessionCommentStateless(
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.error,
               )
-          else -> SessionCommentEditor(state, zone, onDraftChange)
+          else -> SessionCommentEditor(state, zone, onDraftChange, onDictate)
         }
       }
       SessionCommentActions(state, onSave, onBack)
@@ -223,12 +255,43 @@ internal fun SessionCommentStateless(
   }
 }
 
+/**
+ * Field text and cursor for the comment, kept in step with [draft], the ViewModel's text.
+ *
+ * Works like the String overload of OutlinedTextField (the field always shows [draft]), with one
+ * difference: when [draft] changes from outside the field (dictation), the cursor moves to the end,
+ * as after keyboard dictation. The String overload would leave it where it was.
+ *
+ * @return the value to show and the handler for the field's changes.
+ */
+@Composable
+private fun rememberDraftField(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+  var field by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
+  var lastDraft by remember { mutableStateOf(draft) }
+  if (draft != lastDraft) {
+    lastDraft = draft
+    // A change the field did not type itself: show it with the cursor at the end.
+    if (draft != field.text) field = TextFieldValue(draft, TextRange(draft.length))
+  }
+  // An edit the ViewModel rejected (the cap) shows the ViewModel's text; the cursor is coerced.
+  val shown = if (field.text == draft) field else field.copy(text = draft)
+  return shown to
+      { value: TextFieldValue ->
+        field = value
+        onDraftChange(value.text)
+      }
+}
+
 /** Shows the scrollable comment editor after the session loads. */
 @Composable
 private fun SessionCommentEditor(
     state: SessionCommentUiState,
     zone: ZoneId,
     onDraftChange: (String) -> Unit,
+    onDictate: () -> Unit,
 ) {
   Column(
       modifier =
@@ -244,9 +307,10 @@ private fun SessionCommentEditor(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    val (fieldValue, onFieldChange) = rememberDraftField(state.draft, onDraftChange)
     OutlinedTextField(
-        value = state.draft,
-        onValueChange = onDraftChange,
+        value = fieldValue,
+        onValueChange = onFieldChange,
         modifier = Modifier.fillMaxWidth().testTag(SessionCommentScreenTestTags.FIELD),
         label = { Text(stringResource(R.string.session_comment_field_label)) },
         minLines = 6,
@@ -272,9 +336,20 @@ private fun SessionCommentEditor(
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+      FilledTonalButton(
+          onClick = onDictate,
+          modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
+          enabled = !state.isSaving,
+      ) {
+        Icon(imageVector = Icons.Default.Mic, contentDescription = null)
+        Text(
+            text = stringResource(R.string.session_comment_dictate),
+            modifier = Modifier.padding(start = Spacing.extraSmall),
+        )
+      }
       Text(
           text =
               stringResource(

@@ -28,4 +28,67 @@ class SessionCommentScreenHelperTest {
     assertEquals(0L to 59L, focusDurationParts(3599))
     assertEquals(1L to 0L, focusDurationParts(3600))
   }
+
+  // A9, A10: one space only when the draft has text; capitalized when empty
+  @Test
+  fun appendDictation_joinsWithOneSpaceOnlyWhenTheDraftIsNotEmpty() {
+    assertEquals("Felt ok then tired", appendDictation("Felt ok", "then tired", 500))
+    assertEquals("Hello", appendDictation("", "hello", 500))
+  }
+
+  // A12: blank speech returns the draft unchanged
+  @Test
+  fun appendDictation_blankSpokenText_returnsTheDraft() {
+    assertEquals("Felt ok", appendDictation("Felt ok", "  ", 500))
+  }
+
+  // A9: spaces on both sides are trimmed before joining
+  @Test
+  fun appendDictation_trimsBothSidesBeforeJoining() {
+    assertEquals("Felt ok then", appendDictation("Felt ok  ", "  then ", 500))
+  }
+
+  // A23: a cut inside an emoji drops the dangling half
+  @Test
+  fun appendDictation_cutInsideAnEmoji_dropsTheDanglingHalf() {
+    val result = appendDictation("a".repeat(498), "\uD83D\uDE00\uD83D\uDE00", 500)
+
+    assertEquals("a".repeat(498) + " ", result)
+  }
+
+  // A23: an emoji that fits is kept whole
+  @Test
+  fun appendDictation_emojiThatFits_isKeptWhole() {
+    val result = appendDictation("a".repeat(497), "\uD83D\uDE00\uD83D\uDE00", 500)
+
+    assertEquals("a".repeat(497) + " \uD83D\uDE00", result)
+  }
+
+  // F6: keyboard-style joining, a whitespace-only draft is replaced
+  @Test
+  fun appendDictation_whitespaceOnlyDraft_isReplacedWithoutLeadingSpace() {
+    assertEquals("Hello", appendDictation("   ", "hello", 500))
+  }
+
+  // F6: a line break at the end is kept, without a space
+  @Test
+  fun appendDictation_draftEndingWithALineBreak_keepsItWithoutSpace() {
+    assertEquals("First line\nSecond", appendDictation("First line\n", "second", 500))
+    assertEquals("First line\nSecond", appendDictation("First line\n  ", "second", 500))
+  }
+
+  // F6: after . ? or ! the spoken text is capitalized
+  @Test
+  fun appendDictation_afterSentenceEnd_capitalizes() {
+    assertEquals("Felt ok. Then tired", appendDictation("Felt ok.", "then tired", 500))
+    assertEquals("Really? Yes", appendDictation("Really?", "yes", 500))
+    assertEquals("Wow! Great", appendDictation("Wow!   ", "great", 500))
+  }
+
+  // F6: mid-sentence the spoken case is kept
+  @Test
+  fun appendDictation_midSentence_keepsTheSpokenCase() {
+    assertEquals("Felt ok then", appendDictation("Felt ok", "then", 500))
+    assertEquals("Felt ok, then", appendDictation("Felt ok,", "then", 500))
+  }
 }

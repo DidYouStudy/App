@@ -306,6 +306,68 @@ class SessionCommentViewModelTest {
     assertEquals("a".repeat(500), viewModel.uiState.value.draft)
   }
 
+  // --- Dictation ---
+
+  // A9: dictation is appended to the draft with one space
+  @Test
+  fun onDictationResult_existingDraft_appendsWithOneSpace() = runTest {
+    storeComment("Felt ok")
+    val viewModel = loadedViewModel()
+
+    viewModel.onDictationResult("then tired")
+
+    assertEquals("Felt ok then tired", viewModel.uiState.value.draft)
+  }
+
+  // A10: dictation into an empty draft is capitalized
+  @Test
+  fun onDictationResult_emptyDraft_capitalizesTheSpokenText() = runTest {
+    val viewModel = loadedViewModel()
+
+    viewModel.onDictationResult("hello")
+
+    assertEquals("Hello", viewModel.uiState.value.draft)
+  }
+
+  // A11: dictation near the limit is cut at 500 characters
+  @Test
+  fun onDictationResult_nearTheLimit_capsAt500Characters() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("a".repeat(495))
+
+    viewModel.onDictationResult("abcdefghij")
+
+    assertEquals("a".repeat(495) + " abcd", viewModel.uiState.value.draft)
+  }
+
+  // A12: blank speech leaves the draft unchanged
+  @Test
+  fun onDictationResult_blank_leavesTheDraftUnchanged() = runTest {
+    storeComment("Felt ok")
+    val viewModel = loadedViewModel()
+
+    viewModel.onDictationResult("   ")
+
+    assertEquals("Felt ok", viewModel.uiState.value.draft)
+  }
+
+  // A41: dictation arriving during a save is ignored
+  @Test
+  fun onDictationResult_whileSaving_isIgnored() = runTest {
+    val logs = GatedSaveRepository(studyLogRepository)
+    val viewModel = createViewModel(logs).also { it.load(SAMPLE_EVENT_ID) }
+    viewModel.onDraftChange("Typed")
+    viewModel.save()
+
+    viewModel.onDictationResult("spoken")
+    logs.gate.complete(Unit)
+
+    val state = viewModel.uiState.value
+    assertEquals("Typed", state.draft)
+    assertTrue(state.isSaved)
+    assertFalse(state.hasUnsavedChanges)
+  }
+
   // --- 4. Save ---
 
   // A6: saving stores the comment with the event's metadata

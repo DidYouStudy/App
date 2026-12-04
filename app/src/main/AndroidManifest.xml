@@ -16,6 +16,12 @@
          the device is offline. A normal permission: granted at install, no prompt. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Keep authentication state and private Firestore data out of system backups. -->
     <application
         android:allowBackup="false"
