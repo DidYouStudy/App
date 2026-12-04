@@ -19,6 +19,9 @@ import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
+import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
@@ -173,6 +176,9 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
+ * @property notificationScheduler where an event's notifications are cancelled once End event has
+ *   ended it. Null uses the shared scheduler of [SessionNotificationSchedulerProvider] at the time
+ *   of each call, so one installed after this ViewModel was created is still used.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -183,6 +189,7 @@ class DashboardViewModel(
     trackedSubjectRepository: TrackedSubjectRepository? = null,
     studyLogRepository: StudyLogRepository? = null,
     eventsRepository: EventsRepository? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
   private val trackedSubjectRepository: TrackedSubjectRepository =
       trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository()
@@ -338,6 +345,12 @@ class DashboardViewModel(
         eventsRepository.saveEvent(
             event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
         )
+    if (saveResult.isSuccess) {
+      // The event now ended at or before now, so every notification left for it is moot.
+      (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()).cancelForEvent(
+          event.id
+      )
+    }
     return saveResult.isSuccess
   }
 

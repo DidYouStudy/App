@@ -8,6 +8,8 @@ import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsError
+import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
@@ -16,6 +18,9 @@ import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.session.RingMode
@@ -75,6 +80,7 @@ class DashboardViewModelCurrentSessionsTest {
   private lateinit var studyLogRepository: StudyLogRepository
   private lateinit var ticks: MutableSharedFlow<Unit>
   private lateinit var schedule: GetUserScheduleUseCase
+  private val notificationRecorder = FakeSessionNotificationScheduler()
 
   /** Installs deterministic dispatchers and in-memory repositories. */
   @Before
@@ -101,6 +107,7 @@ class DashboardViewModelCurrentSessionsTest {
     EventsRepositoryProvider.setRepository(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
     StudyLogRepositoryProvider.setRepository(null)
+    SessionNotificationSchedulerProvider.setScheduler(null)
   }
 
   /** No schedule entries produce an empty current-session list. */
@@ -1184,6 +1191,103 @@ class DashboardViewModelCurrentSessionsTest {
     assertNull(viewModel.uiState.value.actionError)
   }
 
+  /** Ending a running event cancels its notifications: nothing is left to announce. */
+  @Test
+  fun endEventCancelsNotifications() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(listOf("math-1"), notificationRecorder.cancelledEventIds)
+    assertTrue(notificationRecorder.scheduled.isEmpty())
+  }
+
+  /**
+   * A recording that runs past the planned end keeps its card, and End event does not shorten the
+   * event. Nothing is cancelled, because every notification for it has already been shown.
+   */
+  @Test
+  fun endEventInOvertimeLeavesEventAndNotificationsAlone() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = end.plusSeconds(5 * 60)
+    ticks.emit(Unit)
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
+    assertEquals(end, eventsRepository.getEvent("alice", "math-1").getOrThrow().details.endsAt)
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  /** If shortening the event fails to save, the event keeps its notifications. */
+  @Test
+  fun endEventSaveFailureCancelsNothing() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val failingSaves =
+        object : EventsRepository by eventsRepository {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> =
+              Result.failure(EventsException(EventsError.STORAGE_FAILURE))
+        }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = studyLogRepository,
+            eventsRepository = failingSaves,
+            notificationScheduler = notificationRecorder,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
+    assertEquals(DashboardActionError.END_EVENT_FAILED, viewModel.uiState.value.actionError)
+  }
+
+  /** Without an injected scheduler, the one installed in the provider is used at call time. */
+  @Test
+  fun endEventUsesTheSharedSchedulerInstalledLater() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val viewModel = createViewModel(notificationScheduler = null)
+    testScheduler.advanceUntilIdle()
+    SessionNotificationSchedulerProvider.setScheduler(notificationRecorder)
+
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(listOf("math-1"), notificationRecorder.cancelledEventIds)
+  }
+
   /** toggleTask signed out does nothing. */
   @Test
   fun toggleTask_signedOut_doesNothing() = runTest {
@@ -1605,6 +1709,7 @@ class DashboardViewModelCurrentSessionsTest {
 
   private fun createViewModel(
       scheduleUseCase: GetUserScheduleUseCase = schedule,
+      notificationScheduler: SessionNotificationScheduler? = notificationRecorder,
   ): DashboardViewModel =
       DashboardViewModel(
           authRepository = authRepository,
@@ -1615,6 +1720,7 @@ class DashboardViewModelCurrentSessionsTest {
           trackedSubjectRepository = trackedSubjectRepository,
           studyLogRepository = studyLogRepository,
           eventsRepository = eventsRepository,
+          notificationScheduler = notificationScheduler,
       )
 
   private fun signIn() {
