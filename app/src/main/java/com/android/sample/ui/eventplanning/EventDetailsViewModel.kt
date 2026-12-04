@@ -19,6 +19,8 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UsernameLookup
@@ -92,6 +94,9 @@ data class EventDetailsUiState(
  * @param groupSessionsRepository repository storing shared group sessions.
  * @param profileRepository source of member usernames for group sessions.
  * @param clock provider for current time and time zone.
+ * @param notificationScheduler where a deleted event's notifications are cancelled. Null uses the
+ *   shared scheduler of [SessionNotificationSchedulerProvider] at the time of the call, so one
+ *   installed after this ViewModel was created is still used.
  */
 class EventDetailsViewModel(
     private val authRepository: AuthRepository,
@@ -99,6 +104,7 @@ class EventDetailsViewModel(
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(EventDetailsUiState())
@@ -239,6 +245,10 @@ class EventDetailsViewModel(
         eventsRepository
             .deleteEvent(ownerId, currentEvent.id)
             .onSuccess {
+              // Only personal events get here (group sessions return early above), and only they
+              // have notifications.
+              (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler())
+                  .cancelForEvent(currentEvent.id)
               _uiState.update {
                 it.copy(
                     event = null,
