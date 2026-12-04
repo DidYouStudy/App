@@ -14,6 +14,7 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.location.CampusLocationRepository
+import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.SubjectDecisions
@@ -123,6 +124,7 @@ abstract class EventPlanningViewModelTestBase {
       prefsRepo: PreferencesRepository = preferencesRepository,
       trackedSubjectRepo: TrackedSubjectRepository = trackedSubjectRepository,
       connectivityObserver: ConnectivityObserver? = null,
+      notificationScheduler: SessionNotificationScheduler? = null,
   ) =
       EventPlanningViewModel(
           authRepo,
@@ -133,6 +135,7 @@ abstract class EventPlanningViewModelTestBase {
           prefsRepo,
           trackedSubjectRepo,
           connectivityObserver,
+          notificationScheduler,
       )
 
   /** Returns the sessions passed to saveSession after verifying the expected number of saves. */
