@@ -328,6 +328,14 @@ fun DidYouStudyApp(
             kind = kind,
             viewModel = viewModel,
             onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+            onEditComment = { id ->
+              navController.runIfCurrentEntry(entry) {
+                navigationActions.navigateIfAllowed(
+                    Screen.SessionComment(id),
+                    applicationViewModel::canNavigateTo,
+                )
+              }
+            },
             onEdit = { selectedEventId, selectedKind ->
               navController.runIfCurrentEntry(entry) {
                 navigationActions.navigateIfAllowed(

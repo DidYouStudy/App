@@ -23,8 +23,11 @@ import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.lookupDisplayProfile
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -56,6 +59,18 @@ data class EventMember(
     val profilePictureUrl: String? = null,
 )
 
+/** What the "Your comment" section of Event Details shows. */
+sealed interface EventCommentState {
+  /** No section: upcoming or ongoing event, group session, signed out, or not loaded. */
+  data object Hidden : EventCommentState
+
+  /** A past personal event's comment, or null when it has none ("No comment yet"). */
+  data class Shown(val text: String?) : EventCommentState
+
+  /** The study log could not be read; the section shows an error and no button. */
+  data object LoadFailed : EventCommentState
+}
+
 /**
  * UI state for the Event Details screen.
  *
@@ -69,6 +84,7 @@ data class EventMember(
  * @property isEventDeleted set to true when the event is successfully deleted, cleared by
  *   [EventDetailsViewModel.onEventDeletedHandled].
  * @property error failure category to display to the user, or null when there is none.
+ * @property comment state of the "Your comment" section.
  */
 data class EventDetailsUiState(
     val event: Event? = null,
@@ -78,6 +94,7 @@ data class EventDetailsUiState(
     val isEventDeleted: Boolean = false,
     val error: EventPlanningError? = null,
     val isUpdatingTasks: Boolean = false,
+    val comment: EventCommentState = EventCommentState.Hidden,
 ) {
   /** True while loading, deleting, or saving a checklist change. */
   val isBusy: Boolean
@@ -94,6 +111,7 @@ data class EventDetailsUiState(
  * @param eventsRepository repository storing personal events.
  * @param groupSessionsRepository repository storing shared group sessions.
  * @param profileRepository source of member usernames and pictures for group sessions.
+ * @param studyLogRepository source of the comment of past personal events.
  * @param clock provider for current time and time zone.
  */
 class EventDetailsViewModel(
@@ -101,9 +119,11 @@ class EventDetailsViewModel(
     private val eventsRepository: EventsRepository,
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
+    private val studyLogRepository: StudyLogRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
+  private var commentJob: Job? = null
   private val _uiState = MutableStateFlow(EventDetailsUiState())
   /** Current state of the event details UI. */
   val uiState: StateFlow<EventDetailsUiState> = _uiState.asStateFlow()
@@ -112,7 +132,10 @@ class EventDetailsViewModel(
   init {
     viewModelScope.launch {
       try {
-        authRepository.currentUser.collect {}
+        authRepository.currentUser.collect { user ->
+          // Logout clears the back stack and destroys this ViewModel; hide any section still shown.
+          if (user == null) clearComment()
+        }
       } catch (exception: CancellationException) {
         throw exception
       } catch (exception: Exception) {
@@ -136,11 +159,13 @@ class EventDetailsViewModel(
     val displayed = _uiState.value.event
     if (!refresh && displayed?.id == eventId && displayed.kind() == kind) return
 
+    if (displayed?.id != eventId || displayed.kind() != kind) clearComment()
     _uiState.update { it.copy(isLoading = true, error = null) }
     viewModelScope.launch {
       try {
         val ownerId = authRepository.currentUser.first()?.uid
         if (ownerId == null) {
+          clearComment()
           _uiState.update {
             it.copy(isLoading = false, error = EventPlanningError.NO_SIGNED_IN_USER)
           }
@@ -166,8 +191,48 @@ class EventDetailsViewModel(
           _uiState.update {
             it.copy(event = event, members = emptyList(), isLoading = false, error = null)
           }
+          if (event.details.endsAt <= clock.instant()) observeComment(ownerId, event.id)
+          else clearComment()
         }
         .onFailure { exception -> publishLoadFailure(exception) }
+  }
+
+  /** Observes the comment of a past personal event without affecting event loading errors. */
+  private fun observeComment(ownerId: String, eventId: String) {
+    commentJob?.cancel()
+    commentJob = viewModelScope.launch {
+      try {
+        studyLogRepository.observeLog(ownerId, eventId).collect { result ->
+          result.fold(
+              onSuccess = { log ->
+                _uiState.update {
+                  it.copy(
+                      comment =
+                          EventCommentState.Shown(
+                              log?.comment?.takeIf { text -> text.isNotBlank() }
+                          )
+                  )
+                }
+              },
+              onFailure = { exception ->
+                if (exception is CancellationException) throw exception
+                _uiState.update { it.copy(comment = EventCommentState.LoadFailed) }
+              },
+          )
+        }
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        _uiState.update { it.copy(comment = EventCommentState.LoadFailed) }
+      }
+    }
+  }
+
+  /** Stops observing and hides any comment from the previous event. */
+  private fun clearComment() {
+    commentJob?.cancel()
+    commentJob = null
+    _uiState.update { it.copy(comment = EventCommentState.Hidden) }
   }
 
   /** Reads a group session, resolves its member usernames, and publishes both in one update. */
@@ -175,6 +240,7 @@ class EventDetailsViewModel(
     groupSessionsRepository
         .getSession(eventId)
         .onSuccess { session ->
+          clearComment()
           val members = resolveMembers(session, ownerId)
           _uiState.update {
             it.copy(event = session, members = members, isLoading = false, error = null)
@@ -207,6 +273,7 @@ class EventDetailsViewModel(
 
   /** Clears the displayed event and members and shows the error mapped from [exception]. */
   private fun publishLoadFailure(exception: Throwable) {
+    clearComment()
     _uiState.update {
       it.copy(
           event = null,
@@ -236,6 +303,7 @@ class EventDetailsViewModel(
       try {
         val ownerId = authRepository.currentUser.first()?.uid
         if (ownerId == null) {
+          clearComment()
           _uiState.update {
             it.copy(isDeleting = false, error = EventPlanningError.NO_SIGNED_IN_USER)
           }
@@ -244,6 +312,7 @@ class EventDetailsViewModel(
         eventsRepository
             .deleteEvent(ownerId, currentEvent.id)
             .onSuccess {
+              clearComment()
               _uiState.update {
                 it.copy(
                     event = null,
@@ -340,6 +409,7 @@ class EventDetailsViewModelFactory(
     private val eventsRepository: EventsRepository,
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
+    private val studyLogRepository: StudyLogRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModelProvider.Factory {
   /**
@@ -356,6 +426,7 @@ class EventDetailsViewModelFactory(
         eventsRepository,
         groupSessionsRepository,
         profileRepository,
+        studyLogRepository,
         clock,
     )
         as T
@@ -375,5 +446,6 @@ fun eventDetailsViewModel(): EventDetailsViewModel =
                 eventsRepository = EventsRepositoryProvider.getRepository(),
                 groupSessionsRepository = GroupSessionsRepositoryProvider.getRepository(),
                 profileRepository = ProfileRepositoryProvider.getRepository(),
+                studyLogRepository = StudyLogRepositoryProvider.getRepository(),
             )
     )
