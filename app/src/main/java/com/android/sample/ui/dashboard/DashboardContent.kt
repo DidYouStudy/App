@@ -309,50 +309,8 @@ fun CurrentSessionCard(
         verticalArrangement = Arrangement.spacedBy(Spacing.medium),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      // Header: Subject, Event Type, and Location
-      Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-          verticalAlignment = Alignment.Top,
-      ) {
-        Column(
-            modifier = Modifier.weight(WEIGHT_FULL),
-            verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
-        ) {
-          Text(
-              text = currentSession.session.subject ?: stringResource(R.string.event_type_other),
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface,
-          )
-          Text(
-              text = currentSession.session.eventType.label(),
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        if (!currentSession.session.location.isNullOrBlank()) {
-          Row(
-              modifier = Modifier.weight(WEIGHT_FULL, fill = false),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
-          ) {
-            Icon(
-                imageVector = Icons.Outlined.LocationOn,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(Dimens.iconSizeSmall),
-            )
-            Text(
-                text = currentSession.session.location,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      }
+      CurrentSessionHeader(session = currentSession.session)
 
-      // Single Ring Visualization
       CurrentSessionRing(
           ring = currentSession.ring,
           eventType = currentSession.session.eventType,
@@ -363,123 +321,25 @@ fun CurrentSessionCard(
           modifier = Modifier.padding(vertical = Spacing.small),
       )
 
-      // Remaining Session Duration or Overtime Text below ring
-      val context = LocalContext.current
-      val remainingText =
-          if (currentSession.ring.isOvertime) {
-            stringResource(R.string.dashboard_overtime)
-          } else {
-            val formattedTime = formatDuration(liveSessionRemaining, context)
-            "$formattedTime ${stringResource(R.string.dashboard_until_session_ends)}"
-          }
-      Text(
-          text = remainingText,
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
+      CurrentSessionRemainingText(
+          isOvertime = currentSession.ring.isOvertime,
+          liveSessionRemaining = liveSessionRemaining,
       )
 
-      // Tracking Control Buttons (hidden on group sessions where neither tracking nor ending
-      // applies)
-      val canEndEvent = currentSession.session.isClickable
-      if (currentSession.canRecord || canEndEvent) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement =
-                Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
-          if (currentSession.canRecord) {
-            if (currentSession.isRecording) {
-              Button(
-                  onClick = {
-                    if (!isTrackingToggleCoolingDown) {
-                      isTrackingToggleCoolingDown = true
-                      onPauseTracking()
-                    }
-                  },
-                  enabled = !isTrackingToggleCoolingDown,
-                  colors =
-                      ButtonDefaults.buttonColors(
-                          containerColor = MaterialTheme.colorScheme.secondary,
-                          contentColor = MaterialTheme.colorScheme.onSecondary,
-                      ),
-                  shape = RoundedCornerShape(Dimens.cornerMedium),
-                  contentPadding =
-                      PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                  modifier = Modifier.testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
-              ) {
-                Icon(
-                    imageVector = Icons.Default.Pause,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconSizeSmall),
-                )
-                Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                Text(
-                    text = stringResource(R.string.dashboard_pause_tracking_time),
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                )
-              }
-            } else {
-              Button(
-                  onClick = {
-                    if (!isTrackingToggleCoolingDown) {
-                      isTrackingToggleCoolingDown = true
-                      onStartTracking()
-                    }
-                  },
-                  enabled = !currentSession.isBlockedByOtherRunning && !isTrackingToggleCoolingDown,
-                  colors =
-                      ButtonDefaults.buttonColors(
-                          containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                      ),
-                  shape = CircleShape,
-                  contentPadding =
-                      PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                  modifier = Modifier.testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
-              ) {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(Dimens.iconSizeSmall),
-                )
-                Spacer(modifier = Modifier.width(Spacing.extraSmall))
-                Text(
-                    text = stringResource(R.string.dashboard_start_tracking_time),
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                )
-              }
-            }
-          }
+      CurrentSessionControls(
+          currentSession = currentSession,
+          isTrackingToggleCoolingDown = isTrackingToggleCoolingDown,
+          onStartTracking = {
+            isTrackingToggleCoolingDown = true
+            onStartTracking()
+          },
+          onPauseTracking = {
+            isTrackingToggleCoolingDown = true
+            onPauseTracking()
+          },
+          onEndEvent = onEndEvent,
+      )
 
-          if (canEndEvent) {
-            Button(
-                onClick = onEndEvent,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                shape = CircleShape,
-                contentPadding =
-                    PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
-                modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_BUTTON),
-            ) {
-              Text(
-                  text = stringResource(R.string.dashboard_end_event),
-                  style = MaterialTheme.typography.labelLarge,
-                  textAlign = TextAlign.Center,
-              )
-            }
-          }
-        }
-      }
-
-      // Untracked Helper Message for untracked personal sessions
       if (!currentSession.canRecord && currentSession.session.isClickable) {
         Text(
             text = stringResource(R.string.dashboard_untracked_helper),
@@ -490,37 +350,227 @@ fun CurrentSessionCard(
         )
       }
 
-      // Tasks Checklist Section (if tasks exist)
       if (currentSession.tasks.isNotEmpty()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.TASKS_CONTAINER),
-            verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-            horizontalAlignment = Alignment.Start,
-        ) {
-          Text(
-              text = stringResource(R.string.dashboard_tasks_title),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSurface,
-          )
-          Column(
-              modifier =
-                  Modifier.fillMaxWidth()
-                      .heightIn(max = Dimens.currentSessionTasksMaxHeight)
-                      .verticalScroll(rememberScrollState()),
-              verticalArrangement = Arrangement.spacedBy(Spacing.small),
-          ) {
-            currentSession.tasks.forEachIndexed { index, task ->
-              TaskCheckRow(
-                  text = task.text,
-                  isCompleted = task.isCompleted,
-                  onToggle = { onToggleTask(index) },
-                  checkboxTag = DashboardContentTestTags.taskCheckbox(index),
-                  modifier = Modifier.testTag(DashboardContentTestTags.taskItem(index)),
-              )
-            }
-          }
-        }
+        CurrentSessionTasksSection(
+            tasks = currentSession.tasks,
+            onToggleTask = onToggleTask,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the subject, event type, and optional location in the current-session card header. */
+@Composable
+private fun CurrentSessionHeader(session: DashboardSession) {
+  Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+      verticalAlignment = Alignment.Top,
+  ) {
+    Column(
+        modifier = Modifier.weight(WEIGHT_FULL),
+        verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+    ) {
+      Text(
+          text = session.subject ?: stringResource(R.string.event_type_other),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+          text = session.eventType.label(),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (!session.location.isNullOrBlank()) {
+      Row(
+          modifier = Modifier.weight(WEIGHT_FULL, fill = false),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+      ) {
+        Icon(
+            imageVector = Icons.Outlined.LocationOn,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Dimens.iconSizeSmall),
+        )
+        Text(
+            text = session.location,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the remaining session duration or Overtime label below the ring. */
+@Composable
+private fun CurrentSessionRemainingText(
+    isOvertime: Boolean,
+    liveSessionRemaining: Duration,
+) {
+  val context = LocalContext.current
+  val remainingText =
+      if (isOvertime) {
+        stringResource(R.string.dashboard_overtime)
+      } else {
+        val formattedTime = formatDuration(liveSessionRemaining, context)
+        "$formattedTime ${stringResource(R.string.dashboard_until_session_ends)}"
+      }
+  Text(
+      text = remainingText,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.Medium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      textAlign = TextAlign.Center,
+  )
+}
+
+/** Displays wrapping tracking and end-event control buttons for personal current sessions. */
+@Composable
+private fun CurrentSessionControls(
+    currentSession: CurrentSession,
+    isTrackingToggleCoolingDown: Boolean,
+    onStartTracking: () -> Unit,
+    onPauseTracking: () -> Unit,
+    onEndEvent: () -> Unit,
+) {
+  val canEndEvent = currentSession.session.isClickable
+  if (!currentSession.canRecord && !canEndEvent) return
+
+  FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
+      verticalArrangement = Arrangement.spacedBy(Spacing.small),
+  ) {
+    if (currentSession.canRecord) {
+      TrackingToggleButton(
+          isRecording = currentSession.isRecording,
+          isBlockedByOtherRunning = currentSession.isBlockedByOtherRunning,
+          isCoolingDown = isTrackingToggleCoolingDown,
+          onStartTracking = onStartTracking,
+          onPauseTracking = onPauseTracking,
+      )
+    }
+    if (canEndEvent) {
+      Button(
+          onClick = onEndEvent,
+          colors =
+              ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.error,
+                  contentColor = MaterialTheme.colorScheme.onError,
+              ),
+          shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+          modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_BUTTON),
+      ) {
+        Text(
+            text = stringResource(R.string.dashboard_end_event),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the Start or Pause time-tracking button with double-tap cooldown protection. */
+@Composable
+private fun TrackingToggleButton(
+    isRecording: Boolean,
+    isBlockedByOtherRunning: Boolean,
+    isCoolingDown: Boolean,
+    onStartTracking: () -> Unit,
+    onPauseTracking: () -> Unit,
+) {
+  if (isRecording) {
+    Button(
+        onClick = { if (!isCoolingDown) onPauseTracking() },
+        enabled = !isCoolingDown,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+            ),
+        shape = RoundedCornerShape(Dimens.cornerMedium),
+        contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+        modifier = Modifier.testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.Default.Pause,
+          contentDescription = null,
+          modifier = Modifier.size(Dimens.iconSizeSmall),
+      )
+      Spacer(modifier = Modifier.width(Spacing.extraSmall))
+      Text(
+          text = stringResource(R.string.dashboard_pause_tracking_time),
+          style = MaterialTheme.typography.labelLarge,
+          textAlign = TextAlign.Center,
+      )
+    }
+  } else {
+    Button(
+        onClick = { if (!isCoolingDown) onStartTracking() },
+        enabled = !isBlockedByOtherRunning && !isCoolingDown,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+        modifier = Modifier.testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.Default.PlayArrow,
+          contentDescription = null,
+          modifier = Modifier.size(Dimens.iconSizeSmall),
+      )
+      Spacer(modifier = Modifier.width(Spacing.extraSmall))
+      Text(
+          text = stringResource(R.string.dashboard_start_tracking_time),
+          style = MaterialTheme.typography.labelLarge,
+          textAlign = TextAlign.Center,
+      )
+    }
+  }
+}
+
+/** Displays the scrollable task checklist section on a current-session card. */
+@Composable
+private fun CurrentSessionTasksSection(
+    tasks: List<EventTask>,
+    onToggleTask: (Int) -> Unit,
+) {
+  Column(
+      modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.TASKS_CONTAINER),
+      verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+      horizontalAlignment = Alignment.Start,
+  ) {
+    Text(
+        text = stringResource(R.string.dashboard_tasks_title),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(max = Dimens.currentSessionTasksMaxHeight)
+                .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
+      tasks.forEachIndexed { index, task ->
+        TaskCheckRow(
+            text = task.text,
+            isCompleted = task.isCompleted,
+            onToggle = { onToggleTask(index) },
+            checkboxTag = DashboardContentTestTags.taskCheckbox(index),
+            modifier = Modifier.testTag(DashboardContentTestTags.taskItem(index)),
+        )
       }
     }
   }
