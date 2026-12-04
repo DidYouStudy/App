@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
 import com.android.sample.ui.app.AppUiState
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.app.appViewModel
@@ -61,6 +62,7 @@ import com.android.sample.ui.profile.profileButtonViewModel
 import com.android.sample.ui.settings.SettingsScreen
 import com.android.sample.ui.sharedComponents.rememberNotImplementedToast
 import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.isDark
 
 private const val EVENT_EDITED_RESULT = "eventEdited"
 
@@ -69,7 +71,13 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     setContent {
-      DidYouStudyTheme {
+      // The chosen theme mode is read here, at the root, so that changing it in Settings restyles
+      // the whole app immediately.
+      val appSettingsRepository = remember {
+        AppSettingsRepositoryProvider.getRepository(applicationContext)
+      }
+      val appSettings by appSettingsRepository.settings.collectAsStateWithLifecycle()
+      DidYouStudyTheme(darkTheme = appSettings.themeMode.isDark()) {
         // A surface container using the 'background' color from the theme
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -358,8 +366,6 @@ fun DidYouStudyApp(
           route = Screen.Settings.name,
       ) {
         composable(Screen.Settings.route) {
-          // Friends management are not built yet.
-          val notImplemented = rememberNotImplementedToast()
           SettingsScreen(
               onBackClick = navigationActions::goBack,
               onModifyPreferencesClick = {
@@ -368,7 +374,6 @@ fun DidYouStudyApp(
                     applicationViewModel::canNavigateTo,
                 )
               },
-              onManageFriendsClick = notImplemented,
           )
         }
       }

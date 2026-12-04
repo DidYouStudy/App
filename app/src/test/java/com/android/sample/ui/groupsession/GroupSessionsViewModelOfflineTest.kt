@@ -1046,7 +1046,7 @@ class GroupSessionsViewModelOfflineTest {
         Result.failure(UnsupportedOperationException("Not needed in this test"))
 
     /** Picture updates are outside the scope of these offline ViewModel tests. */
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 

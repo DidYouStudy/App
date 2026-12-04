@@ -43,6 +43,8 @@ import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
@@ -101,6 +103,7 @@ class CalendarEventNavigationTest {
     ProfileRepositoryProvider.setRepository(mock<ProfileRepository>())
     EventsRepositoryProvider.setRepository(events)
     GroupSessionsRepositoryProvider.setRepository(groupSessions)
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     reportValidatedInternet()
 
@@ -119,6 +122,7 @@ class CalendarEventNavigationTest {
     ProfileRepositoryProvider.setRepository(null)
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
   }
 

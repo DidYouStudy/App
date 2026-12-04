@@ -69,6 +69,7 @@
     <string name="settings_error_failed_to_load_profile">Failed to load user profile.</string>
     <string name="settings_error_failed_to_sign_out">Failed to sign out.</string>
     <string name="settings_error_failed_to_upload_picture">Failed to update your profile picture.</string>
+    <string name="settings_error_failed_to_remove_picture">Failed to remove your profile picture. Try again.</string>
     <string name="profile_button_description">Open profile</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today_label">Today</string>
@@ -102,6 +103,21 @@
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
     <string name="preferences_break_frequency_label">How often would you like to take breaks?</string>
+    <string name="preferences_subjects_label">Choose subjects to track</string>
+    <string name="preferences_subjects_subtitle">Add subjects anytime, with or without a calendar import.</string>
+    <string name="preferences_subjects_input_hint">Enter subject name</string>
+    <string name="preferences_subjects_add_button">Add</string>
+    <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <plurals name="preferences_subjects_limit_reached">
+        <item quantity="one">You can have up to %1$d subject.</item>
+        <item quantity="other">You can have up to %1$d subjects.</item>
+    </plurals>
+    <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
+    <plurals name="preferences_subjects_counter">
+        <item quantity="one">%1$d of %2$d subject tracked</item>
+        <item quantity="other">%1$d of %2$d subjects tracked</item>
+    </plurals>
+    <string name="preferences_tracked_event_types_label">Choose event types to track</string>
     <string name="preferences_save_button">Save</string>
     <string name="preferences_error_no_signed_in_user">No signed-in user.</string>
     <string name="preferences_error_load_failed">Failed to load preferences.</string>
@@ -122,9 +138,37 @@
     <string name="settings_username_error_profile_unavailable">Your profile could not be found. Sign out and back in, then try again.</string>
     <string name="settings_username_error_failure">Could not save your username. Check your connection and try again.</string>
     <string name="settings_username_error_offline">You\'re offline. Connect to the internet and try again.</string>
+    <string name="settings_edit_profile_picture">Edit profile picture</string>
     <string name="settings_change_profile_picture">Change profile picture</string>
+    <string name="settings_remove_profile_picture">Remove profile picture</string>
+    <string name="settings_remove_picture_dialog_title">Remove profile picture?</string>
+    <string name="settings_remove_picture_dialog_message">Your uploaded photo will be deleted.</string>
+    <string name="settings_remove_picture_confirm">Remove</string>
+    <string name="settings_remove_picture_cancel">Cancel</string>
     <string name="settings_preferences_button">Modify your preferences</string>
-    <string name="settings_friends_button">Manage friends list</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_notifications_title">Notifications &amp; reminders</string>
+    <string name="settings_session_reminders">Session reminders</string>
+    <string name="settings_reminder_lead_at_start">At start</string>
+    <string name="settings_reminder_lead_5_min">5 min</string>
+    <string name="settings_reminder_lead_10_min">10 min</string>
+    <string name="settings_reminder_lead_15_min">15 min</string>
+    <string name="settings_timer_feedback_title">Timer feedback</string>
+    <string name="settings_timer_sound">Timer sound</string>
+    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_account_title">Account</string>
+    <string name="settings_account_email_label">Google email</string>
+    <!-- Shown in place of the email when nobody is signed in -->
+    <string name="settings_account_signed_out">Not signed in</string>
+    <string name="settings_system_info_title">System &amp; info</string>
+    <string name="settings_app_permissions">App permissions</string>
+    <!-- %1$s: the app version name, for example 1.0 -->
+    <string name="settings_app_version">Version %1$s</string>
+    <!-- Shown as the version name when it cannot be read -->
+    <string name="settings_version_unknown">unknown</string>
     <string name="settings_logout_button">Log out</string>
 
     <!-- Event Planning -->
