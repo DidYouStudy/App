@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
 /** Test tags for the dashboard content, shared by the UI and its tests. */
@@ -20,7 +21,25 @@ object DashboardContentTestTags {
   const val ERROR_CONTAINER = "dashboard_errorContainer"
   const val ERROR_TEXT = "dashboard_errorText"
   const val RETRY_BUTTON = "dashboard_retryButton"
+  const val ACTION_ERROR_SNACKBAR = "dashboard_actionErrorSnackbar"
+
+  const val CURRENT_EVENT_CARD_SECTION = "dashboard_currentEventCardSection"
+  const val CURRENT_EVENT_TITLE = "dashboard_currentEventTitle"
+  const val CURRENT_EVENT_PAGER = "dashboard_currentEventPager"
+  const val CURRENT_EVENT_PAGER_INDICATOR = "dashboard_currentEventPagerIndicator"
+  const val CURRENT_EVENT_CARD = "dashboard_currentEventCard"
   const val CURRENT_EVENT_RING = "dashboard_currentEventRing"
+  const val START_TRACKING_BUTTON = "dashboard_startTrackingButton"
+  const val PAUSE_TRACKING_BUTTON = "dashboard_pauseTrackingButton"
+  const val END_EVENT_BUTTON = "dashboard_endEventButton"
+  const val END_EVENT_DIALOG = "dashboard_endEventDialog"
+  const val END_EVENT_DIALOG_CONFIRM = "dashboard_endEventDialogConfirm"
+  const val END_EVENT_DIALOG_CANCEL = "dashboard_endEventDialogCancel"
+  const val UNTRACKED_HELPER_TEXT = "dashboard_untrackedHelperText"
+  const val TASKS_CONTAINER = "dashboard_tasksContainer"
+
+  /** Tag for current event card at [index]. */
+  fun currentEventCard(index: Int) = "dashboard_currentEventCard_$index"
 
   /**
    * Tag of the session row at [index], one per row, so tests can target and order individual rows.
@@ -38,4 +57,10 @@ object DashboardContentTestTags {
 
   /** Tag for the event type label within the session row at [index]. */
   fun sessionType(index: Int) = "dashboard_sessionType_$index"
+
+  /** Tag for task item at [index]. */
+  fun taskItem(index: Int) = "dashboard_taskItem_$index"
+
+  /** Tag for task checkbox at [index]. */
+  fun taskCheckbox(index: Int) = "dashboard_taskCheckbox_$index"
 }

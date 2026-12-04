@@ -162,4 +162,7 @@ object Dimens {
   val currentSessionRingStrokeWidth = 30.dp
   val currentSessionRingDashLength = 3.dp
   val currentSessionRingCenterTextMaxWidth = 125.dp
+  val currentSessionTasksMaxHeight = 150.dp
+  val pagerIndicatorActiveDotSize = 8.dp
+  val pagerIndicatorInactiveDotSize = 6.dp
 }
