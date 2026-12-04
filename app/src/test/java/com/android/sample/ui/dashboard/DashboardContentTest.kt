@@ -1245,6 +1245,68 @@ class DashboardContentTest {
     dots[1].assertIsSelected()
   }
 
+  /** Removing an earlier session keeps the pager anchored on the session currently viewed. */
+  @Test
+  fun currentSessionCarousel_whenEarlierSessionEnds_staysOnCurrentSession() {
+    val algebra =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "algebra",
+                    startTime = "09:00",
+                    endTime = "10:00",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val biology =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "biology",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Biology",
+                    eventType = EventType.COURSE,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val chem =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "chem",
+                    startTime = "09:00",
+                    endTime = "11:00",
+                    subject = "Chem",
+                    eventType = EventType.LAB,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+
+    var sessions by mutableStateOf(listOf(algebra, biology, chem))
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = sessions)
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Biology").assertIsDisplayed()
+
+    // Algebra ends and disappears from the list; the pager must stay on Biology, not jump to Chem.
+    sessions = listOf(biology, chem)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Biology").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chem").assertDoesNotExist()
+  }
+
   /** Pager indicator dots are hidden when only one current session is active. */
   @Test
   fun currentSessionCarousel_singleSession_hidesPagerIndicator() {

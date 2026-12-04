@@ -194,6 +194,7 @@ private fun DashboardCurrentEventSection(
     val pagerState = rememberPagerState(pageCount = { currentSessions.size })
     HorizontalPager(
         state = pagerState,
+        key = { page -> currentSessions[page].session.id.ifEmpty { page } },
         modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.CURRENT_EVENT_PAGER),
     ) { page ->
       val session = currentSessions[page]
