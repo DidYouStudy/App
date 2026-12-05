@@ -9,7 +9,7 @@ import java.time.Instant
 
 /** The moment of a study session a notification reminds the user about. */
 enum class NotificationKind {
-  /** The event starts in [SessionNotificationCalculator.START_LEAD_TIME]. */
+  /** The event is about to start, a lead time chosen by the caller before it does. */
   START_SOON,
   /** A suggested break starts; taking it is never mandatory. */
   BREAK_START,
@@ -43,13 +43,12 @@ data class ScheduledNotification(
  * `breakFrequencyMinutes`, then a break of `breakLengthMinutes`, repeating until the event ends.
  */
 object SessionNotificationCalculator {
-  /** How long before an event starts the [NotificationKind.START_SOON] reminder is due. */
-  val START_LEAD_TIME: Duration = Duration.ofMinutes(5)
-
   /**
    * Returns the notifications still to show for [event], earliest first.
    *
-   * - [NotificationKind.START_SOON] is due [START_LEAD_TIME] before the event starts.
+   * - [NotificationKind.START_SOON] is due [startLead] before the event starts, or at its start
+   *   when [startLead] is zero or negative. A reminder whose moment has already passed is left out,
+   *   like any other past notification.
    * - Each suggested break gives a [NotificationKind.BREAK_START]. A break starting at or after the
    *   event's end is not announced, so a session of at most one focus period has no breaks.
    * - A break that would end at or after the event's end gets no [NotificationKind.BREAK_END]: the
@@ -60,16 +59,21 @@ object SessionNotificationCalculator {
    * A break frequency or length of zero or less means the user has no breaks, so no break
    * notifications are produced; unlike the ring this never throws, because scheduling runs while an
    * event is being saved.
+   *
+   * @param startLead how long before the event starts the start reminder is due. It has no default
+   *   on purpose: the caller passes what the user chose, so no second value can drift from it.
    */
   fun compute(
       event: PersonalEvent,
       preferences: UserPreferences,
       clock: Clock,
+      startLead: Duration,
   ): List<ScheduledNotification> {
     val start = event.details.startsAt
     val end = event.details.endsAt
     val all = buildList {
-      add(ScheduledNotification(NotificationKind.START_SOON, start.minus(START_LEAD_TIME)))
+      val lead = startLead.coerceAtLeast(Duration.ZERO)
+      add(ScheduledNotification(NotificationKind.START_SOON, start.minus(lead)))
       addAll(breakNotifications(start, end, preferences))
       add(ScheduledNotification(NotificationKind.SESSION_END, end))
     }

@@ -29,7 +29,7 @@ class SessionNotificationCalculatorTest {
   fun hourLongEventHasAllFourKinds() {
     assertEquals(
         listOf(
-            "13:55 START_SOON",
+            "13:50 START_SOON",
             "14:45 BREAK_START #1",
             "14:55 BREAK_END #1",
             "15:00 SESSION_END",
@@ -42,7 +42,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun shortEventHasNoBreak() {
     assertEquals(
-        listOf("13:55 START_SOON", "14:30 SESSION_END"),
+        listOf("13:50 START_SOON", "14:30 SESSION_END"),
         labels(compute("14:00", "14:30")),
     )
   }
@@ -51,7 +51,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun breakStartingAtEndIsNotAnnounced() {
     assertEquals(
-        listOf("13:55 START_SOON", "14:45 SESSION_END"),
+        listOf("13:50 START_SOON", "14:45 SESSION_END"),
         labels(compute("14:00", "14:45")),
     )
   }
@@ -60,7 +60,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun breakCutByEndHasNoBreakEnd() {
     assertEquals(
-        listOf("13:55 START_SOON", "14:45 BREAK_START #1", "14:50 SESSION_END"),
+        listOf("13:50 START_SOON", "14:45 BREAK_START #1", "14:50 SESSION_END"),
         labels(compute("14:00", "14:50")),
     )
   }
@@ -69,7 +69,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun breakEndingAtEndHasNoBreakEnd() {
     assertEquals(
-        listOf("13:55 START_SOON", "14:45 BREAK_START #1", "14:55 SESSION_END"),
+        listOf("13:50 START_SOON", "14:45 BREAK_START #1", "14:55 SESSION_END"),
         labels(compute("14:00", "14:55")),
     )
   }
@@ -79,7 +79,7 @@ class SessionNotificationCalculatorTest {
   fun longEventHasNumberedBreaks() {
     assertEquals(
         listOf(
-            "13:55 START_SOON",
+            "13:50 START_SOON",
             "14:45 BREAK_START #1",
             "14:55 BREAK_END #1",
             "15:40 BREAK_START #2",
@@ -97,7 +97,7 @@ class SessionNotificationCalculatorTest {
   fun customPreferencesMoveBreaks() {
     assertEquals(
         listOf(
-            "13:55 START_SOON",
+            "13:50 START_SOON",
             "14:30 BREAK_START #1",
             "14:35 BREAK_END #1",
             "15:05 BREAK_START #2",
@@ -122,8 +122,40 @@ class SessionNotificationCalculatorTest {
   fun startSoonIsOmittedWhenStartIsImminent() {
     assertEquals(
         listOf("14:45 BREAK_START #1", "14:55 BREAK_END #1", "15:00 SESSION_END"),
-        labels(compute("14:00", "15:00", now = "13:57")),
+        labels(compute("14:00", "15:00", now = "13:55")),
     )
+  }
+
+  /** The start reminder follows the lead time the user chose, including "at start". */
+  @Test
+  fun startLeadMovesTheStartReminder() {
+    assertEquals("14:00 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 0)).first())
+    assertEquals("13:55 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 5)).first())
+    assertEquals("13:45 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 15)).first())
+  }
+
+  /** A lead longer than the time left to the start leaves no start reminder, but keeps the rest. */
+  @Test
+  fun leadLongerThanTimeLeftOmitsOnlyTheStartReminder() {
+    assertEquals(
+        listOf("14:30 SESSION_END"),
+        labels(compute("14:00", "14:30", now = "13:50", leadMinutes = 15)),
+    )
+  }
+
+  /** With "at start", a start reminder due exactly now is left out like any past notification. */
+  @Test
+  fun startReminderAtStartIsOmittedOnceTheEventHasStarted() {
+    assertEquals(
+        listOf("14:30 SESSION_END"),
+        labels(compute("14:00", "14:30", now = "14:00", leadMinutes = 0)),
+    )
+  }
+
+  /** A negative lead is treated as zero: the reminder never comes after the start. */
+  @Test
+  fun negativeLeadIsTreatedAsAtStart() {
+    assertEquals("14:00 START_SOON", labels(compute("14:00", "14:30", leadMinutes = -5)).first())
   }
 
   /** A notification due exactly now is left out: the moment has already come. */
@@ -159,7 +191,7 @@ class SessionNotificationCalculatorTest {
   /** Zero or negative break preferences mean no breaks and never throw. */
   @Test
   fun invalidPreferencesGiveNoBreaks() {
-    val expected = listOf("13:55 START_SOON", "15:00 SESSION_END")
+    val expected = listOf("13:50 START_SOON", "15:00 SESSION_END")
     assertEquals(expected, labels(compute("14:00", "15:00", frequency = 0)))
     assertEquals(expected, labels(compute("14:00", "15:00", length = 0)))
     assertEquals(expected, labels(compute("14:00", "15:00", frequency = -45)))
@@ -236,6 +268,7 @@ class SessionNotificationCalculatorTest {
   /**
    * Computes the notifications of an event on 2026-10-28 from [start] to [end] (Zurich time).
    *
+   * @param leadMinutes minutes before [start] the start reminder is due; 10, the app's default.
    * @param endsNextDay whether [end] is on the next day, to build a 24 hour event.
    */
   private fun compute(
@@ -244,6 +277,7 @@ class SessionNotificationCalculatorTest {
       frequency: Int = 45,
       length: Int = 10,
       now: String? = null,
+      leadMinutes: Long = 10,
       endsNextDay: Boolean = false,
   ): List<ScheduledNotification> {
     val endsAt = if (endsNextDay) instant(end).plus(Duration.ofDays(1)) else instant(end)
@@ -261,7 +295,12 @@ class SessionNotificationCalculatorTest {
             breakLengthMinutes = length,
         )
     val clock = if (now == null) earlyClock else clockAt(now)
-    return SessionNotificationCalculator.compute(event, preferences, clock)
+    return SessionNotificationCalculator.compute(
+        event,
+        preferences,
+        clock,
+        Duration.ofMinutes(leadMinutes),
+    )
   }
 
   /** Renders notifications as "HH:mm KIND" or "HH:mm KIND #n" in Zurich time. */
