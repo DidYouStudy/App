@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.model.session
 
+import com.android.sample.model.event.EventType
 import com.android.sample.model.studylog.StudyInterval
 import java.time.Duration
 import java.time.Instant
@@ -15,6 +16,8 @@ private const val PERCENTAGE_FACTOR = 100
 private const val ZERO_MILLIS = 0L
 private const val MIN_DURATION_MILLIS = 1L
 private const val ZERO_SWEEP_ANGLE = 0f
+private const val COURSE_BREAK_FREQUENCY_MINUTES = 45L
+private const val COURSE_BREAK_LENGTH_MINUTES = 15L
 
 /** Identifies whether the current ring segment is study time or break time. */
 enum class RingMode {
@@ -76,6 +79,26 @@ data class RingState(
 
 /** Computes the schedule, ring state, arc segments, and progress for timed study sessions. */
 object StudyRingCalculator {
+  private val courseBreakFrequency: Duration = Duration.ofMinutes(COURSE_BREAK_FREQUENCY_MINUTES)
+  private val courseBreakLength: Duration = Duration.ofMinutes(COURSE_BREAK_LENGTH_MINUTES)
+
+  /**
+   * Resolves the effective `(breakFrequency, breakLength)` pair for an event of [eventType].
+   *
+   * Courses always follow the fixed 45-minute focus / 15-minute break schedule regardless of user
+   * preferences; all other event types use the provided [breakFrequency] and [breakLength].
+   */
+  fun breakSettingsFor(
+      eventType: EventType,
+      breakFrequency: Duration,
+      breakLength: Duration,
+  ): Pair<Duration, Duration> =
+      if (eventType == EventType.COURSE) {
+        courseBreakFrequency to courseBreakLength
+      } else {
+        breakFrequency to breakLength
+      }
+
   /**
    * Computes the ordered sequence of scheduled focus and break segments from [start] to [end].
    *

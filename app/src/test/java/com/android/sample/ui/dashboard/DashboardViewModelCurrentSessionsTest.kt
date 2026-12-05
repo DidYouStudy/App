@@ -251,6 +251,30 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions.single().ring.mode)
   }
 
+  /** Courses always use 45-minute focus / 15-minute break regardless of saved user preferences. */
+  @Test
+  fun courseEventsIgnoreUserPreferencesAndUseFixed45And15Schedule() = runTest {
+    signIn()
+    preferencesRepository.result =
+        Result.success(UserPreferences("alice", breakFrequencyMinutes = 30, breakLengthMinutes = 5))
+    eventsRepository.saveEvent(personal("course-1", start, end, EventType.COURSE))
+    eventsRepository.saveEvent(personal("study-1", start, end, EventType.STUDY_SESSION))
+    // Default clock is start + 30 min: STUDY_SESSION is in BREAK (30/5), COURSE is still STUDYING
+    // (45/15).
+    val viewModel = createViewModel()
+    val sessionsById = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    val courseRing = sessionsById.getValue("course-1").ring
+    assertEquals(RingMode.STUDYING, courseRing.mode)
+    assertEquals(java.time.Duration.ofMinutes(45), courseRing.breakFrequency)
+    assertEquals(java.time.Duration.ofMinutes(15), courseRing.breakLength)
+
+    val studyRing = sessionsById.getValue("study-1").ring
+    assertEquals(RingMode.BREAK, studyRing.mode)
+    assertEquals(java.time.Duration.ofMinutes(30), studyRing.breakFrequency)
+    assertEquals(java.time.Duration.ofMinutes(5), studyRing.breakLength)
+  }
+
   /** Preference failures fall back without changing the dashboard error. */
   @Test
   fun preferenceFailureUsesDefaultsWithoutDashboardError() = runTest {

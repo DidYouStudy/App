@@ -628,6 +628,8 @@ class DashboardViewModel(
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
+      val (effectiveBreakFrequency, effectiveBreakLength) =
+          StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
       val canRecord =
           event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
@@ -639,8 +641,8 @@ class DashboardViewModel(
                   startsAt,
                   endsAt,
                   now,
-                  breakFrequency,
-                  breakLength,
+                  effectiveBreakFrequency,
+                  effectiveBreakLength,
               ),
           canRecord = canRecord,
           isBlockedByOtherRunning = false,
