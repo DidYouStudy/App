@@ -1064,6 +1064,43 @@ class DashboardViewModelCurrentSessionsTest {
     assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
   }
 
+  /**
+   * Ending an event within its first minute immediately removes the card without waiting for the
+   * next minute.
+   */
+  @Test
+  fun endEventWithinFirstMinuteRemovesCardImmediately() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    clock.currentInstant = start.plusSeconds(5)
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    assertEquals(1, viewModel.uiState.value.currentSessions.size)
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    val endInstant = start.plusSeconds(25)
+    clock.currentInstant = endInstant
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
+    assertEquals(
+        endInstant,
+        eventsRepository.getEvent("alice", "math-1").getOrThrow().details.endsAt,
+    )
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
   /** End event after a Pause ends the event without reporting an error. */
   @Test
   fun endAfterPauseHasNoError() = runTest {
