@@ -823,7 +823,7 @@ private fun DashboardStatsCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
       DashboardCardTitle(R.string.dashboard_your_stats, DashboardContentTestTags.STATS_TITLE)
-      Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+      Box(modifier = Modifier.weight(WEIGHT_FULL), contentAlignment = Alignment.CenterEnd) {
         DashboardStatsSelector(
             selectedSubject = selected?.subject,
             subjects = subjectStats.map { it.subject },
@@ -874,7 +874,7 @@ private fun DashboardStatsSelector(
           text = selectedSubject ?: weekLabel,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false),
+          modifier = Modifier.weight(WEIGHT_FULL, fill = false),
       )
       Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null)
     }
