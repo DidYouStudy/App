@@ -1,0 +1,223 @@
+// Co-authored-by: Claude Sonnet 5.5
+package com.android.sample.ui.dashboard
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.R
+import com.android.sample.model.subject.SubjectPriority
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowToast
+
+/** UI tests of the dashboard stats card: formatting, subject selection and callbacks. */
+@RunWith(AndroidJUnit4::class)
+class DashboardStatsCardTest {
+  @get:Rule val composeTestRule = createComposeRule()
+
+  private val context = ApplicationProvider.getApplicationContext<Context>()
+  private val week =
+      DashboardStatsValues(
+          averageDailyStudyTime = Duration.ofMinutes(90),
+          totalSessions = 5,
+          averageFocusDuration = Duration.ofHours(2),
+          focusScorePercent = 82,
+      )
+  private val math =
+      DashboardSubjectStat(
+          subject = "Math",
+          stats = DashboardStatsValues(Duration.ofMinutes(15), 1, Duration.ofMinutes(45), 75),
+          priority = SubjectPriority(SubjectPriority.MAX),
+      )
+  private val biology = DashboardSubjectStat(subject = "Biology")
+
+  @Test
+  fun weekValuesAreFormattedAndFillTheFocusRing() {
+    setContent()
+
+    assertShown(
+        DashboardContentTestTags.STAT_AVERAGE_DAILY,
+        context.getString(R.string.dashboard_stat_duration_hours_minutes, 1, 30),
+    )
+    assertShown(
+        DashboardContentTestTags.STAT_TOTAL_SESSIONS,
+        context.resources.getQuantityString(R.plurals.dashboard_stat_sessions, 5, 5),
+    )
+    assertShown(
+        DashboardContentTestTags.STAT_AVERAGE_FOCUS,
+        context.getString(R.string.dashboard_stat_duration_hours, 2),
+    )
+    assertShown(
+        DashboardContentTestTags.STAT_FOCUS_SCORE,
+        context.getString(R.string.dashboard_stat_percent, 82),
+    )
+    composeTestRule
+        .onNode(
+            hasProgressBarRangeInfo(ProgressBarRangeInfo(0.82f, 0f..1f)),
+            useUnmergedTree = true,
+        )
+        .assertExists()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_HINT).assertDoesNotExist()
+    assertSelector(context.getString(R.string.dashboard_stats_general))
+  }
+
+  @Test
+  fun selectingSubjectShowsItsFiguresAndPriority() {
+    setContent()
+
+    selectSubject(0)
+
+    assertSelector("Math")
+    assertShown(
+        DashboardContentTestTags.STAT_AVERAGE_FOCUS,
+        context.getString(R.string.dashboard_stat_duration_minutes, 45),
+    )
+    assertShown(
+        DashboardContentTestTags.STAT_TOTAL_SESSIONS,
+        context.resources.getQuantityString(R.plurals.dashboard_stat_sessions, 1, 1),
+    )
+    assertShown(
+        DashboardContentTestTags.SUBJECT_PRIORITY,
+        context.getString(
+            R.string.dashboard_stat_priority_value,
+            SubjectPriority.MAX,
+            SubjectPriority.MAX,
+        ),
+    )
+  }
+
+  @Test
+  fun subjectWithoutDataShowsEmptyValuesAndHint() {
+    setContent()
+
+    selectSubject(1)
+
+    val empty = context.getString(R.string.dashboard_stat_empty_value)
+    assertShown(DashboardContentTestTags.STAT_FOCUS_SCORE, empty)
+    assertShown(DashboardContentTestTags.STAT_TOTAL_SESSIONS, empty)
+    assertShown(DashboardContentTestTags.SUBJECT_PRIORITY, empty)
+    // The subject view is clickable and merges its children, so look in the unmerged tree.
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_HINT, useUnmergedTree = true)
+        .assertExists()
+  }
+
+  @Test
+  fun generalOptionReturnsToTheWeek() {
+    setContent()
+    selectSubject(0)
+
+    click(DashboardContentTestTags.STATS_SELECTOR)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_OPTION_WEEK).performClick()
+
+    assertSelector(context.getString(R.string.dashboard_stats_general))
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_STATS).assertDoesNotExist()
+  }
+
+  @Test
+  fun untrackingTheSelectedSubjectFallsBackToGeneral() {
+    var subjects by mutableStateOf(listOf(math, biology))
+    composeTestRule.setContent { DashboardContent(sessions = emptyList(), subjectStats = subjects) }
+    selectSubject(0)
+
+    subjects = listOf(biology)
+
+    assertSelector(context.getString(R.string.dashboard_stats_general))
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_STATS).assertDoesNotExist()
+  }
+
+  @Test
+  fun selectedSubjectSurvivesStateRestoration() {
+    val restoration = StateRestorationTester(composeTestRule)
+    restoration.setContent { DashboardContent(sessions = emptyList(), subjectStats = listOf(math)) }
+    selectSubject(0)
+
+    restoration.emulateSavedInstanceStateRestore()
+
+    assertSelector("Math")
+  }
+
+  @Test
+  fun screenForwardsSubjectAndMoreOptionsCallbacks() {
+    var clickedSubject: String? = null
+    var moreClicks = 0
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math)),
+          navigationActions = null,
+          onSubjectCardClick = { clickedSubject = it },
+          onMoreStatsClick = { moreClicks++ },
+      )
+    }
+    selectSubject(0)
+
+    click(DashboardContentTestTags.SUBJECT_STATS)
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+
+    assertEquals("Math", clickedSubject)
+    assertEquals(1, moreClicks)
+  }
+
+  @Test
+  fun subjectClickWithoutDestinationShowsToast() {
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math)),
+          navigationActions = null,
+      )
+    }
+    selectSubject(0)
+
+    click(DashboardContentTestTags.SUBJECT_STATS)
+    composeTestRule.waitForIdle()
+
+    assertEquals(1, ShadowToast.shownToastCount())
+  }
+
+  private fun setContent() {
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          stats = week.toDisplayStats(),
+          subjectStats = listOf(math, biology),
+      )
+    }
+  }
+
+  private fun click(tag: String) {
+    composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
+  }
+
+  private fun selectSubject(index: Int) {
+    click(DashboardContentTestTags.STATS_SELECTOR)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.statsSubjectOption(index)).performClick()
+  }
+
+  private fun assertSelector(text: String) {
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).assertTextContains(text)
+  }
+
+  /** Asserts that [text] is displayed inside the node tagged [tag]. */
+  private fun assertShown(tag: String, text: String) {
+    composeTestRule
+        .onNode(hasText(text) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+        .assertExists()
+  }
+}
