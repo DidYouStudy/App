@@ -203,6 +203,55 @@ class DashboardViewModelStatsTest {
   }
 
   @Test
+  fun courseIsNotCountedByDefault() {
+    seedStudyAndCourse()
+
+    val stats = createViewModel().uiState.value.stats
+
+    assertEquals(1, stats.totalSessions)
+    assertEquals(SESSION_LENGTH, stats.averageFocusDuration)
+  }
+
+  @Test
+  fun savedTrackedEventTypesDecideWhichSessionsAreCounted() {
+    seedStudyAndCourse()
+    val preferences = UserPreferences(userId = OWNER, trackedEventTypes = listOf(EventType.COURSE))
+
+    val stats = createViewModel(preferences = preferences).uiState.value.stats
+
+    // Only the course, which was never started, is counted now.
+    assertEquals(1, stats.totalSessions)
+    assertEquals(Duration.ZERO, stats.averageFocusDuration)
+  }
+
+  @Test
+  fun savedBreakSettingsAreUsedForTheFocusScore() {
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true)) }
+    val event = saveEvent("math", "Math", MONDAY_SESSION)
+    runBlocking {
+      val target =
+          StudyLogTarget(
+              eventId = event.id,
+              eventType = event.details.type,
+              subject = event.details.subject,
+              plannedStart = event.details.startsAt,
+              plannedEnd = event.details.endsAt,
+          )
+      logs.startInterval(OWNER, target, event.details.startsAt)
+      logs.stopInterval(OWNER, event.id, event.details.startsAt.plus(HALF_SESSION))
+    }
+    val withoutBreaks = UserPreferences(userId = OWNER, breakFrequencyMinutes = 0)
+
+    val defaultScore = createViewModel().uiState.value.stats.focusScorePercent
+    val customScore =
+        createViewModel(preferences = withoutBreaks).uiState.value.stats.focusScorePercent
+
+    // 30 minutes of focus against an ideal of 50 minutes (default breaks) or 60 (no breaks).
+    assertEquals(60, defaultScore)
+    assertEquals(50, customScore)
+  }
+
+  @Test
   fun signingOutClearsTheStatistics() {
     seedTwoSubjects()
     val viewModel = createViewModel()
@@ -229,6 +278,7 @@ class DashboardViewModelStatsTest {
   }
 
   private fun createViewModel(
+      preferences: UserPreferences? = null,
       studyLogs: StudyLogRepository = logs,
       schedule: GetUserScheduleUseCase =
           GetUserScheduleUseCase(
@@ -240,7 +290,7 @@ class DashboardViewModelStatsTest {
       DashboardViewModel(
           authRepository = auth,
           getUserSchedule = schedule,
-          preferencesRepository = DefaultPreferencesRepository,
+          preferencesRepository = FakePreferencesRepository(preferences),
           clock = clock,
           minuteTicks = ticks,
           trackedSubjectRepository = subjects,
@@ -255,8 +305,20 @@ class DashboardViewModelStatsTest {
     saveEvent("physics", "Physics", "2026-10-27T08:00:00Z")
   }
 
-  /** Saves a one hour study session starting at [start]. */
-  private fun saveEvent(id: String, subject: String, start: String): PersonalEvent {
+  /** A recorded Math study session on Monday and a never started Math course on Tuesday. */
+  private fun seedStudyAndCourse() {
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true)) }
+    record(saveEvent("study", "Math", MONDAY_SESSION))
+    saveEvent("course", "Math", "2026-10-27T08:00:00Z", EventType.COURSE)
+  }
+
+  /** Saves a one hour event of [type] starting at [start]. */
+  private fun saveEvent(
+      id: String,
+      subject: String,
+      start: String,
+      type: EventType = EventType.STUDY_SESSION,
+  ): PersonalEvent {
     val startsAt = Instant.parse(start)
     val event =
         PersonalEvent(
@@ -264,7 +326,7 @@ class DashboardViewModelStatsTest {
             ownerId = OWNER,
             details =
                 EventDetails(
-                    type = EventType.STUDY_SESSION,
+                    type = type,
                     subject = subject,
                     startsAt = startsAt,
                     endsAt = startsAt.plus(SESSION_LENGTH),
@@ -299,9 +361,11 @@ class DashboardViewModelStatsTest {
     override fun instant(): Instant = now
   }
 
-  private object DefaultPreferencesRepository : PreferencesRepository {
+  /** Returns [preferences], or no saved preferences when it is null. */
+  private class FakePreferencesRepository(private val preferences: UserPreferences?) :
+      PreferencesRepository {
     override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
-        Result.success(null)
+        Result.success(preferences)
 
     override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
         Result.success(Unit)
@@ -311,5 +375,6 @@ class DashboardViewModelStatsTest {
     const val OWNER = "alice"
     const val MONDAY_SESSION = "2026-10-26T08:00:00Z"
     val SESSION_LENGTH: Duration = Duration.ofHours(1)
+    val HALF_SESSION: Duration = SESSION_LENGTH.dividedBy(2)
   }
 }

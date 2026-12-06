@@ -619,6 +619,7 @@ class DashboardViewModel(
             logsByEventId = latestWeekLogs,
             subjectDecisions = latestSubjectDecisions,
             preferences = latestPreferences,
+            trackedEventTypes = latestPreferences.trackedEventTypes,
         )
     val date = currentDate.value
     val now = clock.instant()
