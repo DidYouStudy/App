@@ -2,8 +2,8 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.model.stats
 
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.session.StudyRingCalculator
+import com.android.sample.model.subject.SubjectKey
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -128,11 +128,9 @@ object StudyStatisticsCalculator {
       zoneId: ZoneId,
   ): List<SubjectStatsSummary> {
     val sessionsBySubject =
-        sessionStats(input, weekRange(week, zoneId), now).groupBy {
-          SubjectCatalogFirestoreMapper.key(it.subject)
-        }
+        sessionStats(input, weekRange(week, zoneId), now).groupBy { SubjectKey.of(it.subject) }
     return input.subjectDecisions.trackedSubjects.map { subject ->
-      val sessions = sessionsBySubject[SubjectCatalogFirestoreMapper.key(subject)].orEmpty()
+      val sessions = sessionsBySubject[SubjectKey.of(subject)].orEmpty()
       SubjectStatsSummary(
           subject = subject,
           averageFocusDuration = averageFocusDuration(sessions.actualFocusTotal(), sessions.size),
