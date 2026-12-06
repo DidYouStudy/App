@@ -114,8 +114,8 @@ data class DashboardUiState(
 )
 
 /**
- * What decides which events can count in the statistics: the tracked subjects and event types.
- * When it changes, the study logs that must be observed change too.
+ * What decides which events can count in the statistics: the tracked subjects and event types. When
+ * it changes, the study logs that must be observed change too.
  */
 private data class StatsEligibility(
     val trackedSubjects: List<String> = emptyList(),
@@ -600,8 +600,8 @@ class DashboardViewModel(
    *
    * The week query filters logs on their saved planned start, so the log of an event moved from
    * another week has to be observed on its own. Only events that can count in the statistics (see
-   * [canAffectStats]) are observed, so no listener is opened for the others, and a log that is
-   * slow to arrive never delays the statistics.
+   * [canAffectStats]) are observed, so no listener is opened for the others, and a log that is slow
+   * to arrive never delays the statistics.
    */
   private suspend fun collectWeekLogs(
       studentId: String,
