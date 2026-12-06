@@ -27,6 +27,9 @@ class TrackSubjectDialogTest {
   private val context: Context
     get() = ApplicationProvider.getApplicationContext()
 
+  /**
+   * Verifies the dialog renders the subject title, default priority message, and action buttons.
+   */
   @Test
   fun dialogDisplaysSubjectNamePriorityMessageAndActionButtons() {
     composeTestRule.setContent {
@@ -67,6 +70,7 @@ class TrackSubjectDialogTest {
     composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_ERROR).assertDoesNotExist()
   }
 
+  /** Verifies tapping the confirm button invokes the onConfirm callback. */
   @Test
   fun tappingConfirmInvokesOnConfirm() {
     var confirmed = false
@@ -84,6 +88,7 @@ class TrackSubjectDialogTest {
     assertTrue(confirmed)
   }
 
+  /** Verifies tapping the decline button invokes the onDecline callback. */
   @Test
   fun tappingDeclineInvokesOnDecline() {
     var declined = false
@@ -101,6 +106,7 @@ class TrackSubjectDialogTest {
     assertTrue(declined)
   }
 
+  /** Verifies error text is shown and both action buttons are disabled while saving. */
   @Test
   fun errorAndSavingStatesRenderErrorTextAndDisableButtons() {
     composeTestRule.setContent {
@@ -132,6 +138,7 @@ class TrackSubjectDialogTest {
         .assertIsNotEnabled()
   }
 
+  /** Verifies both light and dark dialog previews compose without errors. */
   @Test
   fun lightAndDarkPreviewsRender() {
     composeTestRule.setContent {

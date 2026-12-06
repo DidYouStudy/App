@@ -1595,6 +1595,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     }
   }
 
+  /** Adding a personal event with an undecided subject opens the prompt and defers navigation. */
   @Test
   fun addEvent_unseenPersonalSubject_opensTrackingPromptAndDefersNavigation() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1614,6 +1615,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertEquals(1, savedEvents().size)
   }
 
+  /** Editing a personal event with an undecided subject opens the prompt and defers navigation. */
   @Test
   fun editEvent_unseenPersonalSubject_opensTrackingPromptAndDefersNavigation() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1646,6 +1648,9 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertEquals(1, savedEvents().size)
   }
 
+  /**
+   * Saving a personal event whose subject is already decided skips the prompt (case-insensitive).
+   */
   @Test
   fun addEvent_alreadyDecidedSubject_skipsPromptAndSignalsAdded() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1661,6 +1666,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertTrue(state.isEventAdded)
   }
 
+  /** Saving a personal OTHER event with a blank subject skips the tracking prompt. */
   @Test
   fun addEvent_blankOptionalSubject_skipsPromptAndSignalsAdded() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1676,6 +1682,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertTrue(state.isEventAdded)
   }
 
+  /** Saving a group session with an unseen subject skips the tracking prompt. */
   @Test
   fun addEvent_groupSessionWithUnseenSubject_skipsPromptAndSignalsAdded() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1692,6 +1699,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertEquals(1, savedSessions().size)
   }
 
+  /** Confirming tracking saves tracked=true with default priority 3 and completes navigation. */
   @Test
   fun confirmTrackSubject_savesTrueAndDefaultPriorityAndCompletesNavigation() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1713,6 +1721,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     )
   }
 
+  /** Declining tracking saves tracked=false without setting a priority and completes navigation. */
   @Test
   fun declineTrackSubject_savesFalseWithoutPriorityAndCompletesNavigation() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1732,6 +1741,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertNull(decisions.priorityOf("Linear Algebra"))
   }
 
+  /** Dismissing the prompt leaves the subject undecided and completes navigation back. */
   @Test
   fun dismissTrackSubjectPrompt_leavesSubjectUndecidedAndCompletesNavigation() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1749,6 +1759,10 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertFalse(decisions.isDecided("Linear Algebra"))
   }
 
+  /**
+   * A saveDecisions failure shows an error inside the prompt and allows retrying without re-saving
+   * the event.
+   */
   @Test
   fun confirmTrackSubject_whenSaveFails_showsErrorAndAllowsRetryOrDismiss() = runTest {
     val failingRepo = mock(TrackedSubjectRepository::class.java)
@@ -1779,6 +1793,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertEquals(1, savedEvents().size)
   }
 
+  /** Prompt actions do nothing when no tracking prompt is currently open. */
   @Test
   fun trackSubjectPromptActions_whenNoPromptOpen_areNoOps() = runTest {
     val repo = mock(TrackedSubjectRepository::class.java)
@@ -1795,6 +1810,9 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     verify(repo, never()).savePriority(any(), any(), any())
   }
 
+  /**
+   * Duplicate confirm, decline, and dismiss calls are ignored while a tracking write is in flight.
+   */
   @Test
   fun trackSubjectPromptActions_whileSaving_ignoreDuplicateAndDismissCalls() = runTest {
     val deferred = CompletableDeferred<Result<Unit>>()
@@ -1828,6 +1846,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertTrue(viewModel.uiState.value.isEventAdded)
   }
 
+  /** Confirming tracking after sign-out shows a NO_SIGNED_IN_USER error in the prompt. */
   @Test
   fun confirmTrackSubject_whenUserSignedOut_setsNoSignedInUserError() = runTest {
     val repo = InMemoryTrackedSubjectRepository()
@@ -1846,6 +1865,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertFalse(viewModel.uiState.value.isEventAdded)
   }
 
+  /** A savePriority failure keeps the prompt open with an error and succeeds on retry. */
   @Test
   fun confirmTrackSubject_whenSavePriorityFails_showsErrorAndAllowsRetry() = runTest {
     val repo = mock(TrackedSubjectRepository::class.java)
@@ -1874,6 +1894,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertTrue(viewModel.uiState.value.isEventAdded)
   }
 
+  /** An unexpected exception during tracking save is surfaced as a prompt error. */
   @Test
   fun confirmTrackSubject_whenRepositoryThrowsUnexpectedException_showsError() = runTest {
     val repo = mock(TrackedSubjectRepository::class.java)
@@ -1894,6 +1915,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertFalse(viewModel.uiState.value.isEventAdded)
   }
 
+  /** Coroutine cancellation during tracking save is rethrown rather than shown as an error. */
   @Test
   fun confirmTrackSubject_whenRepositoryThrowsCancellation_propagatesWithoutSettingError() =
       runTest {
@@ -1916,6 +1938,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
         assertFalse(viewModel.uiState.value.isEventAdded)
       }
 
+  /** An active tracking prompt is preserved when setEventKind or loadEvent runs on rotation. */
   @Test
   fun subjectTrackingPrompt_survivesSetEventKindAndLoadEvent() = runTest {
     val repo = InMemoryTrackedSubjectRepository()

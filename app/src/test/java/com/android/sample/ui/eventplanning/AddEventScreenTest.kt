@@ -795,6 +795,7 @@ class AddEventScreenTest {
     composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
   }
 
+  /** Saving an unseen personal subject shows the tracking dialog and confirming completes save. */
   @Test
   fun saveUnseenPersonalSubject_opensTrackSubjectDialogAndConfirmTracksAtPriority3() {
     val trackedRepo = InMemoryTrackedSubjectRepository()

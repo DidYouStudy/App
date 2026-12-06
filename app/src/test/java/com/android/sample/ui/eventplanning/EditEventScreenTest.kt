@@ -756,6 +756,9 @@ class EditEventScreenTest {
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
   }
 
+  /**
+   * Editing an event to an unseen subject shows the tracking dialog and declining completes save.
+   */
   @Test
   fun editEventWithUnseenSubject_opensTrackSubjectDialogAndDeclineCompletesNavigation() {
     val trackedRepo = InMemoryTrackedSubjectRepository()
