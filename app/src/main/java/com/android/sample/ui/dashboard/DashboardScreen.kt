@@ -57,6 +57,10 @@ import kotlinx.coroutines.launch
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
+ * @param onSubjectCardClick invoked with the subject when selecting its statistics; when null, a
+ *   "not implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
+ *   implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -67,6 +71,8 @@ fun DashboardScreen(
     onEventCardClick: (String) -> Unit = { eventId ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
+    onSubjectCardClick: ((String) -> Unit)? = null,
+    onMoreStatsClick: (() -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val isOffline = rememberIsOffline()
@@ -94,13 +100,17 @@ fun DashboardScreen(
       onGroupSessionClick = onGroupSessionClick,
       onEventCardClick = onEventCardClick,
       isOffline = isOffline,
+      onSubjectCardClick = onSubjectCardClick,
+      onMoreStatsClick = onMoreStatsClick,
   )
 }
 
 /**
- * Stateless dashboard screen. Displays study sessions with loading, error, and empty states.
+ * Stateless dashboard screen. Displays study sessions and weekly statistics with loading, error,
+ * and empty states.
  *
- * @param uiState current dashboard state including sessions, loading flag, and any error.
+ * @param uiState current dashboard state including sessions, statistics, loading flag, and any
+ *   error.
  * @param onRetry invoked when the retry button is pressed in the error state.
  * @param navigationActions optional navigation controller to handle route changes.
  * @param onEventClick invoked when selecting the Event option in the floating add menu.
@@ -108,6 +118,10 @@ fun DashboardScreen(
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
  * @param isOffline whether to show the offline banner under the top bar.
+ * @param onSubjectCardClick invoked with the subject when selecting its statistics; when null, a
+ *   "not implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
+ *   implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -120,6 +134,8 @@ fun DashboardScreen(
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
     isOffline: Boolean = false,
+    onSubjectCardClick: ((String) -> Unit)? = null,
+    onMoreStatsClick: (() -> Unit)? = null,
 ) {
   Scaffold(
       topBar = {
@@ -186,7 +202,10 @@ fun DashboardScreen(
                 sessions = uiState.sessions,
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
-                onStatsCardClick = notImplemented,
+                stats = uiState.stats.toDisplayStats(),
+                onMoreStatsClick = onMoreStatsClick ?: notImplemented,
+                subjectStats = uiState.subjectStats,
+                onSubjectCardClick = onSubjectCardClick ?: { _ -> notImplemented() },
             )
           }
         }
@@ -194,18 +213,20 @@ fun DashboardScreen(
   )
 }
 
-@Preview(showBackground = true)
+/** Previews the dashboard screen with sessions, weekly statistics and a tracked subject. */
+@Preview(showBackground = true, heightDp = 900)
 @Composable
 fun DashBoardScreenPreview() {
   DashboardScreen(
       uiState =
           DashboardUiState(
-              sessions =
-                  listOf(
-                      DashboardSession("09:00", "10:30", "Mathematics"),
-                      DashboardSession("14:00", "15:30", "Physics"),
-                  ),
+              sessions = DashboardPreviewData.sessions,
               isLoading = false,
-          )
+              stats = DashboardPreviewData.weekStats,
+              subjectStats = DashboardPreviewData.subjects,
+          ),
+      onEventClick = {},
+      onGroupSessionClick = {},
+      onEventCardClick = {},
   )
 }
