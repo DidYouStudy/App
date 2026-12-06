@@ -164,7 +164,6 @@ internal fun DashboardStatsValues.toDisplayStats(): DashboardStats =
  * @param onEventCardClick Called when the user taps an event card.
  * @param onMoreStatsClick Called when the user taps "View More Options" in the stats card.
  * @param subjectStats Tracked subjects that can be selected in the stats card.
- * @param onSubjectCardClick Called with the subject when the user taps its statistics.
  * @param onStartTracking Called when the user taps 'Start tracking time'.
  * @param onPauseTracking Called when the user taps 'Pause tracking time'.
  * @param onEndEvent Called when the user confirms ending an event.
@@ -179,7 +178,6 @@ fun DashboardContent(
     onEventCardClick: (String) -> Unit = {},
     onMoreStatsClick: () -> Unit = {},
     subjectStats: List<DashboardSubjectStat> = emptyList(),
-    onSubjectCardClick: (String) -> Unit = {},
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
@@ -211,7 +209,6 @@ fun DashboardContent(
     DashboardStatsCard(
         stats = stats,
         subjectStats = subjectStats,
-        onSubjectClick = onSubjectCardClick,
         onMoreClick = onMoreStatsClick,
     )
   }
@@ -798,7 +795,6 @@ private fun DashboardSessionRow(
  *
  * @param stats Statistics of the whole week.
  * @param subjectStats Tracked subjects offered by the dropdown.
- * @param onSubjectClick Called with the subject when the user taps its statistics.
  * @param onMoreClick Called when the user taps "View More Options".
  * @param modifier Modifier applied to the card.
  * @param initialSelectedSubject Subject selected when the card first appears, or null for the week.
@@ -807,7 +803,6 @@ private fun DashboardSessionRow(
 private fun DashboardStatsCard(
     stats: DashboardStats,
     subjectStats: List<DashboardSubjectStat>,
-    onSubjectClick: (String) -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     initialSelectedSubject: String? = null,
@@ -836,7 +831,7 @@ private fun DashboardStatsCard(
     if (selected == null) {
       DashboardWeekStats(stats)
     } else {
-      DashboardSubjectStats(selected, onClick = { onSubjectClick(selected.subject) })
+      DashboardSubjectStats(selected)
     }
     FilledTonalButton(
         onClick = onMoreClick,
@@ -1023,12 +1018,9 @@ private fun withSmallUnits(value: String): AnnotatedString {
 
 /** Displays a tracked subject's statistics and priority. */
 @Composable
-private fun DashboardSubjectStats(subjectStat: DashboardSubjectStat, onClick: () -> Unit) {
+private fun DashboardSubjectStats(subjectStat: DashboardSubjectStat) {
   Column(
-      modifier =
-          Modifier.fillMaxWidth()
-              .clickable(onClickLabel = subjectStat.subject, onClick = onClick)
-              .testTag(DashboardContentTestTags.SUBJECT_STATS),
+      modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.SUBJECT_STATS),
       verticalArrangement = Arrangement.spacedBy(Spacing.medium),
   ) {
     DashboardWeekStats(subjectStat.stats.toDisplayStats())
@@ -1304,7 +1296,6 @@ internal fun DashboardStatsCardSubjectSelectedPreview() {
     DashboardStatsCard(
         stats = DashboardStats(),
         subjectStats = listOf(subjectStat),
-        onSubjectClick = {},
         onMoreClick = {},
         initialSelectedSubject = subjectStat.subject,
     )

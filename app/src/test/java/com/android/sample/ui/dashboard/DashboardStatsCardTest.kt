@@ -113,10 +113,7 @@ class DashboardStatsCardTest {
     assertShown(DashboardContentTestTags.STAT_FOCUS_SCORE, empty)
     assertShown(DashboardContentTestTags.STAT_TOTAL_SESSIONS, empty)
     assertShown(DashboardContentTestTags.SUBJECT_PRIORITY, empty)
-    // The subject view is clickable and merges its children, so look in the unmerged tree.
-    composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.STATS_HINT, useUnmergedTree = true)
-        .assertExists()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_HINT).assertExists()
   }
 
   @Test
@@ -173,37 +170,31 @@ class DashboardStatsCardTest {
   }
 
   @Test
-  fun screenForwardsSubjectAndMoreOptionsCallbacks() {
-    var clickedSubject: String? = null
+  fun screenForwardsMoreOptionsCallback() {
     var moreClicks = 0
     composeTestRule.setContent {
       DashboardScreen(
           uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math)),
           navigationActions = null,
-          onSubjectCardClick = { clickedSubject = it },
           onMoreStatsClick = { moreClicks++ },
       )
     }
-    selectSubject(0)
 
-    click(DashboardContentTestTags.SUBJECT_STATS)
     click(DashboardContentTestTags.STATS_MORE_OPTIONS)
 
-    assertEquals("Math", clickedSubject)
     assertEquals(1, moreClicks)
   }
 
   @Test
-  fun subjectClickWithoutDestinationShowsToast() {
+  fun moreOptionsWithoutDestinationShowsToast() {
     composeTestRule.setContent {
       DashboardScreen(
           uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math)),
           navigationActions = null,
       )
     }
-    selectSubject(0)
 
-    click(DashboardContentTestTags.SUBJECT_STATS)
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
     composeTestRule.waitForIdle()
 
     assertEquals(1, ShadowToast.shownToastCount())
