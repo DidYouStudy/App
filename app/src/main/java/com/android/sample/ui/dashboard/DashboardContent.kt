@@ -32,10 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.Button
@@ -52,10 +52,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,12 +61,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,9 +73,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
-import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
+import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.sharedComponents.TaskCheckRow
 import com.android.sample.ui.theme.CardTitleTextStyle
 import com.android.sample.ui.theme.DidYouStudyTheme
@@ -132,53 +127,6 @@ data class DashboardStats(
     val focusScorePercent: String? = null,
     val focusScoreProgress: Float? = null,
 )
-
-/** Test tags for the dashboard content, shared by the UI and its tests. */
-object DashboardContentTestTags {
-  const val CONTENT = "dashboard_content"
-  const val YOUR_DAY_CARD = "dashboard_yourDayCard"
-  const val YOUR_DAY_TITLE = "dashboard_yourDayTitle"
-  const val EMPTY_DAY = "dashboard_emptyDay"
-  const val STATS_CARD = "dashboard_statsCard"
-  const val STATS_TITLE = "dashboard_statsTitle"
-  const val ADD_BUTTON = "dashboard_addButton"
-  const val FAB_MENU_EVENT_BUTTON = "dashboard_fabMenuEventButton"
-  const val FAB_MENU_GROUP_SESSION_BUTTON = "dashboard_fabMenuGroupSessionButton"
-  const val STAT_AVERAGE_DAILY = "dashboard_statAverageDaily"
-  const val STAT_TOTAL_SESSIONS = "dashboard_statTotalSessions"
-  const val STAT_AVERAGE_FOCUS = "dashboard_statAverageFocus"
-  const val STATS_HINT = "dashboard_statsHint"
-  const val STAT_FOCUS_SCORE = "dashboard_statFocusScore"
-  const val LOADING_INDICATOR = "dashboard_loadingIndicator"
-  const val ERROR_CONTAINER = "dashboard_errorContainer"
-  const val ERROR_TEXT = "dashboard_errorText"
-  const val RETRY_BUTTON = "dashboard_retryButton"
-  const val STATS_SELECTOR = "dashboard_statsSelector"
-  const val STATS_OPTION_WEEK = "dashboard_statsOptionWeek"
-  const val STATS_MORE_OPTIONS = "dashboard_statsMoreOptions"
-  const val SUBJECT_STATS = "dashboard_subjectStats"
-  const val SUBJECT_PRIORITY = "dashboard_subjectPriority"
-
-  /**
-   * Tag of the session row at [index], one per row, so tests can target and order individual rows.
-   */
-  fun sessionItem(index: Int) = "dashboard_sessionItem_$index"
-
-  /** Tag for the time range text within the session row at [index]. */
-  fun sessionTime(index: Int) = "dashboard_sessionTime_$index"
-
-  /** Tag for the optional location text within the session row at [index]. */
-  fun sessionLocation(index: Int) = "dashboard_sessionLocation_$index"
-
-  /** Tag for the subject text within the session row at [index]. */
-  fun sessionSubject(index: Int) = "dashboard_sessionSubject_$index"
-
-  /** Tag for the event type label within the session row at [index]. */
-  fun sessionType(index: Int) = "dashboard_sessionType_$index"
-
-  /** Tag of the dropdown option of the tracked subject at [index]. */
-  fun statsSubjectOption(index: Int) = "dashboard_statsSubjectOption_$index"
-}
 
 /** Formats a duration as hours and minutes, dropping seconds and a zero hour or minute part. */
 @Composable
@@ -1203,135 +1151,135 @@ internal object DashboardPreviewData {
 @Preview(showBackground = true)
 @Composable
 internal fun DashboardCurrentSessionStudyPreview() {
-    val now = Instant.now()
-    val ring =
-        RingState(
-            mode = RingMode.STUDYING,
-            progress = PREVIEW_STUDY_PROGRESS,
-            segmentRemaining = Duration.ofMinutes(25),
-            sessionRemaining = Duration.ofMinutes(65),
-            isOvertime = false,
-            segmentEndsAt = now.plus(Duration.ofMinutes(25)),
-            sessionEndsAt = now.plus(Duration.ofMinutes(65)),
-            sessionStartsAt = now.minus(Duration.ofMinutes(25)),
-            breakFrequency = Duration.ofMinutes(45),
-            breakLength = Duration.ofMinutes(15),
-        )
-    val session =
-        CurrentSession(
-            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION, "C01"),
-            ring = ring,
-            canRecord = true,
-            isRecording = true,
-            tasks = listOf(EventTask("Solve exercises 12, 13"), EventTask("Read chapter 3")),
-        )
-    DidYouStudyTheme {
-        DashboardContent(
-            sessions = emptyList(),
-            currentSessions = listOf(session),
-        )
-    }
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_STUDY_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(25),
+          sessionRemaining = Duration.ofMinutes(65),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(25)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(65)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(25)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION, "C01"),
+          ring = ring,
+          canRecord = true,
+          isRecording = true,
+          tasks = listOf(EventTask("Solve exercises 12, 13"), EventTask("Read chapter 3")),
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
 }
 
 /** Previews current session in Break mode. */
 @Preview(showBackground = true)
 @Composable
 internal fun DashboardCurrentSessionBreakPreview() {
-    val now = Instant.now()
-    val ring =
-        RingState(
-            mode = RingMode.BREAK,
-            progress = PREVIEW_BREAK_PROGRESS,
-            segmentRemaining = Duration.ofMinutes(8),
-            sessionRemaining = Duration.ofMinutes(30),
-            isOvertime = false,
-            segmentEndsAt = now.plus(Duration.ofMinutes(8)),
-            sessionEndsAt = now.plus(Duration.ofMinutes(30)),
-            sessionStartsAt = now.minus(Duration.ofMinutes(60)),
-            breakFrequency = Duration.ofMinutes(45),
-            breakLength = Duration.ofMinutes(15),
-        )
-    val session =
-        CurrentSession(
-            session =
-                DashboardSession("09:00", "10:30", "Physics", EventType.EXERCISE_SESSION, "BC01"),
-            ring = ring,
-            canRecord = true,
-            isRecording = false,
-            tasks = listOf(EventTask("Review formulas")),
-        )
-    DidYouStudyTheme {
-        DashboardContent(
-            sessions = emptyList(),
-            currentSessions = listOf(session),
-        )
-    }
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.BREAK,
+          progress = PREVIEW_BREAK_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(8),
+          sessionRemaining = Duration.ofMinutes(30),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(8)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(30)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(60)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session =
+              DashboardSession("09:00", "10:30", "Physics", EventType.EXERCISE_SESSION, "BC01"),
+          ring = ring,
+          canRecord = true,
+          isRecording = false,
+          tasks = listOf(EventTask("Review formulas")),
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
 }
 
 /** Previews current session in Untracked mode. */
 @Preview(showBackground = true)
 @Composable
 internal fun DashboardCurrentSessionUntrackedPreview() {
-    val now = Instant.now()
-    val ring =
-        RingState(
-            mode = RingMode.STUDYING,
-            progress = PREVIEW_UNTRACKED_PROGRESS,
-            segmentRemaining = Duration.ofMinutes(15),
-            sessionRemaining = Duration.ofMinutes(45),
-            isOvertime = false,
-            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
-            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
-            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
-            breakFrequency = Duration.ofMinutes(45),
-            breakLength = Duration.ofMinutes(15),
-        )
-    val session =
-        CurrentSession(
-            session = DashboardSession("14:00", "15:30", "History", EventType.COURSE, "H101"),
-            ring = ring,
-            canRecord = false,
-            isRecording = false,
-        )
-    DidYouStudyTheme {
-        DashboardContent(
-            sessions = emptyList(),
-            currentSessions = listOf(session),
-        )
-    }
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_UNTRACKED_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(15),
+          sessionRemaining = Duration.ofMinutes(45),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("14:00", "15:30", "History", EventType.COURSE, "H101"),
+          ring = ring,
+          canRecord = false,
+          isRecording = false,
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
 }
 
 /** Previews current session in Overtime mode. */
 @Preview(showBackground = true)
 @Composable
 internal fun DashboardCurrentSessionOvertimePreview() {
-    val now = Instant.now()
-    val ring =
-        RingState(
-            mode = RingMode.STUDYING,
-            progress = PREVIEW_OVERTIME_PROGRESS,
-            segmentRemaining = Duration.ofMinutes(14),
-            sessionRemaining = Duration.ZERO,
-            isOvertime = true,
-            segmentEndsAt = now,
-            sessionEndsAt = now,
-            sessionStartsAt = now.minus(Duration.ofHours(1)),
-            breakFrequency = Duration.ofMinutes(45),
-            breakLength = Duration.ofMinutes(15),
-        )
-    val session =
-        CurrentSession(
-            session = DashboardSession("09:00", "10:00", "Analysis I", EventType.STUDY_SESSION),
-            ring = ring,
-            canRecord = true,
-            isRecording = true,
-        )
-    DidYouStudyTheme {
-        DashboardContent(
-            sessions = emptyList(),
-            currentSessions = listOf(session),
-        )
-    }
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_OVERTIME_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(14),
+          sessionRemaining = Duration.ZERO,
+          isOvertime = true,
+          segmentEndsAt = now,
+          sessionEndsAt = now,
+          sessionStartsAt = now.minus(Duration.ofHours(1)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("09:00", "10:00", "Analysis I", EventType.STUDY_SESSION),
+          ring = ring,
+          canRecord = true,
+          isRecording = true,
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
 }
 
 /** Previews the dashboard populated with sessions, weekly statistics and tracked subjects. */
