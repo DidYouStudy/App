@@ -188,8 +188,10 @@ class DashboardViewModel(
   private var latestPreferences = UserPreferences()
   private val breakFrequency: JavaDuration
     get() = JavaDuration.ofMinutes(latestPreferences.breakFrequencyMinutes.toLong())
+
   private val breakLength: JavaDuration
     get() = JavaDuration.ofMinutes(latestPreferences.breakLengthMinutes.toLong())
+
   private var latestWeekEvents: List<PersonalEvent> = emptyList()
   private var latestWeekLogs: Map<String, StudyLog> = emptyMap()
   private var observedStudentId: String? = null
