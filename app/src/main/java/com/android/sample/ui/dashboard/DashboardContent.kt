@@ -791,7 +791,8 @@ private fun DashboardSessionRow(
  * Displays the study statistics card. A dropdown switches between the whole week and one tracked
  * subject; "View More Options" leads to the detailed statistics.
  *
- * The week is shown by default, and again if the selected subject stops being tracked.
+ * The week is shown by default, and again if the selected subject stops being tracked; the
+ * selection is then forgotten, even if the subject is tracked again later.
  *
  * @param stats Statistics of the whole week.
  * @param subjectStats Tracked subjects offered by the dropdown.
@@ -809,6 +810,8 @@ private fun DashboardStatsCard(
 ) {
   var selectedSubject by rememberSaveable { mutableStateOf(initialSelectedSubject) }
   val selected = subjectStats.firstOrNull { it.subject == selectedSubject }
+  // Forget a subject that is no longer tracked, so tracking it again does not bring it back.
+  LaunchedEffect(selected, selectedSubject) { if (selected == null) selectedSubject = null }
   DashboardCard(
       testTag = DashboardContentTestTags.STATS_CARD,
       modifier = modifier,

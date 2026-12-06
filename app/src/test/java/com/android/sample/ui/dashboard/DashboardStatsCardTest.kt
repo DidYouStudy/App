@@ -129,12 +129,18 @@ class DashboardStatsCardTest {
   }
 
   @Test
-  fun untrackingTheSelectedSubjectFallsBackToGeneral() {
+  fun untrackedSubjectIsNotReselectedWhenTrackedAgain() {
     var subjects by mutableStateOf(listOf(math, biology))
     composeTestRule.setContent { DashboardContent(sessions = emptyList(), subjectStats = subjects) }
     selectSubject(0)
 
     subjects = listOf(biology)
+
+    assertSelector(context.getString(R.string.dashboard_stats_general))
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_STATS).assertDoesNotExist()
+
+    subjects = listOf(math, biology)
+    composeTestRule.waitForIdle()
 
     assertSelector(context.getString(R.string.dashboard_stats_general))
     composeTestRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_STATS).assertDoesNotExist()
