@@ -105,6 +105,8 @@ class SettingsViewModelTest {
         )
 
     assertEquals("Google Name", viewModel.uiState.value.username)
+    // Without a profile there is no picture, even though the account has a Google photo.
+    assertNull(viewModel.uiState.value.profilePictureUrl)
 
     // Simulate sign-out or session termination
     currentUserFlow.value = null
@@ -149,7 +151,7 @@ class SettingsViewModelTest {
   }
 
   @Test
-  fun init_fallsBackToGoogleAuth_whenFirestoreValuesAreBlank() = runTest {
+  fun init_fallsBackToGoogleNameButNotPhoto_whenFirestoreValuesAreBlank() = runTest {
     val userAccount =
         UserAccount(
             uid = "user123",
@@ -157,7 +159,7 @@ class SettingsViewModelTest {
             displayName = "Google Name",
             photoUrl = "http://google.photo",
         )
-    val emptyProfile = UserProfile(uid = "user123", username = "", profilePictureUrl = null)
+    val emptyProfile = UserProfile(uid = "user123", username = "", profilePictureUrl = " ")
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(emptyProfile))
 
     currentUserFlow.value = userAccount
@@ -172,7 +174,7 @@ class SettingsViewModelTest {
     val state = viewModel.uiState.value
     assertFalse(state.isLoading)
     assertEquals("Google Name", state.username)
-    assertEquals("http://google.photo", state.profilePictureUrl)
+    assertNull(state.profilePictureUrl)
   }
 
   @Test
@@ -626,6 +628,161 @@ class SettingsViewModelTest {
     assertFalse(viewModel.uiState.value.isUploadingPicture)
     assertEquals(SettingsError.UPLOAD_PICTURE_FAILED, viewModel.uiState.value.error)
     assertEquals(OLD_PICTURE_URL, viewModel.uiState.value.profilePictureUrl)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Removing the profile picture
+  // ---------------------------------------------------------------------------
+
+  /** The files are deleted before the URL is cleared; then the state shows no picture. */
+  @Test
+  fun onRemovePicture_deletesTheFilesThenClearsTheUrl() = runTest {
+    val viewModel = createViewModelShowingPicture()
+
+    viewModel.onRemovePicture()
+
+    val order = Mockito.inOrder(profilePictureRepository, profileRepository)
+    order.verify(profilePictureRepository).deleteProfilePictures(USER_ID)
+    order.verify(profileRepository).updateProfilePictureUrl(USER_ID, null)
+    val state = viewModel.uiState.value
+    assertNull(state.profilePictureUrl)
+    assertFalse(state.isUploadingPicture)
+    assertNull(state.error)
+  }
+
+  /** A failed deletion leaves the profile alone and keeps the URL, and a retry succeeds. */
+  @Test
+  fun onRemovePicture_deletionFailure_keepsTheUrl_andCanBeRetried() = runTest {
+    val viewModel =
+        createViewModelShowingPicture(
+            deleted = Result.failure(ProfilePictureException(ProfilePictureError.STORAGE_FAILURE))
+        )
+
+    viewModel.onRemovePicture()
+
+    assertEquals(SettingsError.REMOVE_PICTURE_FAILED, viewModel.uiState.value.error)
+    assertEquals(OLD_PICTURE_URL, viewModel.uiState.value.profilePictureUrl)
+    assertFalse(viewModel.uiState.value.isUploadingPicture)
+    verify(profileRepository, Mockito.never()).updateProfilePictureUrl(any(), any())
+
+    whenever(profilePictureRepository.deleteProfilePictures(USER_ID))
+        .thenReturn(Result.success(Unit))
+    viewModel.onRemovePicture()
+
+    assertNull(viewModel.uiState.value.error)
+    assertNull(viewModel.uiState.value.profilePictureUrl)
+  }
+
+  /** If clearing the URL fails, an error is reported and the state keeps the URL. */
+  @Test
+  fun onRemovePicture_clearingTheUrlFails_keepsTheUrl() = runTest {
+    val viewModel =
+        createViewModelShowingPicture(
+            cleared = Result.failure(ProfileException(ProfileError.FIRESTORE_FAILURE))
+        )
+
+    viewModel.onRemovePicture()
+
+    assertEquals(SettingsError.REMOVE_PICTURE_FAILED, viewModel.uiState.value.error)
+    assertEquals(OLD_PICTURE_URL, viewModel.uiState.value.profilePictureUrl)
+    assertFalse(viewModel.uiState.value.isUploadingPicture)
+  }
+
+  /** Without a signed-in user nothing is deleted and an error is reported. */
+  @Test
+  fun onRemovePicture_reportsError_whenNoUserIsSignedIn() = runTest {
+    `when`(authRepository.currentUserId).thenReturn(null)
+    val viewModel = createViewModel()
+
+    viewModel.onRemovePicture()
+
+    assertEquals(SettingsError.REMOVE_PICTURE_FAILED, viewModel.uiState.value.error)
+    verify(profilePictureRepository, Mockito.never()).deleteProfilePictures(any())
+  }
+
+  /** While a removal runs, a second removal and a newly picked picture are ignored. */
+  @Test
+  fun onRemovePicture_ignoresOtherChangesWhileRemoving() = runTest {
+    val deletion = CompletableDeferred<Result<Unit>>()
+    val viewModel = createViewModelShowingPicture()
+    whenever(profilePictureRepository.deleteProfilePictures(USER_ID)).doSuspendableAnswer {
+      deletion.await()
+    }
+
+    viewModel.onRemovePicture()
+    assertTrue(viewModel.uiState.value.isUploadingPicture)
+    viewModel.onRemovePicture()
+    viewModel.onPictureSelected(PICKED_URI)
+    deletion.complete(Result.success(Unit))
+
+    verify(profilePictureRepository, Mockito.times(1)).deleteProfilePictures(USER_ID)
+    verify(imageCompressor, Mockito.never()).compress(any())
+    assertFalse(viewModel.uiState.value.isUploadingPicture)
+  }
+
+  /** A removal that finishes after an account switch does not touch the new account's picture. */
+  @Test
+  fun onRemovePicture_accountSwitchedDuringRemoval_discardsTheResult() = runTest {
+    val deletion = CompletableDeferred<Result<Unit>>()
+    val viewModel = createViewModelShowingPicture()
+    whenever(profilePictureRepository.deleteProfilePictures(USER_ID)).doSuspendableAnswer {
+      deletion.await()
+    }
+    viewModel.onRemovePicture()
+
+    switchToOtherAccount()
+    deletion.complete(Result.success(Unit))
+
+    val state = viewModel.uiState.value
+    assertEquals(OTHER_PICTURE_URL, state.profilePictureUrl)
+    assertFalse(state.isUploadingPicture)
+    assertNull(state.error)
+    // The removal still applies to the user who asked for it.
+    verify(profileRepository).updateProfilePictureUrl(USER_ID, null)
+    verify(profileRepository, Mockito.never()).updateProfilePictureUrl(OTHER_USER_ID, null)
+  }
+
+  /** Losing the connection ends the removal at once and keeps the URL. */
+  @Test
+  fun onRemovePicture_goingOffline_failsAndKeepsTheUrl() = runTest {
+    val isOnline = MutableStateFlow(true)
+    val viewModel = createViewModelShowingPicture(observer = ConnectivityObserver { isOnline })
+    whenever(profilePictureRepository.deleteProfilePictures(USER_ID)).doSuspendableAnswer {
+      awaitCancellation()
+    }
+    viewModel.onRemovePicture()
+
+    isOnline.value = false
+
+    assertFalse(viewModel.uiState.value.isUploadingPicture)
+    assertEquals(SettingsError.REMOVE_PICTURE_FAILED, viewModel.uiState.value.error)
+    assertEquals(OLD_PICTURE_URL, viewModel.uiState.value.profilePictureUrl)
+  }
+
+  /**
+   * Shows [USER_ID] with a stored picture and makes each step of its removal return the given
+   * result; both succeed by default.
+   *
+   * @param deleted result of deleting the picture files.
+   * @param cleared result of clearing the URL in the profile.
+   * @param observer connectivity seen by the ViewModel, if any.
+   */
+  private suspend fun createViewModelShowingPicture(
+      deleted: Result<Unit> = Result.success(Unit),
+      cleared: Result<Unit> = Result.success(Unit),
+      observer: ConnectivityObserver? = null,
+  ): SettingsViewModel {
+    `when`(profileRepository.getProfile(USER_ID))
+        .thenReturn(
+            Result.success(
+                UserProfile(uid = USER_ID, username = "Name", profilePictureUrl = OLD_PICTURE_URL)
+            )
+        )
+    currentUserFlow.value =
+        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    `when`(profilePictureRepository.deleteProfilePictures(USER_ID)).thenReturn(deleted)
+    `when`(profileRepository.updateProfilePictureUrl(USER_ID, null)).thenReturn(cleared)
+    return createViewModel(observer)
   }
 
   /** Creates the ViewModel with this test's mocked repositories and compressor. */

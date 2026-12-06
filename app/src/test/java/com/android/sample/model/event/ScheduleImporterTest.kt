@@ -64,9 +64,42 @@ class ScheduleImporterTest {
 
     val result = ScheduleImporter(repo).import(owner, stream(text))
 
-    assertEquals(ImportSummary(imported = 2, skipped = 0), result.getOrThrow())
+    assertEquals(
+        ImportSummary(imported = 2, skipped = 0, subjects = listOf("Algebra")),
+        result.getOrThrow(),
+    )
     assertEquals(2, repo.issuedIds.size)
     assertEquals(repo.issuedIds.toSet(), stored(repo).map { it.id }.toSet())
+  }
+
+  @Test
+  fun import_summarySubjects_areDistinctTrimmedAndSortedIgnoringCase() = runTest {
+    val text =
+        ics(
+            vevent("a@x", "20261015T080000", summary = "physics"),
+            vevent("b@x", "20261016T080000", summary = "Algebra"),
+            vevent("c@x", "20261017T080000", summary = "  Physics  "),
+            vevent("d@x", "20261018T080000", summary = "algebra"),
+            vevent("e@x", "20261019T080000", summary = "Biology"),
+        )
+
+    val result = ScheduleImporter(InMemoryEventsRepository()).import(owner, stream(text))
+
+    // Case variants collapse onto the first spelling met; the result is sorted ignoring case.
+    assertEquals(listOf("Algebra", "Biology", "physics"), result.getOrThrow().subjects)
+  }
+
+  @Test
+  fun import_summarySubjects_isEmptyWhenNoEventNamesASubject() = runTest {
+    val text =
+        ics(
+            "BEGIN:VEVENT\nUID:a@x\nCATEGORIES:Unknown\nDTSTART;TZID=Europe/Zurich:20261015T080000\n" +
+                "DURATION:PT2H\nEND:VEVENT"
+        )
+
+    val result = ScheduleImporter(InMemoryEventsRepository()).import(owner, stream(text))
+
+    assertEquals(emptyList<String>(), result.getOrThrow().subjects)
   }
 
   @Test
@@ -110,7 +143,10 @@ class ScheduleImporterTest {
 
     val result = ScheduleImporter(repo).import(owner, stream(text))
 
-    assertEquals(ImportSummary(imported = 1, skipped = 1), result.getOrThrow())
+    assertEquals(
+        ImportSummary(imported = 1, skipped = 1, subjects = listOf("Algebra")),
+        result.getOrThrow(),
+    )
     assertEquals(1, stored(repo).size)
   }
 
@@ -142,7 +178,10 @@ class ScheduleImporterTest {
 
     val result = importer.import(owner, stream(cutOff))
 
-    assertEquals(ImportSummary(imported = 1, skipped = 0, incomplete = true), result.getOrThrow())
+    assertEquals(
+        ImportSummary(imported = 1, skipped = 0, incomplete = true, subjects = listOf("Algebra")),
+        result.getOrThrow(),
+    )
     assertEquals(2, stored(repo).size)
   }
 

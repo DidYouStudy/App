@@ -15,6 +15,7 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.profile.ProfileError
 import com.android.sample.model.profile.ProfileException
+import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -51,7 +52,19 @@ private class UsernameProfileRepository : ProfileRepository {
   override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
       result ?: Result.success(UserProfile(uid = userId, username = username))
 
-  override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+  override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
+      Result.failure(UnsupportedOperationException("Not needed in this test"))
+}
+
+/** Picture repository for these tests, which only edit the username. */
+private class UnusedProfilePictureRepository : ProfilePictureRepository {
+  override suspend fun uploadProfilePicture(
+      userId: String,
+      jpegBytes: ByteArray,
+      currentUrl: String?,
+  ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+  override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
       Result.failure(UnsupportedOperationException("Not needed in this test"))
 }
 
@@ -73,7 +86,7 @@ class EditUsernameDialogInstrumentedTest {
         SettingsViewModel(
             SignedInAuthRepository(),
             profileRepository,
-            { _, _, _ -> Result.failure(UnsupportedOperationException()) },
+            UnusedProfilePictureRepository(),
             { Result.failure(UnsupportedOperationException()) },
         )
     composeTestRule.setContent { SettingsScreen(viewModel = viewModel) }

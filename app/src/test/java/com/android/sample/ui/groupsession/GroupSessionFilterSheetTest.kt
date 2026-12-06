@@ -100,9 +100,9 @@ class GroupSessionFilterSheetTest {
             "Filter sessions",
             "Reset all",
             "DISTANCE FROM ME",
-            "< 250m",
-            "< 500m",
-            "< 1km",
+            "< 100m",
+            "< 200m",
+            "< 350m",
             "ZONE",
             "CO",
             "CM",
@@ -401,25 +401,25 @@ class GroupSessionFilterSheetTest {
   @Test
   fun selectedDistanceChipReportsRadiusAndAnyReportsNull() {
     val selected = mutableListOf<Int?>()
-    setSheet(filters = GroupSessionFilters(radiusMeters = 500), onRadiusSelected = selected::add)
+    setSheet(filters = GroupSessionFilters(radiusMeters = 200), onRadiusSelected = selected::add)
 
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200))
         .assertIsSelected()
     composeTestRule
-        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(250))
+        .onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(100))
         .assertIsNotSelected()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(250)).performClick()
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(1000)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(100)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(350)).performClick()
     composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(null)).performClick()
 
-    composeTestRule.runOnIdle { assertEquals(listOf(500, 250, 1000, null), selected) }
+    composeTestRule.runOnIdle { assertEquals(listOf(200, 100, 350, null), selected) }
   }
 
-  /** Requests permission for the 250-meter radius without selecting it. */
+  /** Requests permission for the 100-meter radius without selecting it. */
   @Test
-  fun distance250WithoutPermissionRequestsLocationAccess() {
+  fun distance100WithoutPermissionRequestsLocationAccess() {
     val selected = mutableListOf<Int?>()
     val permissionNeeded = mutableListOf<Int>()
     setSheet(
@@ -428,7 +428,7 @@ class GroupSessionFilterSheetTest {
         onLocationPermissionNeeded = permissionNeeded::add,
     )
 
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(250)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(100)).performClick()
 
     composeTestRule
         .onNodeWithText("Precise location is needed to filter by distance.")
@@ -439,14 +439,14 @@ class GroupSessionFilterSheetTest {
         )
         .assertDoesNotExist()
     composeTestRule.runOnIdle {
-      assertEquals(listOf(250), permissionNeeded)
+      assertEquals(listOf(100), permissionNeeded)
       assertEquals(emptyList<Int?>(), selected)
     }
   }
 
-  /** Requests permission for the 500-meter radius without selecting it. */
+  /** Requests permission for the 200-meter radius without selecting it. */
   @Test
-  fun distance500WithoutPermissionRequestsLocationAccess() {
+  fun distance200WithoutPermissionRequestsLocationAccess() {
     val selected = mutableListOf<Int?>()
     val permissionNeeded = mutableListOf<Int>()
     setSheet(
@@ -455,7 +455,7 @@ class GroupSessionFilterSheetTest {
         onLocationPermissionNeeded = permissionNeeded::add,
     )
 
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
 
     composeTestRule
         .onNodeWithText("Precise location is needed to filter by distance.")
@@ -466,14 +466,14 @@ class GroupSessionFilterSheetTest {
         )
         .assertDoesNotExist()
     composeTestRule.runOnIdle {
-      assertEquals(listOf(500), permissionNeeded)
+      assertEquals(listOf(200), permissionNeeded)
       assertEquals(emptyList<Int?>(), selected)
     }
   }
 
-  /** Requests permission for the one-kilometer radius without selecting it. */
+  /** Requests permission for the 350-meter radius without selecting it. */
   @Test
-  fun distance1000WithoutPermissionRequestsLocationAccess() {
+  fun distance350WithoutPermissionRequestsLocationAccess() {
     val selected = mutableListOf<Int?>()
     val permissionNeeded = mutableListOf<Int>()
     setSheet(
@@ -482,7 +482,7 @@ class GroupSessionFilterSheetTest {
         onLocationPermissionNeeded = permissionNeeded::add,
     )
 
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(1000)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(350)).performClick()
 
     composeTestRule
         .onNodeWithText("Precise location is needed to filter by distance.")
@@ -493,7 +493,7 @@ class GroupSessionFilterSheetTest {
         )
         .assertDoesNotExist()
     composeTestRule.runOnIdle {
-      assertEquals(listOf(1000), permissionNeeded)
+      assertEquals(listOf(350), permissionNeeded)
       assertEquals(emptyList<Int?>(), selected)
     }
   }
@@ -506,7 +506,7 @@ class GroupSessionFilterSheetTest {
         preciseLocationDeniedInSettings = true,
     )
 
-    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(500)).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.radiusChip(200)).performClick()
 
     composeTestRule
         .onNodeWithText(

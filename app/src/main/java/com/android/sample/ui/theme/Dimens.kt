@@ -5,6 +5,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: OpenAI Codex
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.theme
 
 import androidx.compose.ui.unit.dp
@@ -72,10 +73,15 @@ object Dimens {
   val settingsPillButtonHeight = 50.dp
   val settingsPillIconSize = 22.dp
   val settingsLogoutButtonHeight = 52.dp
+  val settingsSwitchRowVerticalPadding = 4.dp
+  /** Opacity of Settings controls that are switched off, matching the Material disabled state. */
+  const val SETTINGS_DISABLED_ALPHA = 0.38f
+  const val SETTINGS_PREVIEW_HEIGHT_DP = 1100
 
   // Preferences screen
   val preferencesWideButtonHeight = 56.dp
   val preferencesChoiceHeight = 40.dp
+  val preferencesEventTypeChipWidth = 85.dp
 
   // Height for group-session filter choices.
   val filterChoiceButtonHeight = 48.dp
@@ -146,8 +152,19 @@ object Dimens {
   val mapMarkerWidth = 32.dp
   val mapMarkerHeight = 40.dp
   val mapMarkerDotDiameter = 12.dp
+  val mapFilterRadiusStrokeWidth = 1.5.dp
+  val mapFilterRadiusCameraPadding = 48.dp
   val datePickerInputHeight = 260.dp
   val datePickerCalendarHeight = 512.dp
   val datePickerMaxLandscapeHeight = 120.dp
   val datePickerMinimumHeight = 200.dp
+
+  // Current Event Ring & Card Design Tokens
+  val currentSessionRingSize = 210.dp
+  val currentSessionRingStrokeWidth = 30.dp
+  val currentSessionRingDashLength = 3.dp
+  val currentSessionRingCenterTextMaxWidth = 125.dp
+  val currentSessionTasksMaxHeight = 150.dp
+  val pagerIndicatorActiveDotSize = 8.dp
+  val pagerIndicatorInactiveDotSize = 6.dp
 }

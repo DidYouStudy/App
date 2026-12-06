@@ -100,6 +100,7 @@ class EventDetailsViewModelTest {
 
   private companion object {
     const val SESSION_ID = "session-1"
+    const val PICTURE_URL = "https://example.com/host.jpg"
   }
 
   @Before
@@ -624,6 +625,33 @@ class EventDetailsViewModelTest {
     assertNull(members.single { it.userId == "bob" }.username)
     assertNull(members.single { it.userId == "carl" }.username)
     assertFalse(members.any { it.isUnavailable })
+  }
+
+  /**
+   * A member's uploaded picture is kept, and a blank URL gives null, so the screen shows the
+   * default avatar instead.
+   */
+  @Test
+  fun loadEvent_groupSession_membersCarryTheirPictureUrl() = runTest {
+    seedSession(memberIds = listOf("host", "bob"))
+    profileRepository.enqueue(
+        "host",
+        Result.success(
+            UserProfile(uid = "host", username = "Hosty", profilePictureUrl = PICTURE_URL)
+        ),
+    )
+    profileRepository.enqueue(
+        "bob",
+        Result.success(UserProfile(uid = "bob", username = "Bob", profilePictureUrl = " ")),
+    )
+    val viewModel = createViewModel()
+
+    viewModel.loadEvent(SESSION_ID, EventKind.GROUP_SESSION)
+
+    assertEquals(
+        listOf(PICTURE_URL, null),
+        viewModel.uiState.value.members.map { it.profilePictureUrl },
+    )
   }
 
   /** A failed or throwing profile lookup hides only that username and sets no error. */

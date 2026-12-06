@@ -107,14 +107,6 @@ class NotImplementedToastNavigationTest {
     tapAndExpectToast(DashboardContentTestTags.STATS_MORE_OPTIONS, expectedCount = 1)
   }
 
-  /** Friends actions in Settings show the toast. */
-  @Test
-  fun settingsPlaceholderActionsShowNotImplementedToast() {
-    openSettings()
-
-    tapAndExpectToast(SettingsScreenTestTags.FRIENDS_BUTTON, expectedCount = 1)
-  }
-
   /** Adding study locations in Preferences (opened from Settings) shows the toast. */
   @Test
   fun preferencesAddLocationShowsNotImplementedToast() {
