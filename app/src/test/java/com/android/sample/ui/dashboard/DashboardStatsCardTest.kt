@@ -168,8 +168,8 @@ class DashboardStatsCardTest {
         DashboardContentTestTags.SUBJECT_PRIORITY,
         context.getString(R.string.dashboard_stat_priority_value, 4, SubjectPriority.MAX),
     )
-    click(DashboardContentTestTags.SUBJECT_STATS)
-    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_STATS).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performClick()
   }
 
   @Test
