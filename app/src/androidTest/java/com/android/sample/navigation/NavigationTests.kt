@@ -38,6 +38,8 @@ import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.testing.RepositoryOverridesRule
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.auth.SignInScreenTestTags
@@ -68,11 +70,13 @@ class NavigationTests {
   private val composeTestRule = createAndroidComposeRule<ComponentActivity>()
   private val userId = "navigation-test-user"
   private val events = InMemoryEventsRepository()
+  private val trackedSubjects = InMemoryTrackedSubjectRepository()
 
   // Fresh fakes for every test, installed before the app starts and removed after it ends.
   @get:Rule
   val rules: RuleChain =
-      RuleChain.outerRule(signedInRepositories(userId, events)).around(composeTestRule)
+      RuleChain.outerRule(signedInRepositories(userId, events, trackedSubjects))
+          .around(composeTestRule)
 
   @Before
   fun setUp() {
@@ -521,7 +525,11 @@ class NavigationTests {
                 ),
             createdAt = start,
         )
-    runBlocking { events.saveEvent(event).getOrThrow() }
+    runBlocking {
+      events.saveEvent(event).getOrThrow()
+      // Pre-decide the seeded subject so editing and saving returns directly to Details.
+      trackedSubjects.saveDecisions(userId, mapOf("Navigation test event" to false)).getOrThrow()
+    }
     return CalendarTestTags.eventCard(event.id, today.dayOfWeek.value - 1)
   }
 
@@ -804,6 +812,7 @@ private class NavigationTestEnvironment(uid: String) {
 private fun signedInRepositories(
     uid: String,
     events: EventsRepository = InMemoryEventsRepository(),
+    trackedSubjects: TrackedSubjectRepository = InMemoryTrackedSubjectRepository(),
 ): RepositoryOverridesRule {
   val user = UserAccount(uid, null, null, null)
   return RepositoryOverridesRule(
@@ -813,6 +822,7 @@ private fun signedInRepositories(
       profilePicture = FakeProfilePictureRepository(),
       events = events,
       groupSessions = InMemoryGroupSessionsRepository(),
+      trackedSubjects = trackedSubjects,
       onboardingStore = FakeOnboardingStore(mapOf(uid to true)),
   )
 }
