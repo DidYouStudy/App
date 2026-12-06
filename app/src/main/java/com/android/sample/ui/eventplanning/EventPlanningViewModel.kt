@@ -40,6 +40,7 @@ import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.subject.SubjectDecisions
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -127,6 +128,10 @@ data class EventPlanningUiState(
   /** Whether the task checklist section should be shown in the form. */
   val showTasksSection: Boolean
     get() = eventKind == EventKind.PERSONAL
+
+  /** Whether the task checklist has reached [StudyLogLimits.MAX_TASKS] and cannot accept more. */
+  val isTaskLimitReached: Boolean
+    get() = tasks.size >= StudyLogLimits.MAX_TASKS
 
   /** The subject is mandatory for every type except [EventType.OTHER] ("Subject (optional)"). */
   val isSubjectRequired: Boolean
@@ -374,15 +379,22 @@ class EventPlanningViewModel(
     )
   }
 
-  /** Replaces the event checklist. Forbidden for group sessions. */
+  /**
+   * Replaces the event checklist, capped at [StudyLogLimits.MAX_TASKS] items. Forbidden for group
+   * sessions.
+   */
   fun setTasks(tasks: List<EventTask>) {
     requirePersonalEvent()
-    updateForm { copy(tasks = tasks) }
+    updateForm { copy(tasks = tasks.take(StudyLogLimits.MAX_TASKS)) }
   }
 
-  /** Appends an open task; blank text is ignored. Forbidden for group sessions. */
+  /**
+   * Appends an open task; blank text or adding past [StudyLogLimits.MAX_TASKS] is ignored.
+   * Forbidden for group sessions.
+   */
   fun addTask(text: String) {
     requirePersonalEvent()
+    if (_uiState.value.isTaskLimitReached) return
     if (text.trim().isEmpty()) return
     val limitedText = applyTextLimit(current = "", newValue = text, limit = EventTextLimits.TASK)
     updateForm { copy(tasks = addTaskItem(tasks, limitedText)) }

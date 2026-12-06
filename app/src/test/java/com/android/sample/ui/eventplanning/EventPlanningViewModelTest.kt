@@ -24,6 +24,7 @@ import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.subject.SubjectDecision
 import com.android.sample.model.subject.SubjectDecisions
 import com.android.sample.model.subject.TrackedSubjectRepository
@@ -603,6 +604,51 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
 
     assertTrue(viewModel.uiState.value.tasks.isEmpty())
     assertNotNull(viewModel.uiState.value.error) // untouched: nothing was edited
+  }
+
+  /** Adding past [StudyLogLimits.MAX_TASKS] is ignored and leaves unrelated UI feedback intact. */
+  @Test
+  fun addTask_atMaxTasksLimit_isIgnored() = runTest {
+    val viewModel = createViewModel()
+    val fullTasks = List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") }
+    viewModel.setTasks(fullTasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+    viewModel.addEvent() // puts an error on screen
+    assertNotNull(viewModel.uiState.value.error)
+
+    viewModel.addTask("One too many")
+
+    assertEquals(fullTasks, viewModel.uiState.value.tasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+    assertNotNull(viewModel.uiState.value.error)
+  }
+
+  /** Removing a task from a full checklist allows adding a new task again. */
+  @Test
+  fun addTask_afterRemovingTaskFromLimit_acceptsNewTask() = runTest {
+    val viewModel = createViewModel()
+    viewModel.setTasks(List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") })
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+
+    viewModel.removeTask(0)
+    assertFalse(viewModel.uiState.value.isTaskLimitReached)
+
+    viewModel.addTask("Replacement task")
+    assertEquals(StudyLogLimits.MAX_TASKS, viewModel.uiState.value.tasks.size)
+    assertEquals("Replacement task", viewModel.uiState.value.tasks.last().text)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+  }
+
+  /** Setting more than [StudyLogLimits.MAX_TASKS] tasks caps the checklist at the limit. */
+  @Test
+  fun setTasks_capsAtMaxTasks() = runTest {
+    val viewModel = createViewModel()
+    val oversized = List(StudyLogLimits.MAX_TASKS + 5) { EventTask("Task $it") }
+
+    viewModel.setTasks(oversized)
+
+    assertEquals(oversized.take(StudyLogLimits.MAX_TASKS), viewModel.uiState.value.tasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
   }
 
   /** Removing a valid task index leaves the other tasks in order. */

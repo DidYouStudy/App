@@ -193,6 +193,10 @@
     <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <plurals name="event_planning_tasks_limit_reached">
+        <item quantity="one">You can add up to %1$d task.</item>
+        <item quantity="other">You can add up to %1$d tasks.</item>
+    </plurals>
     <string name="event_planning_delete_task_content_description">Delete task</string>
     <string name="event_planning_select_subject_title">Select subject</string>
     <string name="location_picker_dialog_title">Select location</string>
