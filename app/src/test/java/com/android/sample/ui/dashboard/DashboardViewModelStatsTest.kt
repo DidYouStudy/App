@@ -178,6 +178,47 @@ class DashboardViewModelStatsTest {
   }
 
   @Test
+  fun onlyEventsThatCanCountOpenAnExtraLogListener() {
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true, "Chemistry" to false)) }
+    saveEvent("math", "Math", MONDAY_SESSION)
+    saveEvent("chemistry", "Chemistry", MONDAY_SESSION)
+    saveEvent("course", "Math", MONDAY_SESSION, EventType.COURSE)
+    val observed = mutableSetOf<String>()
+    val recording =
+        object : StudyLogRepository by logs {
+          override fun observeLog(
+              ownerId: String,
+              eventId: String,
+          ): Flow<Result<StudyLog?>> {
+            observed += eventId
+            return logs.observeLog(ownerId, eventId)
+          }
+        }
+
+    createViewModel(studyLogs = recording)
+
+    // Not the untracked subject, nor the course, which preferences exclude by default.
+    assertEquals(setOf("math"), observed)
+  }
+
+  @Test
+  fun statsAreShownWhileAnExtraLogIsStillLoading() {
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true)) }
+    saveEvent("math", "Math", MONDAY_SESSION)
+    val neverEmits =
+        object : StudyLogRepository by logs {
+          override fun observeLog(
+              ownerId: String,
+              eventId: String,
+          ): Flow<Result<StudyLog?>> = MutableSharedFlow()
+        }
+
+    val stats = createViewModel(studyLogs = neverEmits).uiState.value.stats
+
+    assertEquals(1, stats.totalSessions)
+  }
+
+  @Test
   fun failedLogUpdateKeepsTheLastStatistics() = runBlocking {
     subjects.saveDecisions(OWNER, mapOf("Math" to true))
     val event = saveEvent("math", "Math", MONDAY_SESSION)

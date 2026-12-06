@@ -13,6 +13,7 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.Event
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
@@ -112,6 +113,15 @@ data class DashboardUiState(
     val subjectStats: List<DashboardSubjectStat> = emptyList(),
 )
 
+/**
+ * What decides which events can count in the statistics: the tracked subjects and event types.
+ * When it changes, the study logs that must be observed change too.
+ */
+private data class StatsEligibility(
+    val trackedSubjects: List<String> = emptyList(),
+    val trackedEventTypes: List<EventType> = emptyList(),
+)
+
 /** Specific user action errors that can occur during time-tracking or task operations. */
 enum class DashboardActionError {
   START_RECORDING_FAILED,
@@ -186,6 +196,7 @@ class DashboardViewModel(
   private var latestSubjectDecisions: SubjectDecisions = SubjectDecisions()
   private var latestStudyLogs: Map<String, StudyLog> = emptyMap()
   private var latestPreferences = UserPreferences()
+  private val statsEligibility = MutableStateFlow(StatsEligibility())
   private val breakFrequency: JavaDuration
     get() = JavaDuration.ofMinutes(latestPreferences.breakFrequencyMinutes.toLong())
 
@@ -464,6 +475,7 @@ class DashboardViewModel(
       clearEvents()
       observedStudentId = studentId
       latestPreferences = UserPreferences()
+      updateStatsEligibility()
     }
     if (isRetry) {
       _uiState.update { it.copy(isLoading = true) }
@@ -496,6 +508,7 @@ class DashboardViewModel(
     preferencesJob?.cancel()
     preferencesJob = viewModelScope.launch {
       loadPreferences(studentId)
+      updateStatsEligibility()
       updateCurrentSessions()
       updateStats()
     }
@@ -508,6 +521,7 @@ class DashboardViewModel(
       try {
         trackedSubjectRepository.observeDecisions(studentId).collect { result ->
           latestSubjectDecisions = result.getOrDefault(SubjectDecisions())
+          updateStatsEligibility()
           updateCurrentSessions()
           updateStats()
         }
@@ -559,10 +573,12 @@ class DashboardViewModel(
     statsJob = viewModelScope.launch {
       try {
         val week = StudyStatisticsCalculator.weekRange(date, clock.zone)
+        // The eligibility is a key: when it changes, the logs to observe are chosen again.
         combine(
                 eventsRepository.observeEvents(studentId, week.start, week.end),
                 studyLogRepository.observeLogs(studentId, week.start, week.end),
-            ) { events, logs ->
+                statsEligibility,
+            ) { events, logs, _ ->
               events to logs
             }
             .collectLatest { (eventsResult, logsResult) ->
@@ -579,28 +595,45 @@ class DashboardViewModel(
   }
 
   /**
-   * Completes [weekLogs] with the logs of [events] it lacks, then refreshes the statistics.
+   * Refreshes the statistics from [weekLogs] right away, then again as the logs that it lacks
+   * arrive.
    *
    * The week query filters logs on their saved planned start, so the log of an event moved from
-   * another week has to be observed on its own.
+   * another week has to be observed on its own. Only events that can count in the statistics (see
+   * [canAffectStats]) are observed, so no listener is opened for the others, and a log that is
+   * slow to arrive never delays the statistics.
    */
   private suspend fun collectWeekLogs(
       studentId: String,
       events: List<PersonalEvent>,
       weekLogs: Map<String, StudyLog>,
   ) {
+    applyWeekData(events, weekLogs)
     val missingLogs =
         events
-            .filterNot { it.id in weekLogs }
+            .filter { it.id !in weekLogs && it.canAffectStats() }
             .map { studyLogRepository.observeLog(studentId, it.id) }
-    if (missingLogs.isEmpty()) {
-      applyWeekData(events, weekLogs)
-      return
-    }
+    if (missingLogs.isEmpty()) return
     combine(missingLogs) { results -> results.mapNotNull { it.getOrNull() } }
         .collect { movedLogs ->
           applyWeekData(events, weekLogs + movedLogs.associateBy { it.eventId })
         }
+  }
+
+  /** Whether the event's subject and type are tracked, which is needed to count in statistics. */
+  private fun PersonalEvent.canAffectStats(): Boolean {
+    val subject = details.subject ?: return false
+    return details.type in latestPreferences.trackedEventTypes &&
+        latestSubjectDecisions.isTracked(subject)
+  }
+
+  /** Publishes the tracked subjects and event types that decide which logs are observed. */
+  private fun updateStatsEligibility() {
+    statsEligibility.value =
+        StatsEligibility(
+            trackedSubjects = latestSubjectDecisions.trackedSubjects,
+            trackedEventTypes = latestPreferences.trackedEventTypes,
+        )
   }
 
   /** Retains the week's data and recomputes the statistics from it. */
@@ -821,6 +854,7 @@ class DashboardViewModel(
     latestEvents = emptyList()
     latestSubjectDecisions = SubjectDecisions()
     latestStudyLogs = emptyMap()
+    updateStatsEligibility()
   }
 
   /** Clears stale sessions and sets the error state. */
