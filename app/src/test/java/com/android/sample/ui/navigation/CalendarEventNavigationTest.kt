@@ -93,10 +93,14 @@ class CalendarEventNavigationTest {
     val auth =
         TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
     val preferences = mock<PreferencesRepository>()
+    val trackedSubjects = InMemoryTrackedSubjectRepository()
     runBlocking {
       whenever(preferences.getPreferences(userId))
           .thenReturn(Result.success(UserPreferences(userId)))
       events.saveEvents(listOf(otherEvent, selectedEvent)).getOrThrow()
+      trackedSubjects
+          .saveDecisions(userId, mapOf("Linear algebra" to false, "Operating systems" to false))
+          .getOrThrow()
     }
     AuthRepositoryProvider.setRepository(auth)
     PreferencesRepositoryProvider.setRepository(preferences)
@@ -104,7 +108,7 @@ class CalendarEventNavigationTest {
     EventsRepositoryProvider.setRepository(events)
     GroupSessionsRepositoryProvider.setRepository(groupSessions)
     StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
-    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    TrackedSubjectRepositoryProvider.setRepository(trackedSubjects)
     reportValidatedInternet()
 
     composeRule.setContent { DidYouStudyApp() }

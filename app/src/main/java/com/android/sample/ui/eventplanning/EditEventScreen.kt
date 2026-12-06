@@ -127,6 +127,15 @@ fun EditEventScreen(
       onPickEndTimeClick = onPickEndTimeClick,
       onPickSubjectClick = onPickSubjectClick,
   )
+
+  uiState.subjectTrackingPrompt?.let { prompt ->
+    TrackSubjectDialog(
+        prompt = prompt,
+        onConfirm = viewModel::confirmTrackSubject,
+        onDecline = viewModel::declineTrackSubject,
+        onDismiss = viewModel::dismissTrackSubjectPrompt,
+    )
+  }
 }
 
 @Preview

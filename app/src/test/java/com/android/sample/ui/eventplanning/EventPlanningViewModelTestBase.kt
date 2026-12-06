@@ -12,10 +12,12 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.SubjectDecision
 import com.android.sample.model.subject.SubjectDecisions
 import com.android.sample.model.subject.TrackedSubjectRepository
 import java.time.Clock
@@ -70,11 +72,24 @@ abstract class EventPlanningViewModelTestBase {
     }
   }
 
-  /** Stubbed to return no decisions by default. */
+  /**
+   * Stubbed with the shared fixture subjects ("Algebra", "CompSec") already decided as untracked so
+   * existing save/edit tests complete immediately without triggering the unseen-subject prompt or
+   * altering `recommendedSubjects`. Tests that verify the prompt override this repository.
+   */
   protected val trackedSubjectRepository: TrackedSubjectRepository by lazy {
+    val defaultDecisions =
+        SubjectDecisions(
+            mapOf(
+                SubjectCatalogFirestoreMapper.key("Algebra") to
+                    SubjectDecision(spelling = "Algebra", tracked = false),
+                SubjectCatalogFirestoreMapper.key("CompSec") to
+                    SubjectDecision(spelling = "CompSec", tracked = false),
+            )
+        )
     mock(TrackedSubjectRepository::class.java).also {
       runBlocking {
-        `when`(it.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+        `when`(it.observeDecisions(any())).thenReturn(flowOf(Result.success(defaultDecisions)))
       }
     }
   }

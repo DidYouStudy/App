@@ -225,6 +225,12 @@
     <string name="event_planning_error_connection_lost">Connection lost. Your change may not have been saved. Check your connection and try again.</string>
     <!-- Shown on the group session form while offline, in place of an error -->
     <string name="event_planning_offline_message">You\'re offline. Reconnect to save changes to this group session.</string>
+    <!-- Post-save prompt asking whether to track an unseen personal-event subject -->
+    <string name="event_planning_track_subject_title">Would you like to start tracking %1$s?</string>
+    <string name="event_planning_track_subject_message">This action will start tracking this subject at priority level %1$d.</string>
+    <string name="event_planning_track_subject_confirm">Yes, track</string>
+    <string name="event_planning_track_subject_decline">No, don\'t track</string>
+    <string name="event_planning_error_failed_to_save_tracking_decision">Could not save subject tracking preference. Please try again.</string>
     <string name="confirm">OK</string>
     <string name="cancel">Cancel</string>
 

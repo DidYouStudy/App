@@ -34,8 +34,10 @@ import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.FormContentTestTags
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -116,14 +118,20 @@ class EditEventScreenTest {
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel(): EventPlanningViewModel {
+  private fun createViewModel(
+      trackedSubjectRepository: TrackedSubjectRepository =
+          InMemoryTrackedSubjectRepository().apply {
+            runBlocking { saveDecisions("user-1", mapOf("Operating Systems" to false)) }
+          },
+  ): EventPlanningViewModel {
     val viewModel =
         EventPlanningViewModel(
-            authRepository,
-            eventsRepository,
-            campusLocationRepository,
-            groupSessionsRepository,
-            clock,
+            authRepository = authRepository,
+            eventsRepository = eventsRepository,
+            campusLocationRepository = campusLocationRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = clock,
+            trackedSubjectRepository = trackedSubjectRepository,
         )
     testDispatcher.scheduler.advanceUntilIdle()
     return viewModel
@@ -746,5 +754,39 @@ class EditEventScreenTest {
     }
     finishPendingComposeAndViewModelWork()
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
+  }
+
+  @Test
+  fun editEventWithUnseenSubject_opensTrackSubjectDialogAndDeclineCompletesNavigation() {
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepository = trackedRepo)
+    var eventSaved = false
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = { eventSaved = true },
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    viewModel.setSubject("Compilers")
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertFalse(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_TITLE)
+        .assertTextContains("Compilers", substring = true)
+
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DECLINE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertTrue(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertDoesNotExist()
   }
 }
