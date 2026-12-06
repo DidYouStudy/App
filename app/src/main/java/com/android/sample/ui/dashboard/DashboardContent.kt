@@ -1283,7 +1283,7 @@ internal fun DashboardCurrentSessionOvertimePreview() {
 }
 
 /** Previews the dashboard populated with sessions, weekly statistics and tracked subjects. */
-@Preview(showBackground = true, heightDp = 1000)
+@Preview(showBackground = true)
 @Composable
 private fun DashboardContentWithSessionsPreview() {
   DidYouStudyTheme(dynamicColor = false) {
@@ -1298,7 +1298,7 @@ private fun DashboardContentWithSessionsPreview() {
 /** Previews the stats card with a tracked subject selected in its dropdown. */
 @Preview(showBackground = true)
 @Composable
-private fun DashboardStatsCardSubjectSelectedPreview() {
+internal fun DashboardStatsCardSubjectSelectedPreview() {
   val subjectStat = DashboardPreviewData.mathematics
   DidYouStudyTheme(dynamicColor = false) {
     DashboardStatsCard(

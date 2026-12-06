@@ -26,6 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -154,13 +156,23 @@ class DashboardViewModelStatsTest {
   }
 
   @Test
-  fun eventMovedFromAnotherWeekKeepsItsRecordedFocus() {
-    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true)) }
+  fun eventMovedFromAnotherWeekKeepsItsRecordedFocus() = runBlocking {
+    subjects.saveDecisions(OWNER, mapOf("Math" to true))
     val event = saveEvent("math", "Math", MONDAY_SESSION)
     // The log keeps the planned start of the previous week, so the week query misses it.
     record(event, plannedStart = Instant.parse("2026-10-19T08:00:00Z"))
+    val movedLog =
+        logs.observeLog(OWNER, event.id).first().getOrNull()
+            ?: error("Expected the moved event's study log to be saved")
+    val finiteLogObservation =
+        object : StudyLogRepository by logs {
+          override fun observeLog(
+              ownerId: String,
+              eventId: String,
+          ): Flow<Result<StudyLog?>> = flowOf(Result.success(movedLog))
+        }
 
-    val stats = createViewModel().uiState.value.stats
+    val stats = createViewModel(studyLogs = finiteLogObservation).uiState.value.stats
 
     assertEquals(SESSION_LENGTH, stats.averageFocusDuration)
   }

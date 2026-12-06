@@ -154,6 +154,24 @@ class DashboardStatsCardTest {
     assertSelector("Math")
   }
 
+  /** Keeps the selected-subject preview representative and interactive. */
+  @Test
+  fun selectedSubjectPreviewShowsItsStatistics() {
+    composeTestRule.setContent { DashboardStatsCardSubjectSelectedPreview() }
+
+    assertSelector("Mathematics")
+    assertShown(
+        DashboardContentTestTags.STAT_FOCUS_SCORE,
+        context.getString(R.string.dashboard_stat_percent, 75),
+    )
+    assertShown(
+        DashboardContentTestTags.SUBJECT_PRIORITY,
+        context.getString(R.string.dashboard_stat_priority_value, 4, SubjectPriority.MAX),
+    )
+    click(DashboardContentTestTags.SUBJECT_STATS)
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+  }
+
   @Test
   fun screenForwardsSubjectAndMoreOptionsCallbacks() {
     var clickedSubject: String? = null
