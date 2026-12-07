@@ -6,10 +6,18 @@ package com.android.sample.ui.groupsession
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,8 +38,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.model.event.EventType
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -815,5 +829,123 @@ class GroupSessionFilterSheetTest {
         "android.permission.ACCESS_COARSE_LOCATION",
         requestedPermissions.contains("android.permission.ACCESS_COARSE_LOCATION"),
     )
+  }
+
+  /** Consumes only leftover upward vertical scroll and fling deltas. */
+  @Test
+  fun upwardOverScrollConnectionConsumesUpwardVerticalDeltasOnly() = runTest {
+    val connection = ConsumeUpwardOverScrollNestedScrollConnection()
+
+    assertEquals(
+        Offset(x = 0f, y = -40f),
+        connection.onPostScroll(
+            consumed = Offset.Zero,
+            available = Offset(x = 12f, y = -40f),
+            source = NestedScrollSource.UserInput,
+        ),
+    )
+    assertEquals(
+        Offset(x = 0f, y = -15f),
+        connection.onPostScroll(
+            consumed = Offset.Zero,
+            available = Offset(x = -8f, y = -15f),
+            source = NestedScrollSource.SideEffect,
+        ),
+    )
+    assertEquals(
+        Offset.Zero,
+        connection.onPostScroll(
+            consumed = Offset.Zero,
+            available = Offset(x = 12f, y = 40f),
+            source = NestedScrollSource.UserInput,
+        ),
+    )
+    assertEquals(
+        Offset.Zero,
+        connection.onPostScroll(
+            consumed = Offset.Zero,
+            available = Offset(x = 12f, y = 0f),
+            source = NestedScrollSource.UserInput,
+        ),
+    )
+
+    assertEquals(
+        Velocity(x = 0f, y = -500f),
+        connection.onPostFling(consumed = Velocity.Zero, available = Velocity(x = 100f, y = -500f)),
+    )
+    assertEquals(
+        Velocity.Zero,
+        connection.onPostFling(consumed = Velocity.Zero, available = Velocity(x = 100f, y = 500f)),
+    )
+    assertEquals(
+        Velocity.Zero,
+        connection.onPostFling(consumed = Velocity.Zero, available = Velocity(x = 100f, y = 0f)),
+    )
+  }
+
+  /**
+   * Blocks upward overscroll from reaching a parent sheet while keeping downward dismiss intact.
+   */
+  @Test
+  fun filterSheetBlocksUpwardOverscrollToParentWhileAllowingDownwardScroll() {
+    val parentPostScrollY = mutableListOf<Float>()
+    val parentPostFlingY = mutableListOf<Float>()
+    val parentConnection =
+        object : NestedScrollConnection {
+          override fun onPostScroll(
+              consumed: Offset,
+              available: Offset,
+              source: NestedScrollSource,
+          ): Offset {
+            parentPostScrollY.add(available.y)
+            return Offset.Zero
+          }
+
+          override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            parentPostFlingY.add(available.y)
+            return Velocity.Zero
+          }
+        }
+
+    composeTestRule.setContent {
+      Box(
+          modifier =
+              Modifier.height(300.dp)
+                  .nestedScroll(parentConnection)
+                  .testTag("filterSheetParentHost")
+      ) {
+        GroupSessionFilterSheetContent(
+            filters = GroupSessionFilters(),
+            availableZones = availableZones,
+            matchingSessionCount = 4,
+            hasLocationPermission = true,
+            onRadiusSelected = {},
+            onZonesSelected = {},
+            onShowLabsChanged = {},
+            onSessionTypesSelected = {},
+            onStartingTimeSelected = {},
+            onHideFullSessionsChange = {},
+            onLocationPermissionNeeded = {},
+            onResetAll = {},
+            onShowSessions = {},
+        )
+      }
+    }
+
+    // Swipe down at the top: positive vertical leftovers must still reach the parent sheet.
+    composeTestRule.onNodeWithTag("filterSheetParentHost").performTouchInput { swipeDown() }
+    composeTestRule.waitForIdle()
+    assertTrue(parentPostScrollY.any { it > 0f })
+
+    parentPostScrollY.clear()
+    parentPostFlingY.clear()
+
+    // Repeatedly swipe up past the bottom: no negative vertical leftovers should reach the parent.
+    repeat(4) {
+      composeTestRule.onNodeWithTag("filterSheetParentHost").performTouchInput { swipeUp() }
+      composeTestRule.waitForIdle()
+    }
+    assertTrue(parentPostScrollY.none { it < 0f })
+    assertTrue(parentPostFlingY.none { it < 0f })
   }
 }

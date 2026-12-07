@@ -37,6 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -48,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.android.sample.R
@@ -148,9 +153,15 @@ fun GroupSessionFilterSheetContent(
           GroupSessionTimeFilter.THIS_WEEK to R.string.group_session_filter_time_this_week,
       )
 
+  val nestedScrollConnection = remember { ConsumeUpwardOverScrollNestedScrollConnection() }
+
   Column(
       modifier =
-          modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.large),
+          modifier
+              .fillMaxWidth()
+              .nestedScroll(nestedScrollConnection)
+              .verticalScroll(rememberScrollState())
+              .padding(Spacing.large),
       verticalArrangement = Arrangement.spacedBy(Spacing.medium),
   ) {
     Row(
@@ -484,6 +495,26 @@ internal fun GroupSessionFilterSheetDarkPreview() {
       )
     }
   }
+}
+
+/**
+ * Consumes leftover upward vertical scroll and fling deltas before they reach a hosting
+ * [androidx.compose.material3.ModalBottomSheet].
+ *
+ * When a scrollable sheet hits its bottom edge during an upward drag or fling, propagating negative
+ * vertical leftovers to Material 3's bottom-sheet nested scroll connection triggers a boundary
+ * settle oscillation. Downward and horizontal deltas are left untouched so swipe-to-dismiss and
+ * horizontal controls continue to work normally.
+ */
+internal class ConsumeUpwardOverScrollNestedScrollConnection : NestedScrollConnection {
+  override fun onPostScroll(
+      consumed: Offset,
+      available: Offset,
+      source: NestedScrollSource,
+  ): Offset = if (available.y < 0f) Offset(x = 0f, y = available.y) else Offset.Zero
+
+  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+      if (available.y < 0f) Velocity(x = 0f, y = available.y) else Velocity.Zero
 }
 
 /** Returns whether precise location permission was granted. */
