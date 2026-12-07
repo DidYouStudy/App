@@ -229,6 +229,34 @@ class DashboardViewModelCurrentSessionsTest {
     )
   }
 
+  /**
+   * When a session starts mid-minute and the current instant is in that same minute, ring
+   * computation clamps the minute-truncated instant up to the session start instead of failing.
+   */
+  @Test
+  fun subMinuteStartClampsRingNowToSessionStart() = runTest {
+    signIn()
+    val subMinuteStart = start.plusSeconds(20)
+    eventsRepository.saveEvent(personal("sub-minute-start", subMinuteStart, end))
+    // exactNow is past startsAt, while minuteNow (13:00:00Z) is still before startsAt (13:00:20Z).
+    clock.currentInstant = start.plusSeconds(35)
+    val viewModel = createViewModel()
+
+    assertNull(viewModel.uiState.value.error)
+    val current = viewModel.uiState.value.currentSessions.single()
+    assertEquals("sub-minute-start", current.session.id)
+    assertEquals(RingMode.STUDYING, current.ring.mode)
+    assertEquals(0f, current.ring.progress, 1e-4f)
+    assertFalse(current.ring.isOvertime)
+    assertEquals(java.time.Duration.ofMinutes(45), current.ring.segmentRemaining)
+    assertEquals(
+        java.time.Duration.between(subMinuteStart, end),
+        current.ring.sessionRemaining,
+    )
+    assertEquals(subMinuteStart.plusSeconds(45 * 60), current.ring.segmentEndsAt)
+    assertEquals(end, current.ring.sessionEndsAt)
+  }
+
   /** Missing preferences use the documented defaults. */
   @Test
   fun nullPreferencesUseDefaults() = runTest {
