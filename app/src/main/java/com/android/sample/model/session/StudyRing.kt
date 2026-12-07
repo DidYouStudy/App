@@ -96,6 +96,7 @@ object StudyRingCalculator {
       } else {
         breakFrequency to breakLength
       }
+
   /** Start angle in degrees corresponding to 12 o'clock on the study ring. */
   const val RING_START_ANGLE_DEG = -90f
 
