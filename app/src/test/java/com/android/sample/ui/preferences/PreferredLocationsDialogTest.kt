@@ -77,6 +77,23 @@ class PreferredLocationsDialogTest {
     composeRule.onNodeWithContentDescription("Remove BC 03").assertIsDisplayed()
   }
 
+  // Duplicate stored favorites render once and are deduplicated when saved.
+  @Test
+  fun duplicateInitialFavorites_renderOnceAndDoneReturnsUniqueList() {
+    var done: List<String>? = null
+    render(listOf("CO 01", "CO 01", "BC 03"), onDone = { done = it })
+    assertEquals(
+        1,
+        composeRule
+            .onAllNodesWithTag(Tags.preferredLocationFavorite("CO 01"))
+            .fetchSemanticsNodes()
+            .size,
+    )
+    composeRule.onNodeWithTag(Tags.preferredLocationFavorite("BC 03")).assertIsDisplayed()
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DONE).performClick()
+    assertEquals(listOf("CO 01", "BC 03"), done)
+  }
+
   // A result search hides favorites, then selecting a room appends it and clears the query.
   @Test
   fun searchingAndSelectingResult_appendsAndClearsQuery() {
@@ -199,7 +216,7 @@ class PreferredLocationsDialogTest {
   @Test
   fun workingState_survivesRestoration() {
     val restoration = StateRestorationTester(composeRule)
-    restoration.setContent { renderContent() }
+    restoration.setContent { RenderContent() }
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextInput("CO")
     composeRule
         .onNodeWithTag(Tags.preferredLocationResult("CO 010"))
@@ -261,11 +278,11 @@ class PreferredLocationsDialogTest {
       onDone: (List<String>) -> Unit = {},
       onDismiss: () -> Unit = {},
   ) {
-    composeRule.setContent { renderContent(initial, onQuery, onDone, onDismiss) }
+    composeRule.setContent { RenderContent(initial, onQuery, onDone, onDismiss) }
   }
 
   @Composable
-  private fun renderContent(
+  private fun RenderContent(
       initial: List<String> = emptyList(),
       onQuery: (String) -> Unit = {},
       onDone: (List<String>) -> Unit = {},

@@ -15,11 +15,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -130,6 +132,30 @@ class PreferencesViewModelLocationsTest {
     assertEquals(listOf("INM 011"), viewModel.locationSearchResults.value.map { it.name })
   }
 
+  // A cancelled repository request cannot overwrite results from the newer search.
+  @Test
+  fun searchLocations_cancelledSearchCannotWriteItsFailure() = runTest {
+    val gate = CompletableDeferred<List<CampusLocation>>()
+    val release = CompletableDeferred<Unit>()
+    val repository = CancellationSwallowingCampusLocationRepository(gate, release)
+    val viewModel =
+        PreferencesViewModel(
+            preferences,
+            auth,
+            InMemoryTrackedSubjectRepository(),
+            campusLocationRepository = repository,
+        )
+
+    viewModel.searchLocations("co")
+    advanceUntilIdle()
+    viewModel.searchLocations("inm")
+    advanceUntilIdle()
+    assertEquals(listOf("INM 011"), viewModel.locationSearchResults.value.map { it.name })
+    release.complete(Unit)
+    advanceUntilIdle()
+    assertEquals(listOf("INM 011"), viewModel.locationSearchResults.value.map { it.name })
+  }
+
   // Clearing search prevents an in-flight request from repopulating the dialog.
   @Test
   fun clearLocationSearch_cancelsVisibleResultsAndInFlightSearch() = runTest {
@@ -195,6 +221,25 @@ class PreferencesViewModelLocationsTest {
     override suspend fun getAllLocations(): Result<List<CampusLocation>> = Result.success(all)
 
     override suspend fun getZones(): Result<List<String>> = Result.success(listOf("CO", "INM"))
+  }
+
+  private class CancellationSwallowingCampusLocationRepository(
+      private val gate: CompletableDeferred<List<CampusLocation>>,
+      private val release: CompletableDeferred<Unit>,
+  ) : CampusLocationRepository {
+    override suspend fun search(filter: CampusLocationFilter): Result<List<CampusLocation>> {
+      if (filter.query == "co") {
+        val result = runCatching { gate.await() }
+        withContext(NonCancellable) { release.await() }
+        return result
+      }
+      return Result.success(listOf(location("INM 011")))
+    }
+
+    override suspend fun getAllLocations(): Result<List<CampusLocation>> =
+        Result.success(emptyList())
+
+    override suspend fun getZones(): Result<List<String>> = Result.success(emptyList())
   }
 
   private companion object {
