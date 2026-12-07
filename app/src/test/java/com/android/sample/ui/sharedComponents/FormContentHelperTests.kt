@@ -17,7 +17,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,7 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -931,8 +933,12 @@ class FormContentHelperTests {
 
     composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
     composeTestRule
+        .onNode(hasScrollToNodeAction())
+        .performScrollToNode(
+            hasTestTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
+        )
+    composeTestRule
         .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
-        .performScrollTo()
         .assertIsDisplayed()
   }
 
