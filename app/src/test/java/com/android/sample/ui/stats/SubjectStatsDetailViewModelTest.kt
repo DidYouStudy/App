@@ -1,0 +1,401 @@
+// Co-authored-by: Claude Sonnet 5.5
+package com.android.sample.ui.stats
+
+import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLog
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogTarget
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.ui.auth.TestAuthRepository
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Tests of the weekly session data exposed by [SubjectStatsDetailViewModel]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SubjectStatsDetailViewModelTest {
+  private val zone = ZoneId.of("Europe/Zurich")
+  /** Wednesday 2026-10-28, in the week starting Monday 2026-10-26. */
+  private val clock = MutableClock(Instant.parse("2026-10-28T12:00:00Z"), zone)
+  private val auth = TestAuthRepository()
+  private val events = InMemoryEventsRepository()
+  private val logs = InMemoryStudyLogRepository()
+  private val subjects = InMemoryTrackedSubjectRepository()
+  private val ticks = MutableSharedFlow<Unit>()
+
+  @Before
+  fun setUp() {
+    Dispatchers.setMain(UnconfinedTestDispatcher())
+    auth.currentUser.value = UserAccount(OWNER, "alice@epfl.ch", "Alice", null)
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true, "Physics" to true)) }
+  }
+
+  @After
+  fun tearDown() {
+    Dispatchers.resetMain()
+  }
+
+  @Test
+  fun opensOnTheCurrentWeek() {
+    val state = createViewModel().uiState.value
+
+    assertEquals(CURRENT_MONDAY, state.selectedWeek)
+    assertEquals("Math", state.subject)
+  }
+
+  @Test
+  fun offersTheCurrentWeekThenEarlierWeeksAsChips() {
+    val weeks = createViewModel().uiState.value.weeks
+
+    assertEquals(SubjectStatsDetailConstants.WEEK_CHIP_COUNT, weeks.size)
+    assertEquals(CURRENT_MONDAY, weeks.first())
+    assertEquals(
+        List(weeks.size) { CURRENT_MONDAY.minusWeeks(it.toLong()) },
+        weeks,
+    )
+  }
+
+  @Test
+  fun weekStartsOnMondayInTheInjectedTimeZone() {
+    // Sunday 23:30 in UTC is already Monday 00:30 in Zurich, so a new week has started there.
+    clock.now = Instant.parse("2026-11-01T23:30:00Z")
+
+    val state = createViewModel().uiState.value
+
+    assertEquals(LocalDate.parse("2026-11-02"), state.selectedWeek)
+  }
+
+  @Test
+  fun showsOnlyTheSubjectsSessionsOfTheSelectedWeek() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    saveEvent("physics", "Physics", "2026-10-27T08:00:00Z")
+
+    val state = createViewModel().uiState.value
+
+    val session = state.sessions.single()
+    assertEquals("math", session.eventId)
+    assertEquals(100, session.focusScorePercent)
+    assertEquals(SESSION_LENGTH, session.planned)
+    assertFalse(state.isLoading)
+    assertNull(state.error)
+  }
+
+  @Test
+  fun showsEveryQualifyingSessionOfTheWeekOrderedByStart() {
+    saveEvent("later", "Math", "2026-10-27T08:00:00Z")
+    record(saveEvent("earlier", "Math", CURRENT_WEEK_SESSION))
+
+    val sessions = createViewModel().uiState.value.sessions
+
+    assertEquals(listOf("earlier", "later"), sessions.map { it.eventId })
+    assertEquals(listOf(100, 0), sessions.map { it.focusScorePercent })
+  }
+
+  @Test
+  fun subjectIsMatchedIgnoringCase() {
+    saveEvent("math", "Math", CURRENT_WEEK_SESSION)
+
+    val sessions = createViewModel(subject = "math").uiState.value.sessions
+
+    assertEquals(listOf("math"), sessions.map { it.eventId })
+  }
+
+  @Test
+  fun untrackedSubjectHasNoSessions() {
+    runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to false)) }
+    saveEvent("math", "Math", CURRENT_WEEK_SESSION)
+
+    val state = createViewModel().uiState.value
+
+    assertTrue(state.sessions.isEmpty())
+  }
+
+  @Test
+  fun selectingAWeekChipShowsThatWeeksSessions() {
+    record(saveEvent("current", "Math", CURRENT_WEEK_SESSION))
+    record(saveEvent("previous", "Math", PREVIOUS_WEEK_SESSION))
+    val viewModel = createViewModel()
+    assertEquals(listOf("current"), viewModel.uiState.value.sessions.map { it.eventId })
+
+    viewModel.selectWeek(PREVIOUS_MONDAY)
+
+    val state = viewModel.uiState.value
+    assertEquals(PREVIOUS_MONDAY, state.selectedWeek)
+    assertEquals(listOf("previous"), state.sessions.map { it.eventId })
+  }
+
+  @Test
+  fun selectingAnotherWeekAndBackRestoresTheFirstWeek() {
+    record(saveEvent("current", "Math", CURRENT_WEEK_SESSION))
+    val viewModel = createViewModel()
+
+    viewModel.selectWeek(PREVIOUS_MONDAY)
+    viewModel.selectWeek(CURRENT_MONDAY)
+
+    assertEquals(listOf("current"), viewModel.uiState.value.sessions.map { it.eventId })
+  }
+
+  @Test
+  fun weekWithoutSessionsIsEmptyRatherThanLoadingOrFailed() {
+    record(saveEvent("current", "Math", CURRENT_WEEK_SESSION))
+    val viewModel = createViewModel()
+
+    viewModel.selectWeek(PREVIOUS_MONDAY)
+
+    val state = viewModel.uiState.value
+    assertTrue(state.sessions.isEmpty())
+    assertTrue(state.isEmptyWeek)
+  }
+
+  @Test
+  fun weekNotOfferedAsAChipIsIgnored() {
+    val viewModel = createViewModel()
+    val tooOld = CURRENT_MONDAY.minusWeeks(SubjectStatsDetailConstants.WEEK_CHIP_COUNT.toLong())
+
+    viewModel.selectWeek(tooOld)
+    viewModel.selectWeek(CURRENT_MONDAY.plusDays(1))
+
+    assertEquals(CURRENT_MONDAY, viewModel.uiState.value.selectedWeek)
+  }
+
+  @Test
+  fun perceivedDifficultyAndAiFeedbackArePlaceholdersForNow() {
+    val state = createViewModel().uiState.value
+
+    assertNull(state.perceivedDifficulty)
+    assertNull(state.aiFeedback)
+  }
+
+  @Test
+  fun isLoadingUntilTheWeekFirstArrives() {
+    val neverEmits =
+        object : EventsRepository by events {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> = MutableSharedFlow()
+        }
+
+    val state = createViewModel(eventsRepository = neverEmits).uiState.value
+
+    assertTrue(state.isLoading)
+    assertFalse(state.isEmptyWeek)
+  }
+
+  @Test
+  fun signedOutUserSeesNothingAndIsNotLoading() {
+    saveEvent("math", "Math", CURRENT_WEEK_SESSION)
+    auth.currentUser.value = null
+
+    val state = createViewModel().uiState.value
+
+    assertTrue(state.isSignedOut)
+    assertFalse(state.isLoading)
+    assertTrue(state.sessions.isEmpty())
+    assertFalse(state.isEmptyWeek)
+  }
+
+  @Test
+  fun signingOutClearsTheSessions() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    val viewModel = createViewModel()
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+
+    auth.currentUser.value = null
+
+    assertTrue(viewModel.uiState.value.isSignedOut)
+    assertTrue(viewModel.uiState.value.sessions.isEmpty())
+  }
+
+  @Test
+  fun failedLoadShowsAnErrorAndRetryRecovers() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    var failing = true
+    val flaky =
+        object : EventsRepository by events {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> =
+              if (failing) flowOf(Result.failure(RuntimeException("offline")))
+              else events.observeEvents(ownerId, from, to)
+        }
+    val viewModel = createViewModel(eventsRepository = flaky)
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, viewModel.uiState.value.error)
+    assertFalse(viewModel.uiState.value.isLoading)
+
+    failing = false
+    viewModel.retry()
+
+    val state = viewModel.uiState.value
+    assertNull(state.error)
+    assertEquals(listOf("math"), state.sessions.map { it.eventId })
+  }
+
+  @Test
+  fun failedUpdateKeepsTheLastSessionsAndReportsTheError() = runBlocking {
+    val event = record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    val updates = MutableSharedFlow<Result<List<PersonalEvent>>>(replay = 1)
+    val controlled =
+        object : EventsRepository by events {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> = updates
+        }
+    updates.emit(Result.success(listOf(event)))
+    val viewModel = createViewModel(eventsRepository = controlled)
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+
+    updates.emit(Result.failure(RuntimeException("offline")))
+
+    val state = viewModel.uiState.value
+    assertEquals(1, state.sessions.size)
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+  }
+
+  @Test
+  fun sessionIsCountedOnceItHasEnded() = runBlocking {
+    saveEvent("math", "Math", "2026-10-28T11:30:00Z")
+    val viewModel = createViewModel()
+    assertTrue(viewModel.uiState.value.sessions.isEmpty())
+
+    clock.now = Instant.parse("2026-10-28T12:30:00Z")
+    ticks.emit(Unit)
+
+    assertEquals(listOf("math"), viewModel.uiState.value.sessions.map { it.eventId })
+  }
+
+  @Test
+  fun eventMovedFromAnotherWeekKeepsItsRecordedFocus() = runBlocking {
+    val event = saveEvent("math", "Math", CURRENT_WEEK_SESSION)
+    // The log keeps the planned start of the previous week, so the week query misses it.
+    record(event, plannedStart = Instant.parse(PREVIOUS_WEEK_SESSION))
+    val movedLog =
+        logs.observeLog(OWNER, event.id).first().getOrNull()
+            ?: error("Expected the moved event's study log to be saved")
+    val finiteLogObservation =
+        object : StudyLogRepository by logs {
+          override fun observeLog(
+              ownerId: String,
+              eventId: String,
+          ): Flow<Result<StudyLog?>> = flowOf(Result.success(movedLog))
+        }
+
+    val session = createViewModel(studyLogs = finiteLogObservation).uiState.value.sessions.single()
+
+    assertEquals(100, session.focusScorePercent)
+  }
+
+  private fun createViewModel(
+      subject: String = "Math",
+      eventsRepository: EventsRepository = events,
+      studyLogs: StudyLogRepository = logs,
+  ) =
+      SubjectStatsDetailViewModel(
+          subject = subject,
+          authRepository = auth,
+          preferencesRepository = FakePreferencesRepository(),
+          trackedSubjectRepository = subjects,
+          studyLogRepository = studyLogs,
+          eventsRepository = eventsRepository,
+          clock = clock,
+          minuteTicks = ticks,
+      )
+
+  /** Saves a one hour study session of [subject] starting at [start]. */
+  private fun saveEvent(id: String, subject: String, start: String): PersonalEvent {
+    val startsAt = Instant.parse(start)
+    val event =
+        PersonalEvent(
+            id = id,
+            ownerId = OWNER,
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = subject,
+                    startsAt = startsAt,
+                    endsAt = startsAt.plus(SESSION_LENGTH),
+                ),
+            createdAt = startsAt,
+        )
+    runBlocking { events.saveEvent(event) }
+    return event
+  }
+
+  /** Records focus over the whole of [event] and returns it. */
+  private fun record(
+      event: PersonalEvent,
+      plannedStart: Instant = event.details.startsAt,
+  ): PersonalEvent {
+    val target =
+        StudyLogTarget(
+            eventId = event.id,
+            eventType = event.details.type,
+            subject = event.details.subject,
+            plannedStart = plannedStart,
+            plannedEnd = plannedStart.plus(SESSION_LENGTH),
+        )
+    runBlocking {
+      logs.startInterval(OWNER, target, event.details.startsAt)
+      logs.stopInterval(OWNER, event.id, event.details.endsAt)
+    }
+    return event
+  }
+
+  private class MutableClock(var now: Instant, private val zoneId: ZoneId) : Clock() {
+    override fun getZone(): ZoneId = zoneId
+
+    override fun withZone(zone: ZoneId): Clock = fixed(now, zone)
+
+    override fun instant(): Instant = now
+  }
+
+  /** Returns no saved preferences, so the documented defaults apply. */
+  private class FakePreferencesRepository : PreferencesRepository {
+    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+        Result.success(null)
+
+    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
+        Result.success(Unit)
+  }
+
+  private companion object {
+    const val OWNER = "alice"
+    const val CURRENT_WEEK_SESSION = "2026-10-26T08:00:00Z"
+    const val PREVIOUS_WEEK_SESSION = "2026-10-19T08:00:00Z"
+    val CURRENT_MONDAY: LocalDate = LocalDate.parse("2026-10-26")
+    val PREVIOUS_MONDAY: LocalDate = LocalDate.parse("2026-10-19")
+    val SESSION_LENGTH: Duration = Duration.ofHours(1)
+  }
+}
