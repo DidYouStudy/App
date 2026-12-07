@@ -32,8 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.android.sample.R
 import com.android.sample.model.event.EventType
+import com.android.sample.model.session.RingArcSegment
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
+import com.android.sample.model.session.StudyRingCalculator
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -41,26 +43,13 @@ import com.android.sample.ui.theme.eventColor
 import java.time.Duration
 import java.time.Instant
 
-private const val RING_START_ANGLE_DEG = -90f
-private const val RING_FULL_SWEEP_DEG = 360f
 private const val RING_TRACK_OPACITY = 0.70f
 private const val SECONDS_PER_HOUR = 3600L
 private const val SECONDS_PER_MINUTE = 60L
-private const val PERCENTAGE_FACTOR = 100
 private const val ARC_HALF_DIVISOR = 2f
 private const val DASH_PHASE_ZERO = 0f
 private const val ZERO_SECONDS = 0L
-private const val ZERO_MILLIS = 0L
-private const val MIN_DURATION_MILLIS = 1L
-private const val ZERO_SWEEP_ANGLE = 0f
 private const val LARGE_FONT_SCALE_THRESHOLD = 1.1f
-
-/** Data class representing a single arc segment on the 360-degree study ring. */
-data class RingArcSegment(
-    val startAngle: Float,
-    val sweepAngle: Float,
-    val isFocus: Boolean,
-)
 
 /** Formats [duration] as `H:MM:SS` or `M:SS` using localized string resources. */
 fun formatDuration(duration: Duration, context: Context): String {
@@ -72,110 +61,6 @@ fun formatDuration(duration: Duration, context: Context): String {
     context.getString(R.string.dashboard_duration_format_hms, hours, minutes, seconds)
   } else {
     context.getString(R.string.dashboard_duration_format_ms, minutes, seconds)
-  }
-}
-
-/**
- * Computes arc segments around the session ring based on logged intervals or active status.
- *
- * When [canRecord] is true and no focus intervals have been logged yet while [isRecording] is
- * false, the elapsed portion renders as a dashed break segment until recording starts. When
- * [canRecord] is false, the ring follows the planned focus/break schedule.
- */
-fun calculateRingSegments(
-    ring: RingState,
-    now: Instant,
-    isRecording: Boolean,
-    intervals: List<StudyInterval> = emptyList(),
-    canRecord: Boolean = true,
-): List<RingArcSegment> {
-  val startsAt = ring.sessionStartsAt
-  val endsAt = ring.sessionEndsAt
-  if (!endsAt.isAfter(startsAt)) return emptyList()
-
-  val totalMillis = Duration.between(startsAt, endsAt).toMillis().coerceAtLeast(MIN_DURATION_MILLIS)
-  val effectiveNow = if (ring.isOvertime || now.isAfter(endsAt)) endsAt else now
-  if (effectiveNow.isBefore(startsAt)) return emptyList()
-
-  val segments = mutableListOf<RingArcSegment>()
-
-  fun addSegment(from: Instant, to: Instant, isFocus: Boolean) {
-    val clampedFrom = if (from.isBefore(startsAt)) startsAt else from
-    val clampedTo = if (to.isAfter(effectiveNow)) effectiveNow else to
-    if (!clampedTo.isAfter(clampedFrom)) return
-
-    val startOffsetMillis =
-        Duration.between(startsAt, clampedFrom).toMillis().coerceAtLeast(ZERO_MILLIS)
-    val durationMillis =
-        Duration.between(clampedFrom, clampedTo).toMillis().coerceAtLeast(ZERO_MILLIS)
-    val startAngle =
-        RING_START_ANGLE_DEG +
-            (RING_FULL_SWEEP_DEG * startOffsetMillis.toFloat() / totalMillis.toFloat())
-    val sweepAngle = RING_FULL_SWEEP_DEG * durationMillis.toFloat() / totalMillis.toFloat()
-    if (sweepAngle > ZERO_SWEEP_ANGLE) {
-      segments.add(RingArcSegment(startAngle, sweepAngle, isFocus))
-    }
-  }
-
-  when {
-    intervals.isNotEmpty() -> buildIntervalSegments(intervals, startsAt, effectiveNow, ::addSegment)
-    isRecording -> addSegment(startsAt, effectiveNow, true)
-    canRecord -> addSegment(startsAt, effectiveNow, false)
-    else -> buildScheduledSegments(ring, startsAt, effectiveNow, ::addSegment)
-  }
-
-  return segments
-}
-
-/** Calculates arc segments based on logged focus intervals. */
-private fun buildIntervalSegments(
-    intervals: List<StudyInterval>,
-    startsAt: Instant,
-    effectiveNow: Instant,
-    addSegment: (from: Instant, to: Instant, isFocus: Boolean) -> Unit,
-) {
-  var lastTime = startsAt
-  for (interval in intervals) {
-    val intStart = interval.startedAt
-    val intEnd = interval.endedAt ?: effectiveNow
-
-    if (intStart.isAfter(lastTime)) {
-      addSegment(lastTime, intStart, false)
-    }
-    if (intEnd.isAfter(intStart)) {
-      addSegment(intStart, intEnd, true)
-    }
-    lastTime = if (lastTime.isAfter(intEnd)) lastTime else intEnd
-  }
-  if (effectiveNow.isAfter(lastTime)) {
-    addSegment(lastTime, effectiveNow, false)
-  }
-}
-
-/** Calculates arc segments based on planned focus and break frequencies. */
-private fun buildScheduledSegments(
-    ring: RingState,
-    startsAt: Instant,
-    effectiveNow: Instant,
-    addSegment: (from: Instant, to: Instant, isFocus: Boolean) -> Unit,
-) {
-  var segStart = startsAt
-  var mode = RingMode.STUDYING
-  var segDuration = ring.breakFrequency
-
-  while (segStart.isBefore(effectiveNow)) {
-    val nextEnd = segStart.plus(segDuration)
-    val segEnd = if (nextEnd.isAfter(effectiveNow)) effectiveNow else nextEnd
-    addSegment(segStart, segEnd, mode == RingMode.STUDYING)
-
-    segStart = segEnd
-    if (mode == RingMode.STUDYING) {
-      mode = RingMode.BREAK
-      segDuration = ring.breakLength
-    } else {
-      mode = RingMode.STUDYING
-      segDuration = ring.breakFrequency
-    }
   }
 }
 
@@ -196,14 +81,9 @@ fun CurrentSessionRing(
       eventColor(eventType, darkTheme = darkTheme).copy(alpha = RING_TRACK_OPACITY)
   val accessibilityLabel = ringAccessibilityLabel(ring, now)
 
-  val segments = calculateRingSegments(ring, now, isRecording, intervals, canRecord)
-
-  val liveSegmentRemaining =
-      if (ring.isOvertime) {
-        Duration.between(ring.sessionEndsAt, now).coerceAtLeast(Duration.ZERO)
-      } else {
-        Duration.between(now, ring.segmentEndsAt).coerceAtLeast(Duration.ZERO)
-      }
+  val segments =
+      StudyRingCalculator.calculateRingSegments(ring, now, isRecording, intervals, canRecord)
+  val liveSegmentRemaining = StudyRingCalculator.liveSegmentDuration(ring, now)
 
   val context = LocalContext.current
   val formattedTime = formatDuration(liveSegmentRemaining, context)
@@ -286,8 +166,8 @@ private fun RingCanvas(
     // Background track ring
     drawArc(
         color = trackBackgroundColor,
-        startAngle = RING_START_ANGLE_DEG,
-        sweepAngle = RING_FULL_SWEEP_DEG,
+        startAngle = StudyRingCalculator.RING_START_ANGLE_DEG,
+        sweepAngle = StudyRingCalculator.RING_FULL_SWEEP_DEG,
         useCenter = false,
         topLeft = Offset(topLeftOffset, topLeftOffset),
         size = Size(arcSize, arcSize),
@@ -383,18 +263,8 @@ private fun ringAccessibilityLabel(ring: RingState, now: Instant): String {
         ring.mode == RingMode.BREAK -> stringResource(R.string.dashboard_ring_mode_break)
         else -> stringResource(R.string.dashboard_ring_mode_study)
       }
-  val percentage = sessionProgressPercentage(ring, now)
+  val percentage = StudyRingCalculator.sessionProgressPercentage(ring, now)
   return stringResource(R.string.dashboard_ring_content_description, modeLabel, percentage)
-}
-
-/** Computes the whole-session completion percentage (0..100) matching the visual ring fill. */
-private fun sessionProgressPercentage(ring: RingState, now: Instant): Int {
-  if (ring.isOvertime) return PERCENTAGE_FACTOR
-  val totalMillis = Duration.between(ring.sessionStartsAt, ring.sessionEndsAt).toMillis()
-  if (totalMillis <= ZERO_MILLIS) return ZERO_MILLIS.toInt()
-  val elapsedMillis =
-      Duration.between(ring.sessionStartsAt, now).toMillis().coerceIn(ZERO_MILLIS, totalMillis)
-  return ((elapsedMillis * PERCENTAGE_FACTOR) / totalMillis).toInt()
 }
 
 /** Returns the localized subtitle describing what follows the current non-overtime segment. */
