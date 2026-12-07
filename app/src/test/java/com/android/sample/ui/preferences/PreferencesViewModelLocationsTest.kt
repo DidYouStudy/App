@@ -60,6 +60,15 @@ class PreferencesViewModelLocationsTest {
     assertEquals(listOf(CampusLocationFilter(query = "co")), locations.filters)
   }
 
+  // Search filters preserve mixed case and inner spaces exactly as entered.
+  @Test
+  fun searchLocations_preservesMixedCaseAndSpacesInFilter() = runTest {
+    val viewModel = viewModel()
+    viewModel.searchLocations("Co 0")
+    advanceUntilIdle()
+    assertEquals(listOf(CampusLocationFilter(query = "Co 0")), locations.filters)
+  }
+
   // Blank queries clear results and do not call the repository.
   @Test
   fun searchLocations_blankQueryClearsWithoutSearching() = runTest {
@@ -76,11 +85,13 @@ class PreferencesViewModelLocationsTest {
   // Repository failures and a missing repository both produce no results.
   @Test
   fun searchLocations_failureAndNullRepositoryExposeEmptyResults() = runTest {
-    locations.failure = true
-    val failing = viewModel()
-    failing.searchLocations("co")
+    val recovered = viewModel()
+    recovered.searchLocations("co")
     advanceUntilIdle()
-    assertEquals(emptyList<CampusLocation>(), failing.locationSearchResults.value)
+    locations.failure = true
+    recovered.searchLocations("inm")
+    advanceUntilIdle()
+    assertEquals(emptyList<CampusLocation>(), recovered.locationSearchResults.value)
     val missing =
         PreferencesViewModel(
             preferences,
@@ -91,6 +102,16 @@ class PreferencesViewModelLocationsTest {
     missing.searchLocations("co")
     advanceUntilIdle()
     assertEquals(emptyList<CampusLocation>(), missing.locationSearchResults.value)
+  }
+
+  // Clearing completed results leaves the public state empty.
+  @Test
+  fun clearLocationSearch_clearsCompletedResults() = runTest {
+    val viewModel = viewModel()
+    viewModel.searchLocations("co")
+    advanceUntilIdle()
+    viewModel.clearLocationSearch()
+    assertEquals(emptyList<CampusLocation>(), viewModel.locationSearchResults.value)
   }
 
   // A newer search remains authoritative after an older suspended search completes.

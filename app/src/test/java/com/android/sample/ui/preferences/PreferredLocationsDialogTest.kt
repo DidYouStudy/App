@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,7 +23,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -61,6 +66,7 @@ class PreferredLocationsDialogTest {
   @Test
   fun initialFavorites_renderInOrderWithRemoveDescriptions() {
     render(listOf("CO 01", "INM 011", "BC 03"))
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_EMPTY).assertDoesNotExist()
     val first = composeRule.onNodeWithTag(Tags.preferredLocationFavorite("CO 01"))
     val second = composeRule.onNodeWithTag(Tags.preferredLocationFavorite("INM 011"))
     val third = composeRule.onNodeWithTag(Tags.preferredLocationFavorite("BC 03"))
@@ -82,7 +88,14 @@ class PreferredLocationsDialogTest {
         .onNodeWithTag(Tags.preferredLocationResult("CO 010"))
         .performScrollTo()
         .performClick()
-    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).assertTextEquals("")
+    composeRule
+        .onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD)
+        .assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.EditableText,
+                AnnotatedString(""),
+            )
+        )
     assertEquals("", queries.last())
     composeRule.onNodeWithTag(Tags.preferredLocationFavorite("CO 010")).assertIsDisplayed()
   }
@@ -187,9 +200,23 @@ class PreferredLocationsDialogTest {
   fun workingState_survivesRestoration() {
     val restoration = StateRestorationTester(composeRule)
     restoration.setContent { renderContent() }
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextInput("CO")
+    composeRule
+        .onNodeWithTag(Tags.preferredLocationResult("CO 010"))
+        .performScrollTo()
+        .performClick()
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextInput("BC")
     restoration.emulateSavedInstanceStateRestore()
-    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).assertTextEquals("BC")
+    composeRule
+        .onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD)
+        .assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.EditableText,
+                AnnotatedString("BC"),
+            )
+        )
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextClearance()
+    composeRule.onNodeWithTag(Tags.preferredLocationFavorite("CO 010")).assertIsDisplayed()
   }
 
   // The Done action remains reachable at a small size and large accessibility font.
@@ -212,14 +239,19 @@ class PreferredLocationsDialogTest {
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DONE).assertIsDisplayed()
   }
 
-  // Both theme previews render the dialog node.
+  // The light preview renders the dialog node.
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
-  fun previews_renderDialog() {
-    composeRule.setContent {
-      PreferredLocationsDialogLightPreview()
-      PreferredLocationsDialogDarkPreview()
-    }
+  fun lightPreview_rendersDialog() {
+    composeRule.setContent { PreferredLocationsDialogLightPreview() }
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DIALOG).assertIsDisplayed()
+  }
+
+  // The dark preview renders the dialog node.
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun darkPreview_rendersDialog() {
+    composeRule.setContent { PreferredLocationsDialogDarkPreview() }
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DIALOG).assertIsDisplayed()
   }
 

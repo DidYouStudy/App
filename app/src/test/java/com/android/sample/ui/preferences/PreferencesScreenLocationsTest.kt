@@ -1,16 +1,20 @@
 // Co-authored-by: Copilot
 package com.android.sample.ui.preferences
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
@@ -30,10 +34,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
 class PreferencesScreenLocationsTest {
   @get:Rule val composeRule = createComposeRule()
+  private lateinit var viewModel: PreferencesViewModel
   private val userId = "screen-locations-user"
   private val locations =
       listOf("CO 01", "CO 010", "CO 011", "INM 011", "BC 03", "CM 1 5").map(::location)
@@ -68,6 +75,8 @@ class PreferencesScreenLocationsTest {
     launch(repository, edit = true)
     openAddAndSelect("CO 010")
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DONE).performClick()
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DIALOG).assertDoesNotExist()
+    assertEquals(emptyList<CampusLocation>(), viewModel.locationSearchResults.value)
     composeRule.onNodeWithTag(Tags.preferredLocationSaved("CO 010")).assertIsDisplayed()
     composeRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
     assertEquals(listOf("CO 010"), repository.saved?.preferredLocations)
@@ -80,6 +89,7 @@ class PreferencesScreenLocationsTest {
     launch(repository, edit = true)
     openAddAndSelect("CO 010")
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_CANCEL).performClick()
+    assertEquals(emptyList<CampusLocation>(), viewModel.locationSearchResults.value)
     composeRule.onNodeWithTag(Tags.preferredLocationSaved("CO 010")).assertDoesNotExist()
     composeRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
     assertEquals(null, repository.saved)
@@ -106,7 +116,14 @@ class PreferencesScreenLocationsTest {
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextInput("CO")
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_CANCEL).performClick()
     composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
-    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).assertTextEquals("")
+    composeRule
+        .onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD)
+        .assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.EditableText,
+                AnnotatedString(""),
+            )
+        )
     composeRule.onNodeWithTag(Tags.preferredLocationResult("CO 01")).assertDoesNotExist()
   }
 
@@ -138,9 +155,45 @@ class PreferencesScreenLocationsTest {
     composeRule.onNodeWithTag(Tags.preferredLocationSaved("CO 010")).assertIsDisplayed()
   }
 
+  // Done updates the draft, which is the source for the next dialog opening.
+  @Test
+  fun doneDraftFavorite_isShownWhenDialogReopens() {
+    launch(FakePreferencesRepository(UserPreferences(userId = userId)), edit = true)
+    openAddAndSelect("CO 010")
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DONE).performClick()
+    composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
+    composeRule.onNodeWithTag(Tags.preferredLocationFavorite("CO 010")).assertIsDisplayed()
+  }
+
+  // Restoring while the dialog is open keeps the dialog visible.
+  @Test
+  fun openDialog_survivesRotation() {
+    val restoration = StateRestorationTester(composeRule)
+    val repository = FakePreferencesRepository(UserPreferences(userId = userId))
+    restoration.setContent {
+      val auth =
+          TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+      viewModel =
+          PreferencesViewModel(
+              repository,
+              auth,
+              InMemoryTrackedSubjectRepository(),
+              campusLocationRepository = FakeCampusLocationRepository(locations),
+          )
+      PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
+    }
+    composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
+    restoration.emulateSavedInstanceStateRestore()
+    composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DIALOG).assertIsDisplayed()
+  }
+
   private fun openAddAndSelect(name: String) {
     composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
     composeRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_SEARCH_FIELD).performTextInput("CO")
+    assertEquals(
+        listOf("CO 01", "CO 010", "CO 011"),
+        viewModel.locationSearchResults.value.map { it.name },
+    )
     composeRule.onNodeWithTag(Tags.preferredLocationResult(name)).performScrollTo().performClick()
   }
 
@@ -151,7 +204,7 @@ class PreferencesScreenLocationsTest {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     val auth =
         TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
-    val viewModel =
+    viewModel =
         PreferencesViewModel(
             repository,
             auth,
