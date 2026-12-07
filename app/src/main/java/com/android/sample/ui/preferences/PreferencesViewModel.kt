@@ -13,6 +13,7 @@ import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.location.CampusLocation
+import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
 import com.android.sample.model.preferences.OnboardingStore
@@ -68,6 +69,7 @@ class PreferencesViewModel(
   /** True while a save is in flight; the screen disables Save so it cannot be sent twice. */
   val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
   private val _locationSearchResults = MutableStateFlow<List<CampusLocation>>(emptyList())
+  /** Campus locations currently matching the preferred-location search query. */
   val locationSearchResults: StateFlow<List<CampusLocation>> = _locationSearchResults.asStateFlow()
   private var locationSearchJob: Job? = null
   private var userId: String? = null
@@ -201,9 +203,28 @@ class PreferencesViewModel(
     }
   }
 
-  fun searchLocations(query: String): Unit = TODO("#498")
+  /**
+   * Searches campus locations for preferred locations, preserving the query exactly as entered.
+   *
+   * Blank queries clear results without calling the repository.
+   */
+  fun searchLocations(query: String) {
+    locationSearchJob?.cancel()
+    if (query.isBlank() || campusLocationRepository == null) {
+      _locationSearchResults.value = emptyList()
+      return
+    }
+    locationSearchJob = viewModelScope.launch {
+      val result = campusLocationRepository.search(CampusLocationFilter(query = query))
+      _locationSearchResults.value = result.getOrDefault(emptyList())
+    }
+  }
 
-  fun clearLocationSearch(): Unit = TODO("#498")
+  /** Cancels any location search and clears the results visible to the preferences dialog. */
+  fun clearLocationSearch() {
+    locationSearchJob?.cancel()
+    _locationSearchResults.value = emptyList()
+  }
 
   /**
    * Saves the unsaved subject edits and then [updated], and calls [onSuccess] once both are

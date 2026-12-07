@@ -1,11 +1,22 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.preferences
 
+import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.UserPreferences
 
 /** Adds a valid new preferred location without changing the existing list. */
-fun addPreferredLocation(current: List<String>, name: String): List<String> = TODO("#498")
+fun addPreferredLocation(current: List<String>, name: String): List<String> {
+  if (
+      name.isBlank() ||
+          name in current ||
+          current.size >= PreferenceDefaults.MAX_PREFERRED_LOCATIONS
+  ) {
+    return current
+  }
+  return current + name
+}
 
 /**
  * Decides whether the Save button of the preferences screen is enabled.
@@ -32,12 +43,21 @@ internal fun canSavePreferences(
 }
 
 /**
- * Compares preferences ignoring the order of multi-select lists (`preferredStudyTimes` and
- * `trackedEventTypes`): deselecting then reselecting an item appends it at the end, which is not a
- * real change.
+ * Compares preferences ignoring the order of multi-select lists (`preferredStudyTimes`,
+ * `preferredLocations`, and `trackedEventTypes`): deselecting then reselecting an item appends it
+ * at the end, which is not a real change.
  */
 private fun hasChanges(draft: UserPreferences, original: UserPreferences): Boolean =
     draft.preferredStudyTimes.toSet() != original.preferredStudyTimes.toSet() ||
+        draft.preferredLocations.toSet() != original.preferredLocations.toSet() ||
         draft.trackedEventTypes.toSet() != original.trackedEventTypes.toSet() ||
-        draft.copy(preferredStudyTimes = emptyList(), trackedEventTypes = emptyList()) !=
-            original.copy(preferredStudyTimes = emptyList(), trackedEventTypes = emptyList())
+        draft.copy(
+            preferredStudyTimes = emptyList(),
+            preferredLocations = emptyList(),
+            trackedEventTypes = emptyList(),
+        ) !=
+            original.copy(
+                preferredStudyTimes = emptyList(),
+                preferredLocations = emptyList(),
+                trackedEventTypes = emptyList(),
+            )
