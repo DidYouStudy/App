@@ -769,27 +769,29 @@ class DashboardViewModel(
     }
   }
 
-  /** Maps events covering the current minute to sessions with their ring state. */
+  /** Maps events active at the current instant to sessions with their ring state. */
   private fun currentSessions(events: List<Event>): List<CurrentSession> {
-    val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+    val exactNow = clock.instant()
+    val minuteNow = exactNow.truncatedTo(ChronoUnit.MINUTES)
     val studentId = observedStudentId ?: return emptyList()
 
-    // Filter covering or active overtime sessions
+    // Filter covering or active overtime sessions using exactNow so events ended within their
+    // first minute (whose truncated endsAt is sub-minute) disappear immediately.
     val activeEvents = events.filter { event ->
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
       val isRunningOvertime =
           log?.isRunning == true &&
-              !now.isBefore(endsAt) &&
-              now.isBefore(
+              !exactNow.isBefore(endsAt) &&
+              exactNow.isBefore(
                   endsAt.plus(
                       JavaDuration.ofHours(
                           DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS
                       )
                   )
               )
-      val isNormalCurrent = !now.isBefore(startsAt) && now.isBefore(endsAt)
+      val isNormalCurrent = !exactNow.isBefore(startsAt) && exactNow.isBefore(endsAt)
       isNormalCurrent || isRunningOvertime
     }
 
@@ -797,6 +799,8 @@ class DashboardViewModel(
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
+      val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
+      val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
       val canRecord =
           event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
@@ -807,7 +811,7 @@ class DashboardViewModel(
               StudyRingCalculator.compute(
                   startsAt,
                   endsAt,
-                  now,
+                  ringNow,
                   breakFrequency,
                   breakLength,
               ),
