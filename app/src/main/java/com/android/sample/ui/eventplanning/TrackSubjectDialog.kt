@@ -14,11 +14,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.ui.sharedComponents.FormContentTestTags
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Spacing
+
+/** Caps the dialog title so long subject names at large font sizes cannot crowd out actions. */
+private const val TRACK_SUBJECT_TITLE_MAX_LINES = 4
 
 /**
  * Displays [TrackSubjectDialog] whenever [uiState] holds an active subject-tracking prompt, wiring
@@ -70,6 +74,8 @@ internal fun TrackSubjectDialog(
       title = {
         Text(
             text = stringResource(R.string.event_planning_track_subject_title, prompt.subject),
+            maxLines = TRACK_SUBJECT_TITLE_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag(FormContentTestTags.TRACK_SUBJECT_TITLE),
         )
       },

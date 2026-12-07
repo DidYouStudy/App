@@ -664,9 +664,7 @@ class EventPlanningViewModel(
 
     val userId = currentUserId
     if (userId == null) {
-      _uiState.update {
-        it.copy(subjectTrackingPrompt = prompt.copy(error = EventPlanningError.NO_SIGNED_IN_USER))
-      }
+      showPromptError(prompt, EventPlanningError.NO_SIGNED_IN_USER)
       return
     }
 
@@ -676,15 +674,7 @@ class EventPlanningViewModel(
         val decisionResult =
             trackedSubjectRepository.saveDecisions(userId, mapOf(prompt.subject to tracked))
         if (decisionResult.isFailure) {
-          _uiState.update {
-            it.copy(
-                subjectTrackingPrompt =
-                    prompt.copy(
-                        isSaving = false,
-                        error = EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION,
-                    )
-            )
-          }
+          showPromptError(prompt)
           return@launch
         }
         if (tracked) {
@@ -695,15 +685,7 @@ class EventPlanningViewModel(
                   DEFAULT_TRACKED_SUBJECT_PRIORITY,
               )
           if (priorityResult.isFailure) {
-            _uiState.update {
-              it.copy(
-                  subjectTrackingPrompt =
-                      prompt.copy(
-                          isSaving = false,
-                          error = EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION,
-                      )
-              )
-            }
+            showPromptError(prompt)
             return@launch
           }
         }
@@ -711,16 +693,18 @@ class EventPlanningViewModel(
       } catch (exception: CancellationException) {
         throw exception
       } catch (_: Exception) {
-        _uiState.update {
-          it.copy(
-              subjectTrackingPrompt =
-                  prompt.copy(
-                      isSaving = false,
-                      error = EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION,
-                  )
-          )
-        }
+        showPromptError(prompt)
       }
+    }
+  }
+
+  /** Shows [error] inside the active subject-tracking prompt and re-enables its actions. */
+  private fun showPromptError(
+      prompt: SubjectTrackingPromptState,
+      error: EventPlanningError = EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION,
+  ) {
+    _uiState.update {
+      it.copy(subjectTrackingPrompt = prompt.copy(isSaving = false, error = error))
     }
   }
 

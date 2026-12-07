@@ -2,6 +2,8 @@
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -146,5 +149,37 @@ class TrackSubjectDialogTest {
       TrackSubjectDialogDarkPreview()
     }
     composeTestRule.waitForIdle()
+  }
+
+  /** Verifies a long subject name at 2x font scale still keeps title, body, and actions usable. */
+  @Test
+  fun longSubjectAtLargestFontScaleKeepsDialogReadableAndActionsClickable() {
+    var confirmed = false
+    val longSubject = "Introduction to Advanced Distributed Systems and Fault Tolerant Computing"
+    composeTestRule.setContent {
+      val current = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = current.density, fontScale = 2f)
+      ) {
+        TrackSubjectDialog(
+            prompt = SubjectTrackingPromptState(subject = longSubject, isEditing = false),
+            onConfirm = { confirmed = true },
+            onDecline = {},
+            onDismiss = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_TITLE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_MESSAGE).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DECLINE_BUTTON)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_CONFIRM_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+
+    assertTrue(confirmed)
   }
 }
