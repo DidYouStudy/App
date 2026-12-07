@@ -127,6 +127,8 @@ fun EditEventScreen(
       onPickEndTimeClick = onPickEndTimeClick,
       onPickSubjectClick = onPickSubjectClick,
   )
+
+  SubjectTrackingPromptHost(uiState = uiState, viewModel = viewModel)
 }
 
 @Preview
