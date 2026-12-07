@@ -289,24 +289,19 @@ class GroupSessionsViewModel(
   private var authGeneration = 0L
   private var observedSessions: List<GroupSession> = emptyList()
   private var campusLocationsByName: Map<String, CampusLocation> = emptyMap()
-  /**
-   * Profiles that have a username, kept until a refresh or a change of signed-in user. Opening a
-   * roster reads its members again, and returning to the screen reads the hosts again.
-   */
-  private val profilesByUserId = mutableMapOf<String, CachedProfile>()
-  private val usernameLookupsInProgress = mutableSetOf<String>()
   /** Session IDs whose join or leave request is currently running. */
   private val actionRequestsInProgress = mutableSetOf<String>()
-  private var participantsSessionId: String? = null
-  private val participantNamesWithoutUsername = mutableMapOf<String, ParticipantNameStatus>()
 
-  /** What the screen shows of a member; [profilePictureUrl] is null rather than blank. */
-  private data class CachedProfile(val username: String, val profilePictureUrl: String?)
-
-  private enum class ParticipantNameStatus {
-    UNKNOWN,
-    UNAVAILABLE,
-  }
+  private val participantsController =
+      ParticipantsSheetController(
+          scope = viewModelScope,
+          profileRepositoryProvider = { profileRepository },
+          currentUserId = { currentUserId },
+          // Resolve against unfiltered sessions so joins and leaves reach the open sheet.
+          findSession = { id -> observedSessions.firstOrNull { it.id == id } },
+          onSheetChanged = { sheet -> _uiState.update { it.copy(participantsSheet = sheet) } },
+          onProfilesUpdated = ::updateVisibleSessions,
+      )
 
   init {
     refreshNowWhileObserved()
@@ -322,10 +317,8 @@ class GroupSessionsViewModel(
             if (userChanged) {
               currentUserId = userId
               authGeneration += 1
-              profilesByUserId.clear()
-              usernameLookupsInProgress.clear()
               actionRequestsInProgress.clear()
-              clearParticipants()
+              participantsController.resetForAuthChange()
             }
             if (user == null) {
               observedSessions = emptyList()
@@ -370,7 +363,7 @@ class GroupSessionsViewModel(
                         )
                       }
                       lookupHostNames(sessions)
-                      loadParticipantNames()
+                      participantsController.refresh()
                     },
                     onFailure = {
                       _uiState.update {
@@ -537,7 +530,7 @@ class GroupSessionsViewModel(
    */
   fun refresh() {
     viewModelScope.launch {
-      profilesByUserId.clear()
+      participantsController.clearProfileCache()
       refreshVersion.update { it + 1 }
     }
   }
@@ -735,19 +728,12 @@ class GroupSessionsViewModel(
    * before stays on screen meanwhile.
    */
   fun openParticipants(sessionId: String) {
-    viewModelScope.launch {
-      val session = observedSessions.firstOrNull { it.id == sessionId } ?: return@launch
-      participantsSessionId = sessionId
-      participantNamesWithoutUsername.clear()
-      // Cached or not. Loading then publishes the rows without starting a second read.
-      session.memberIds.forEach(::fetchProfile)
-      loadParticipantNames()
-    }
+    participantsController.open(sessionId)
   }
 
   /** Closes the roster and discards its missing or failed profile results. */
   fun dismissParticipants() {
-    viewModelScope.launch { clearParticipants() }
+    participantsController.dismiss()
   }
 
   /** Clears the categorized error without changing the rest of the screen state. */
@@ -872,124 +858,18 @@ class GroupSessionsViewModel(
           .distinctUntilChanged()
           .filter { it }
           .drop(1)
-          .collect { otherHostIds(observedSessions).forEach(::fetchProfile) }
+          .collect { participantsController.refreshProfiles(otherHostIds(observedSessions)) }
     }
   }
 
   /** Prefetches other hosts for the session cards without waiting for their profiles. */
   private fun lookupHostNames(sessions: List<GroupSession>) {
-    lookupUsernames(otherHostIds(sessions))
+    participantsController.prefetch(otherHostIds(sessions))
   }
 
   /** The hosts of [sessions] whose profile the cards show: everyone but the signed-in user. */
   private fun otherHostIds(sessions: List<GroupSession>): List<String> =
       sessions.map { it.createdBy }.distinct().filter { it != currentUserId }
-
-  /** Loads newly visible participants and reuses any usernames or requests shared with cards. */
-  private fun loadParticipantNames() {
-    if (participantsSessionId == null) return
-    val session = selectedParticipantsSession()
-    if (session == null) {
-      clearParticipants()
-      return
-    }
-    // A member who rejoins can retry an unavailable or missing profile.
-    participantNamesWithoutUsername.keys.retainAll(session.memberIds.toSet())
-    lookupUsernames(session.memberIds.filterNot { it in participantNamesWithoutUsername })
-    updateParticipantsSheet()
-  }
-
-  /** Schedules one profile read per uncached user with no lookup already in progress. */
-  private fun lookupUsernames(userIds: List<String>) {
-    userIds.filterNot { it in profilesByUserId }.forEach(::fetchProfile)
-  }
-
-  /**
-   * Reads one profile, cached or not, unless nobody is signed in or a read for that user is already
-   * running.
-   */
-  private fun fetchProfile(userId: String) {
-    if (currentUserId == null) return
-    if (!usernameLookupsInProgress.add(userId)) return
-    val requestGeneration = authGeneration
-    viewModelScope.launch { resolveUsername(userId, requestGeneration) }
-  }
-
-  /** Applies one profile result and releases its lookup slot for the same sign-in period. */
-  private suspend fun resolveUsername(userId: String, requestGeneration: Long) {
-    try {
-      val result = profileRepository.getProfile(userId)
-      if (requestGeneration != authGeneration) return
-
-      val profile = result.getOrNull()
-      val username = profile?.username?.takeIf { it.isNotBlank() }
-      if (username != null) {
-        val pictureUrl = profile.profilePictureUrl?.takeIf { it.isNotBlank() }
-        profilesByUserId[userId] = CachedProfile(username, pictureUrl)
-        updateVisibleSessions()
-        return
-      }
-
-      // A failed read says nothing new, so an earlier result stays. A successful one without a
-      // username replaces it.
-      if (result.isFailure && userId in profilesByUserId) return
-      if (profilesByUserId.remove(userId) != null) updateVisibleSessions()
-
-      if (selectedParticipantsSession()?.memberIds?.contains(userId) != true) return
-      participantNamesWithoutUsername[userId] =
-          if (result.isFailure) ParticipantNameStatus.UNAVAILABLE else ParticipantNameStatus.UNKNOWN
-    } finally {
-      if (requestGeneration == authGeneration) {
-        usernameLookupsInProgress.remove(userId)
-        updateParticipantsSheet()
-      }
-    }
-  }
-
-  /**
-   * Resolves the selection against unfiltered sessions so joins and leaves reach the open sheet.
-   */
-  private fun selectedParticipantsSession(): GroupSession? = participantsSessionId?.let { id ->
-    observedSessions.firstOrNull { it.id == id }
-  }
-
-  /** Publishes resolved rows in membership order with the host pinned to the top. */
-  private fun updateParticipantsSheet() {
-    val session = selectedParticipantsSession() ?: return
-    val orderedIds = session.orderedMemberIds()
-    val rows = orderedIds.mapNotNull { userId ->
-      val profile = profilesByUserId[userId]
-      val username = profile?.username
-      val status = participantNamesWithoutUsername[userId]
-      if (username == null && status == null) return@mapNotNull null
-      GroupSessionParticipant(
-          userId = userId,
-          username = username,
-          isHost = userId == session.createdBy,
-          isCurrentUser = userId == currentUserId,
-          isUnavailable = username == null && status == ParticipantNameStatus.UNAVAILABLE,
-          profilePictureUrl = profile?.profilePictureUrl,
-      )
-    }
-    _uiState.update {
-      it.copy(
-          participantsSheet =
-              GroupSessionParticipantsSheet(
-                  sessionSubject = session.details.subject,
-                  participantCount = orderedIds.size,
-                  rows = rows,
-                  isLoading = rows.size < orderedIds.size,
-              )
-      )
-    }
-  }
-
-  /** Removes the active selection and any results scoped to that sheet. */
-  private fun clearParticipants() {
-    participantsSessionId = null
-    participantNamesWithoutUsername.clear()
-    _uiState.update { it.copy(participantsSheet = null) }
-  }
 
   private fun updateVisibleSessions() {
     _uiState.update { it.withVisibleSessions() }
@@ -1005,7 +885,9 @@ class GroupSessionsViewModel(
             .map { session ->
               // The user's own card names no host, so it carries no host picture either.
               val host =
-                  profilesByUserId[session.createdBy].takeUnless { session.createdBy == userId }
+                  participantsController.profileFor(session.createdBy).takeUnless {
+                    session.createdBy == userId
+                  }
               GroupSessionItem(
                   session = session,
                   isMember = userId in session.memberIds,
