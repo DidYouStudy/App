@@ -66,11 +66,10 @@ class GroupSessionPicturesTest {
     composeTestRule.setContent {
       GroupSessionParticipantsSheet(
           state =
-              GroupSessionParticipantsSheet(
+              GroupSessionParticipantsSheetState(
                   sessionSubject = "Physics",
                   participantCount = rows.size,
                   rows = rows,
-                  isLoading = false,
               ),
           onDismiss = {},
       )
