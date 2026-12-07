@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -261,15 +262,23 @@ class EventPlanningViewModel(
     viewModelScope.launch {
       try {
         authRepository.currentUser
+            .distinctUntilChangedBy { it?.uid }
             .onEach { user ->
               currentUserId = user?.uid
+              val preferences = user?.let {
+                try {
+                  preferencesRepository.getPreferences(it.uid).getOrNull()
+                } catch (exception: CancellationException) {
+                  throw exception
+                } catch (_: Exception) {
+                  null
+                }
+              }
               sessionLengthMinutes =
-                  if (user == null) {
-                    PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  } else {
-                    preferencesRepository.getPreferences(user.uid).getOrNull()?.sessionLengthMinutes
-                        ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  }
+                  preferences?.sessionLengthMinutes ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
+              _uiState.update {
+                it.copy(preferredLocations = preferences?.preferredLocations.orEmpty())
+              }
             }
             .flatMapLatest { user ->
               if (user == null) {
@@ -481,6 +490,7 @@ class EventPlanningViewModel(
           eventKind = kind,
           isLoading = true,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }
@@ -591,6 +601,7 @@ class EventPlanningViewModel(
                 EventPlanningUiState(
                     eventKind = it.eventKind,
                     recommendedSubjects = it.recommendedSubjects,
+                    preferredLocations = it.preferredLocations,
                     isOffline = it.isOffline,
                     isEventDeleted = true,
                 )
@@ -718,6 +729,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
           isEventAdded = !isEditing,
           isEventEdited = isEditing,
@@ -733,6 +745,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = kind ?: it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }

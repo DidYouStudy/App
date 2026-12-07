@@ -734,12 +734,16 @@ private fun <T> LazyListScope.pickerListItems(
     items: List<T>,
     headline: (T) -> String,
     onItemClick: (T) -> Unit,
+    itemTestTag: ((T) -> String)? = null,
 ) {
   itemsIndexed(items) { index, item ->
     ListItem(
         headlineContent = { Text(headline(item)) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth().clickable { onItemClick(item) },
+        modifier =
+            Modifier.fillMaxWidth()
+                .then(itemTestTag?.let { Modifier.testTag(it(item)) } ?: Modifier)
+                .clickable { onItemClick(item) },
     )
     if (index < items.lastIndex) {
       HorizontalDivider(
@@ -753,8 +757,10 @@ private fun <T> LazyListScope.pickerListItems(
  * Location Picker Dialog content: a search field whose text is reported through
  * [onSearchQueryChange] so the caller's ViewModel can resolve [searchResults] via
  * [com.android.sample.model.location.CampusLocationRepository], which ranks matches (exact name
- * first). Tapping a row immediately reports the chosen name through [onConfirm]; there is no
- * custom-entry option, so the search text itself is never saved as a location.
+ * first). An empty query shows [preferredLocations] in saved order when available; non-blank
+ * queries show only search results. Tapping a row immediately reports the chosen name through
+ * [onConfirm]; there is no custom-entry option, so the search text itself is never saved as a
+ * location.
  */
 @Composable
 fun LocationPickerDialogContent(
@@ -780,7 +786,12 @@ fun LocationPickerDialogContent(
 
       Spacer(modifier = Modifier.height(Dimens.cornerLarge))
 
-      Column(modifier = Modifier.fillMaxWidth().heightIn(max = Dimens.locationPickerMaxHeight)) {
+      Column(
+          modifier =
+              Modifier.fillMaxWidth()
+                  .weight(1f, fill = false)
+                  .heightIn(max = Dimens.locationPickerMaxHeight)
+      ) {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = {
@@ -794,7 +805,13 @@ fun LocationPickerDialogContent(
 
         Spacer(modifier = Modifier.height(Dimens.cornerMedium))
 
-        if (searchResults.isEmpty()) {
+        if (searchQuery.isBlank() && preferredLocations.isNotEmpty()) {
+          FavoriteLocationPickerContent(
+              preferredLocations = preferredLocations,
+              onConfirm = onConfirm,
+              modifier = Modifier.fillMaxWidth().weight(1f),
+          )
+        } else if (searchResults.isEmpty()) {
           Text(
               text =
                   stringResource(
@@ -835,7 +852,46 @@ fun LocationPickerDialogContent(
 }
 
 /**
- * Location Picker Dialog wrapper. Selection happens by tapping a row in
+ * Displays saved favorite locations for the location picker when no search query is entered.
+ *
+ * @param preferredLocations favorite location names in the order saved by the user.
+ * @param onConfirm called with the selected favorite location name.
+ * @param modifier layout modifier for the favorites surface.
+ */
+@Composable
+private fun FavoriteLocationPickerContent(
+    preferredLocations: List<String>,
+    onConfirm: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Surface(
+      shape = RoundedCornerShape(Dimens.cornerLarge),
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      modifier = modifier,
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Text(
+          text = stringResource(R.string.location_picker_favorites_label),
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier =
+              Modifier.padding(Spacing.medium)
+                  .testTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL),
+      )
+      LazyColumn(modifier = Modifier.fillMaxWidth()) {
+        pickerListItems(
+            items = preferredLocations,
+            headline = { it },
+            onItemClick = onConfirm,
+            itemTestTag = { FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + it },
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Location Picker Dialog wrapper. Selection happens by tapping a favorite or search row in
  * [LocationPickerDialogContent]; the single Cancel button only closes the dialog without changing
  * the location.
  */
