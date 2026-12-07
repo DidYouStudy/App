@@ -28,8 +28,8 @@ class SessionNotificationCalculatorTest {
     assertEquals(
         listOf(
             "13:50 START_SOON",
-            "14:45 BREAK_START #1",
-            "14:55 BREAK_END #1",
+            "14:45 BREAK_START",
+            "14:55 BREAK_END",
             "15:00 SESSION_END",
         ),
         labels(compute("14:00", "15:00")),
@@ -58,7 +58,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun breakCutByEndHasNoBreakEnd() {
     assertEquals(
-        listOf("13:50 START_SOON", "14:45 BREAK_START #1", "14:50 SESSION_END"),
+        listOf("13:50 START_SOON", "14:45 BREAK_START", "14:50 SESSION_END"),
         labels(compute("14:00", "14:50")),
     )
   }
@@ -67,23 +67,23 @@ class SessionNotificationCalculatorTest {
   @Test
   fun breakEndingAtEndHasNoBreakEnd() {
     assertEquals(
-        listOf("13:50 START_SOON", "14:45 BREAK_START #1", "14:55 SESSION_END"),
+        listOf("13:50 START_SOON", "14:45 BREAK_START", "14:55 SESSION_END"),
         labels(compute("14:00", "14:55")),
     )
   }
 
-  /** Long events get one numbered pair of notifications per break. */
+  /** Long events get one pair of notifications per break. */
   @Test
-  fun longEventHasNumberedBreaks() {
+  fun longEventRepeatsBreaks() {
     assertEquals(
         listOf(
             "13:50 START_SOON",
-            "14:45 BREAK_START #1",
-            "14:55 BREAK_END #1",
-            "15:40 BREAK_START #2",
-            "15:50 BREAK_END #2",
-            "16:35 BREAK_START #3",
-            "16:45 BREAK_END #3",
+            "14:45 BREAK_START",
+            "14:55 BREAK_END",
+            "15:40 BREAK_START",
+            "15:50 BREAK_END",
+            "16:35 BREAK_START",
+            "16:45 BREAK_END",
             "17:00 SESSION_END",
         ),
         labels(compute("14:00", "17:00")),
@@ -96,10 +96,10 @@ class SessionNotificationCalculatorTest {
     assertEquals(
         listOf(
             "13:50 START_SOON",
-            "14:30 BREAK_START #1",
-            "14:35 BREAK_END #1",
-            "15:05 BREAK_START #2",
-            "15:10 BREAK_END #2",
+            "14:30 BREAK_START",
+            "14:35 BREAK_END",
+            "15:05 BREAK_START",
+            "15:10 BREAK_END",
             "15:40 SESSION_END",
         ),
         labels(compute("14:00", "15:40", frequency = 30, length = 5)),
@@ -110,7 +110,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun pastNotificationsAreOmitted() {
     assertEquals(
-        listOf("14:55 BREAK_END #1", "15:00 SESSION_END"),
+        listOf("14:55 BREAK_END", "15:00 SESSION_END"),
         labels(compute("14:00", "15:00", now = "14:50")),
     )
   }
@@ -119,7 +119,7 @@ class SessionNotificationCalculatorTest {
   @Test
   fun startSoonIsOmittedWhenStartIsImminent() {
     assertEquals(
-        listOf("14:45 BREAK_START #1", "14:55 BREAK_END #1", "15:00 SESSION_END"),
+        listOf("14:45 BREAK_START", "14:55 BREAK_END", "15:00 SESSION_END"),
         labels(compute("14:00", "15:00", now = "13:55")),
     )
   }
@@ -160,20 +160,20 @@ class SessionNotificationCalculatorTest {
   @Test
   fun notificationDueExactlyNowIsOmitted() {
     assertEquals(
-        listOf("14:55 BREAK_END #1", "15:00 SESSION_END"),
+        listOf("14:55 BREAK_END", "15:00 SESSION_END"),
         labels(compute("14:00", "15:00", now = "14:45")),
     )
     assertEquals(emptyList<String>(), labels(compute("14:00", "15:00", now = "15:00")))
   }
 
-  /** The remaining breaks keep their numbers when earlier ones are in the past. */
+  /** Breaks still to come are kept when earlier ones are in the past. */
   @Test
-  fun remainingBreaksKeepTheirNumbers() {
+  fun laterBreaksRemainWhenEarlierOnesArePast() {
     assertEquals(
         listOf(
-            "15:50 BREAK_END #2",
-            "16:35 BREAK_START #3",
-            "16:45 BREAK_END #3",
+            "15:50 BREAK_END",
+            "16:35 BREAK_START",
+            "16:45 BREAK_END",
             "17:00 SESSION_END",
         ),
         labels(compute("14:00", "17:00", now = "15:45")),
@@ -243,10 +243,9 @@ class SessionNotificationCalculatorTest {
     )
   }
 
-  /** Renders notifications as "HH:mm KIND" or "HH:mm KIND #n" in Zurich time. */
+  /** Renders notifications as "HH:mm KIND" in Zurich time. */
   private fun labels(notifications: List<ScheduledNotification>): List<String> = notifications.map {
-    val time = timeFormat.format(it.at)
-    if (it.index == 0) "$time ${it.kind}" else "$time ${it.kind} #${it.index}"
+    "${timeFormat.format(it.at)} ${it.kind}"
   }
 
   private fun clockAt(localTime: String): Clock = Clock.fixed(instant(localTime), zone)
