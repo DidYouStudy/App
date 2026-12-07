@@ -497,6 +497,9 @@ internal fun GroupSessionFilterSheetDarkPreview() {
   }
 }
 
+private const val NO_SCROLL_DELTA = 0f
+private const val NO_FLING_VELOCITY = 0f
+
 /**
  * Consumes leftover upward vertical scroll and fling deltas before they reach a hosting
  * [androidx.compose.material3.ModalBottomSheet].
@@ -511,10 +514,13 @@ internal class ConsumeUpwardOverScrollNestedScrollConnection : NestedScrollConne
       consumed: Offset,
       available: Offset,
       source: NestedScrollSource,
-  ): Offset = if (available.y < 0f) Offset(x = 0f, y = available.y) else Offset.Zero
+  ): Offset =
+      if (available.y < NO_SCROLL_DELTA) Offset(x = NO_SCROLL_DELTA, y = available.y)
+      else Offset.Zero
 
   override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-      if (available.y < 0f) Velocity(x = 0f, y = available.y) else Velocity.Zero
+      if (available.y < NO_FLING_VELOCITY) Velocity(x = NO_FLING_VELOCITY, y = available.y)
+      else Velocity.Zero
 }
 
 /** Returns whether precise location permission was granted. */
