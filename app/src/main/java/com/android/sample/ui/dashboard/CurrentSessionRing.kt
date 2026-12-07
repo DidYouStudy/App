@@ -43,8 +43,6 @@ import com.android.sample.ui.theme.eventColor
 import java.time.Duration
 import java.time.Instant
 
-private const val RING_START_ANGLE_DEG = -90f
-private const val RING_FULL_SWEEP_DEG = 360f
 private const val RING_TRACK_OPACITY = 0.70f
 private const val SECONDS_PER_HOUR = 3600L
 private const val SECONDS_PER_MINUTE = 60L
@@ -168,8 +166,8 @@ private fun RingCanvas(
     // Background track ring
     drawArc(
         color = trackBackgroundColor,
-        startAngle = RING_START_ANGLE_DEG,
-        sweepAngle = RING_FULL_SWEEP_DEG,
+        startAngle = StudyRingCalculator.RING_START_ANGLE_DEG,
+        sweepAngle = StudyRingCalculator.RING_FULL_SWEEP_DEG,
         useCenter = false,
         topLeft = Offset(topLeftOffset, topLeftOffset),
         size = Size(arcSize, arcSize),
