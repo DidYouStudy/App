@@ -762,6 +762,7 @@ fun LocationPickerDialogContent(
     onDismiss: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onConfirm: (String) -> Unit,
+    preferredLocations: List<String> = emptyList(),
 ) {
   var searchQuery by rememberSaveable { mutableStateOf("") }
 
@@ -844,6 +845,7 @@ fun LocationPickerDialog(
     onDismiss: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onConfirm: (String) -> Unit,
+    preferredLocations: List<String> = emptyList(),
 ) {
   Dialog(
       onDismissRequest = onDismiss,
@@ -854,6 +856,7 @@ fun LocationPickerDialog(
         onDismiss = onDismiss,
         onSearchQueryChange = onSearchQueryChange,
         onConfirm = onConfirm,
+        preferredLocations = preferredLocations,
     )
   }
 }
@@ -893,6 +896,8 @@ object FormContentTestTags {
   const val SUBJECT_SELECTOR = "form_content_subject_selector"
   const val LOCATION_SELECTOR = "form_content_location_selector"
   const val LOCATION_CLEAR_BUTTON = "form_content_location_clear_button"
+  const val LOCATION_PICKER_FAVORITES_LABEL = "form_content_location_picker_favorites_label"
+  const val LOCATION_PICKER_FAVORITE_PREFIX = "form_content_location_picker_favorite_"
   const val DESCRIPTION_INPUT = "form_content_description_input"
 
   // Tasks

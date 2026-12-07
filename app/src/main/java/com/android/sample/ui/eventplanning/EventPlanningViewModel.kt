@@ -106,6 +106,7 @@ enum class EventKind {
  *   suggestions.
  * @property locationSearchResults campus locations currently matching the location picker's search
  *   text.
+ * @property preferredLocations the signed-in user's saved favorite locations.
  * @property isEditing whether the form was filled from an existing event by
  *   [EventPlanningViewModel.loadEvent].
  * @property isLoading whether an existing event is being loaded into the form.
@@ -135,6 +136,7 @@ data class EventPlanningUiState(
     val tasks: List<EventTask> = emptyList(),
     val recommendedSubjects: List<String> = emptyList(),
     val locationSearchResults: List<CampusLocation> = emptyList(),
+    val preferredLocations: List<String> = emptyList(),
     val isEditing: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
