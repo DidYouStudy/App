@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: GitHub Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
@@ -123,7 +124,7 @@ class GroupSessionsRepositoryFirestore(
         .runTransaction { transaction ->
           val snapshot = transaction.get(document)
           if (snapshot.exists()) {
-            if (snapshot.getString("createdBy") != userId) {
+            if (snapshot.getString(GroupSessionFirestoreMapper.CREATED_BY) != userId) {
               throw EventsException(EventsError.PERMISSION_DENIED)
             }
             transaction.delete(document)
@@ -148,7 +149,11 @@ class GroupSessionsRepositoryFirestore(
             if (stored.memberIds.size >= GroupSession.MAX_MEMBERS) {
               throw EventsException(EventsError.PERMISSION_DENIED)
             }
-            transaction.update(document, "memberIds", FieldValue.arrayUnion(userId))
+            transaction.update(
+                document,
+                GroupSessionFirestoreMapper.MEMBER_IDS,
+                FieldValue.arrayUnion(userId),
+            )
           }
           Unit
         }
@@ -166,7 +171,11 @@ class GroupSessionsRepositoryFirestore(
           val stored = decodeExisting(sessionId, snapshot.data, snapshot.exists())
           if (userId == stored.createdBy) throw EventsException(EventsError.INVALID_ARGUMENT)
           if (userId in stored.memberIds) {
-            transaction.update(document, "memberIds", FieldValue.arrayRemove(userId))
+            transaction.update(
+                document,
+                GroupSessionFirestoreMapper.MEMBER_IDS,
+                FieldValue.arrayRemove(userId),
+            )
           }
           Unit
         }
@@ -288,12 +297,12 @@ class GroupSessionsRepositoryFirestore(
   private companion object {
     val EDITABLE_FIELDS =
         setOf(
-            "type",
-            "subject",
+            EventFirestoreMapper.TYPE,
+            EventFirestoreMapper.SUBJECT,
             EventFirestoreMapper.STARTS_AT,
             EventFirestoreMapper.ENDS_AT,
-            "location",
-            "description",
+            EventFirestoreMapper.LOCATION,
+            EventFirestoreMapper.DESCRIPTION,
         )
   }
 }
