@@ -26,15 +26,10 @@ enum class NotificationKind {
  *
  * @property kind which moment of the session this notification is about.
  * @property at exact time the notification is due.
- * @property index 1-based number of the break for [NotificationKind.BREAK_START] and
- *   [NotificationKind.BREAK_END] (both of the same break share it), 0 for the other kinds. Together
- *   with the event ID and [kind] it identifies a notification, so a scheduler can cancel or replace
- *   it.
  */
 data class ScheduledNotification(
     val kind: NotificationKind,
     val at: Instant,
-    val index: Int = 0,
 )
 
 /**
@@ -96,11 +91,11 @@ object SessionNotificationCalculator {
               Duration.ofMinutes(preferences.breakLengthMinutes.toLong()),
           )
           .filter { it.mode == RingMode.BREAK }
-          .flatMapIndexed { i, pause ->
+          .flatMap { pause ->
             listOfNotNull(
-                ScheduledNotification(NotificationKind.BREAK_START, pause.start, i + 1),
+                ScheduledNotification(NotificationKind.BREAK_START, pause.start),
                 // The schedule cuts a break off at the session end, where SESSION_END is due.
-                ScheduledNotification(NotificationKind.BREAK_END, pause.end, i + 1).takeIf {
+                ScheduledNotification(NotificationKind.BREAK_END, pause.end).takeIf {
                   pause.end.isBefore(end)
                 },
             )
