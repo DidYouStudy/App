@@ -3,6 +3,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.dashboard
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -47,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -55,12 +60,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.sharedComponents.CompactParticipantsPill
 import com.android.sample.ui.sharedComponents.TaskCheckRow
 import com.android.sample.ui.theme.CardTitleTextStyle
 import com.android.sample.ui.theme.DidYouStudyTheme
@@ -68,7 +76,6 @@ import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
-import com.android.sample.ui.theme.onColor
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -94,6 +101,8 @@ data class DashboardSession(
     val location: String? = null,
     val id: String = "",
     val isClickable: Boolean = true,
+    val participantCount: Int? = null,
+    val eventKind: EventKind = EventKind.PERSONAL,
 ) {
   /** Formatted time range displayed as "start_time - end_time". */
   val timeRange: String
@@ -127,12 +136,14 @@ fun DashboardContent(
     modifier: Modifier = Modifier,
     currentSessions: List<CurrentSession> = emptyList(),
     stats: DashboardStats = DashboardStats(),
-    onEventCardClick: (String) -> Unit = {},
+    onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
+    onParticipantsClick: (String) -> Unit = {},
     onStatsCardClick: () -> Unit = {},
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
+    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   Column(
       modifier =
@@ -156,7 +167,12 @@ fun DashboardContent(
           onToggleTask = onToggleTask,
       )
     }
-    DashboardDayCard(sessions, onEventCardClick = onEventCardClick)
+    DashboardDayCard(
+        sessions = sessions,
+        onEventCardClick = onEventCardClick,
+        onParticipantsClick = onParticipantsClick,
+        sessionTrailingContent = sessionTrailingContent,
+    )
     DashboardStatsCard(stats, onClick = onStatsCardClick)
   }
 }
@@ -166,7 +182,7 @@ fun DashboardContent(
 private fun DashboardCurrentEventSection(
     currentSessions: List<CurrentSession>,
     modifier: Modifier = Modifier,
-    onCardClick: (String) -> Unit = {},
+    onCardClick: (String, EventKind) -> Unit = { _, _ -> },
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
@@ -202,7 +218,9 @@ private fun DashboardCurrentEventSection(
           currentSession = session,
           modifier = Modifier.testTag(DashboardContentTestTags.currentEventCard(page)),
           onCardClick =
-              if (session.session.isClickable) ({ onCardClick(session.session.id) }) else null,
+              if (session.session.isClickable)
+                  ({ onCardClick(session.session.id, session.session.eventKind) })
+              else null,
           onStartTracking = { onStartTracking(session.session.id) },
           onPauseTracking = { onPauseTracking(session.session.id) },
           onEndEvent = { onEndEvent(session.session.id) },
@@ -576,12 +594,14 @@ private fun CurrentSessionTasksSection(
   }
 }
 
-/** Displays the planned sessions for the day. */
+/** Displays the planned sessions for the day in a vertical timeline layout. */
 @Composable
-private fun DashboardDayCard(
+internal fun DashboardDayCard(
     sessions: List<DashboardSession>,
     modifier: Modifier = Modifier,
-    onEventCardClick: (String) -> Unit = {},
+    onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
+    onParticipantsClick: (String) -> Unit = {},
+    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   DashboardCard(
       testTag = DashboardContentTestTags.YOUR_DAY_CARD,
@@ -596,7 +616,7 @@ private fun DashboardDayCard(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag(DashboardContentTestTags.YOUR_DAY_TITLE),
     )
-    // Empty day: a centred message instead of session rows.
+    // Empty day: a centred message instead of timeline rows.
     if (sessions.isEmpty()) {
       Text(
           text = stringResource(R.string.dashboard_no_sessions),
@@ -606,13 +626,34 @@ private fun DashboardDayCard(
           modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.EMPTY_DAY),
       )
     } else {
-      // One outlined row per session, in the order received.
-      Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+      // Inter-row spacing lives on non-last cards so the vertical timeline rail stays continuous.
+      Column(modifier = Modifier.fillMaxWidth()) {
         sessions.forEachIndexed { index, session ->
+          val trailingSlot: (@Composable () -> Unit)? =
+              when {
+                sessionTrailingContent != null -> ({ sessionTrailingContent(session) })
+                session.participantCount != null -> ({
+                      CompactParticipantsPill(
+                          participantCount = session.participantCount,
+                          onClick = { onParticipantsClick(session.id) },
+                          height = Dimens.cornerPill,
+                          modifier =
+                              Modifier.testTag(
+                                  DashboardContentTestTags.sessionParticipantsPill(index)
+                              ),
+                      )
+                    })
+                else -> null
+              }
           DashboardSessionRow(
               session = session,
               index = index,
-              onClick = if (session.isClickable) ({ onEventCardClick(session.id) }) else null,
+              isFirst = index == 0,
+              isLast = index == sessions.lastIndex,
+              onClick =
+                  if (session.isClickable) ({ onEventCardClick(session.id, session.eventKind) })
+                  else null,
+              trailingContent = trailingSlot,
           )
         }
       }
@@ -665,83 +706,179 @@ private fun DashboardCard(
   }
 }
 
-/** Shows one planned session with its time range, location, subject, and event type. */
+/**
+ * Shows one planned session as a timeline row: stacked start/end times on the left, a continuous
+ * vertical timeline rail with an event-type colored dot in the middle, and a neutral outlined
+ * session card on the right with an optional bottom-right [trailingContent] slot.
+ */
 @Composable
-private fun DashboardSessionRow(
+internal fun DashboardSessionRow(
     session: DashboardSession,
     index: Int,
     modifier: Modifier = Modifier,
+    isFirst: Boolean = true,
+    isLast: Boolean = true,
     onClick: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
-  val tileShape = RoundedCornerShape(Dimens.cornerMedium)
-  val backgroundColor = session.eventType.color
-  val contentColor = session.eventType.onColor
+  val timeStyle = MaterialTheme.typography.bodyMedium
+  val dotColor = session.eventType.color
+  val lineColor = MaterialTheme.colorScheme.outlineVariant
+  val density = LocalDensity.current
+
   Row(
       modifier =
           modifier
               .fillMaxWidth()
-              .clip(tileShape)
-              .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-              .background(backgroundColor, tileShape)
-              .padding(Spacing.medium)
+              .height(IntrinsicSize.Min)
               .testTag(DashboardContentTestTags.sessionItem(index)),
-      horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-      verticalAlignment = Alignment.CenterVertically,
+      verticalAlignment = Alignment.Top,
   ) {
-    // Left: time range displayed as start_time - end_time, and location with pin icon under the
-    // times.
+    // Left: startTime stacked directly above endTime, right-aligned next to the rail.
     Column(
-        modifier = Modifier.width(Dimens.sessionTimeRangeColumnWidth),
-        verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+        modifier =
+            Modifier.widthIn(min = Dimens.sessionTimelineTimeMinWidth)
+                .padding(top = Spacing.extraSmall, end = Spacing.small)
+                .testTag(DashboardContentTestTags.sessionTime(index)),
+        horizontalAlignment = Alignment.End,
     ) {
       Text(
-          text = session.timeRange,
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.Medium,
-          color = contentColor,
-          modifier = Modifier.testTag(DashboardContentTestTags.sessionTime(index)),
+          text = session.startTime,
+          style = timeStyle,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          softWrap = false,
+          modifier = Modifier.testTag(DashboardContentTestTags.sessionStartTime(index)),
       )
-      if (!session.location.isNullOrBlank()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
-        ) {
-          Icon(
-              imageVector = Icons.Outlined.LocationOn,
-              contentDescription = null,
-              tint = contentColor,
-              modifier = Modifier.size(Dimens.iconSizeSmall),
-          )
-          Text(
-              text = session.location,
-              style = MaterialTheme.typography.bodySmall,
-              color = contentColor,
-              modifier = Modifier.testTag(DashboardContentTestTags.sessionLocation(index)),
+      Text(
+          text = session.endTime,
+          style = timeStyle,
+          fontWeight = FontWeight.Normal,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          softWrap = false,
+          modifier = Modifier.testTag(DashboardContentTestTags.sessionEndTime(index)),
+      )
+    }
+
+    // Middle: continuous vertical timeline line + darker event-type colored dot centered on times.
+    Canvas(
+        modifier =
+            Modifier.width(Dimens.sessionTimelineRailWidth)
+                .fillMaxHeight()
+                .testTag(DashboardContentTestTags.sessionTimelineRail(index)),
+    ) {
+      val centerX = size.width / 2f
+      val dotRadius = Dimens.sessionTimelineDotSize.toPx() / 2f
+      val strokeWidth = Dimens.sessionTimelineLineWidth.toPx()
+      val gap = Dimens.sessionTimelineDotGap.toPx()
+      val dotCenterY =
+          with(density) { Spacing.extraSmall.toPx() + timeStyle.lineHeight.toPx() }
+              .coerceIn(dotRadius, (size.height - dotRadius).coerceAtLeast(dotRadius))
+
+      // Line segment above the dot (omitted on the first row).
+      if (!isFirst) {
+        val topEndY = (dotCenterY - dotRadius - gap).coerceAtLeast(0f)
+        if (topEndY > 0f) {
+          drawLine(
+              color = lineColor,
+              start = Offset(centerX, 0f),
+              end = Offset(centerX, topEndY),
+              strokeWidth = strokeWidth,
+              cap = StrokeCap.Butt,
           )
         }
       }
+
+      // Line segment below the dot extending across inter-row spacing and down the last card.
+      val bottomStartY = dotCenterY + dotRadius + gap
+      if (bottomStartY < size.height) {
+        drawLine(
+            color = lineColor,
+            start = Offset(centerX, bottomStartY),
+            end = Offset(centerX, size.height),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+      }
+
+      drawCircle(
+          color = dotColor,
+          radius = dotRadius,
+          center = Offset(centerX, dotCenterY),
+      )
     }
-    // Right: subject in bold and event type label, left-aligned in the remaining row space.
+
+    // Right: neutral outlined session card; inter-row spacing is applied below non-last cards.
+    val tileShape = RoundedCornerShape(Dimens.cornerMedium)
     Column(
-        modifier = Modifier.weight(WEIGHT_FULL),
-        horizontalAlignment = Alignment.Start,
+        modifier =
+            Modifier.weight(WEIGHT_FULL)
+                .padding(
+                    start = Spacing.small,
+                    bottom = if (isLast) Dimens.noPadding else Spacing.small,
+                )
+                .clip(tileShape)
+                .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+                .background(MaterialTheme.colorScheme.surfaceContainer, tileShape)
+                .border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, tileShape)
+                .padding(Spacing.medium),
         verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
     ) {
+      // Subject spans full card width, single line with ellipsis on overflow.
       Text(
           text = session.subject ?: stringResource(R.string.event_type_other),
           style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = contentColor,
+          fontWeight = FontWeight.SemiBold,
+          color = MaterialTheme.colorScheme.onSurface,
           textAlign = TextAlign.Start,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
           modifier = Modifier.testTag(DashboardContentTestTags.sessionSubject(index)),
       )
-      Text(
-          text = session.eventType.label(),
-          style = MaterialTheme.typography.labelSmall,
-          color = contentColor,
-          textAlign = TextAlign.Start,
-          modifier = Modifier.testTag(DashboardContentTestTags.sessionType(index)),
-      )
+      // Event type + optional location on the left; optional trailing slot anchored bottom-right.
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+      ) {
+        Column(
+            modifier = Modifier.weight(WEIGHT_FULL),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+        ) {
+          Text(
+              text = session.eventType.label(),
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Start,
+              modifier = Modifier.testTag(DashboardContentTestTags.sessionType(index)),
+          )
+          if (!session.location.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+            ) {
+              Icon(
+                  imageVector = Icons.Outlined.LocationOn,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(Dimens.iconSizeSmall),
+              )
+              Text(
+                  text = session.location,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.testTag(DashboardContentTestTags.sessionLocation(index)),
+              )
+            }
+          }
+        }
+        if (trailingContent != null) {
+          trailingContent()
+        }
+      }
     }
   }
 }

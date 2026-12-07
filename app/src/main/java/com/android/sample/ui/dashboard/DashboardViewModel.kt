@@ -20,6 +20,8 @@ import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
+import com.android.sample.model.profile.ProfileRepository
+import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.session.RingState
 import com.android.sample.model.session.StudyRingCalculator
 import com.android.sample.model.session.minuteTicks
@@ -31,6 +33,9 @@ import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.SubjectDecisions
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheet
+import com.android.sample.ui.groupsession.ParticipantsSheetController
 import java.time.Clock
 import java.time.Duration as JavaDuration
 import java.time.Instant
@@ -67,6 +72,7 @@ enum class DashboardViewModelError {
 data class DashboardUiState(
     val sessions: List<DashboardSession> = emptyList(),
     val currentSessions: List<CurrentSession> = emptyList(),
+    val participantsSheet: GroupSessionParticipantsSheet? = null,
     val isLoading: Boolean = true,
     val error: DashboardViewModelError? = null,
     val actionError: DashboardActionError? = null,
@@ -132,6 +138,7 @@ class DashboardViewModel(
     trackedSubjectRepository: TrackedSubjectRepository? = null,
     studyLogRepository: StudyLogRepository? = null,
     eventsRepository: EventsRepository? = null,
+    profileRepository: ProfileRepository? = null,
 ) : ViewModel() {
   private val trackedSubjectRepository: TrackedSubjectRepository =
       trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository()
@@ -139,6 +146,9 @@ class DashboardViewModel(
       studyLogRepository ?: StudyLogRepositoryProvider.getRepository()
   private val eventsRepository: EventsRepository =
       eventsRepository ?: EventsRepositoryProvider.getRepository()
+  private val profileRepository: ProfileRepository by lazy {
+    profileRepository ?: ProfileRepositoryProvider.getRepository()
+  }
   private val currentDate = MutableStateFlow(LocalDate.now(clock))
   private val retryRequest = MutableStateFlow(0L)
   private var latestEvents: List<Event> = emptyList()
@@ -155,6 +165,17 @@ class DashboardViewModel(
           )
       )
 
+  private val participantsController =
+      ParticipantsSheetController(
+          scope = viewModelScope,
+          profileRepositoryProvider = { this.profileRepository },
+          currentUserId = { observedStudentId },
+          findSession = { id ->
+            latestEvents.filterIsInstance<GroupSession>().firstOrNull { it.id == id }
+          },
+          onSheetChanged = { sheet -> _uiState.update { it.copy(participantsSheet = sheet) } },
+      )
+
   /** The observed sessions, loading state, and any error for the dashboard. */
   val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
@@ -166,6 +187,16 @@ class DashboardViewModel(
   /** Clears any active user action error state. */
   fun clearActionError() {
     _uiState.update { it.copy(actionError = null) }
+  }
+
+  /** Opens the participant roster sheet for the group session with [sessionId]. */
+  fun openParticipants(sessionId: String) {
+    participantsController.open(sessionId)
+  }
+
+  /** Closes the participant roster sheet. */
+  fun dismissParticipants() {
+    participantsController.dismiss()
   }
 
   /** Updates today's date if midnight has passed. */
@@ -397,6 +428,7 @@ class DashboardViewModel(
   private fun resetSignedOutState() {
     clearEvents()
     observedStudentId = null
+    participantsController.resetForAuthChange()
     _uiState.value =
         DashboardUiState(
             sessions = emptyList(),
@@ -413,6 +445,7 @@ class DashboardViewModel(
       clearEvents()
       observedStudentId = studentId
       resetBreakSettings()
+      participantsController.resetForAuthChange()
     }
     if (isRetry) {
       _uiState.update { it.copy(isLoading = true) }
@@ -554,6 +587,7 @@ class DashboardViewModel(
                 midnightDelay = calculateMidnightDelay(),
             )
           }
+          participantsController.refresh()
         },
         onFailure = { showLoadError() },
     )
@@ -569,8 +603,9 @@ class DashboardViewModel(
         subject = event.details.subject,
         eventType = event.details.type,
         location = event.details.location,
-        // Group sessions stay non-clickable until Event Details supports them (#325/#326).
-        isClickable = event !is GroupSession,
+        isClickable = true,
+        participantCount = (event as? GroupSession)?.memberIds?.size,
+        eventKind = if (event is GroupSession) EventKind.GROUP_SESSION else EventKind.PERSONAL,
     )
   }
 
@@ -740,6 +775,7 @@ class DashboardViewModelFactory(
     private val trackedSubjectRepository: TrackedSubjectRepository? = null,
     private val studyLogRepository: StudyLogRepository? = null,
     private val eventsRepository: EventsRepository? = null,
+    private val profileRepository: ProfileRepository? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == DashboardViewModel::class.java) {
@@ -756,6 +792,7 @@ class DashboardViewModelFactory(
             trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository(),
         studyLogRepository = studyLogRepository ?: StudyLogRepositoryProvider.getRepository(),
         eventsRepository = eventsRepository ?: EventsRepositoryProvider.getRepository(),
+        profileRepository = profileRepository,
     )
         as T
   }

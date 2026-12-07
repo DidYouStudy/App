@@ -40,8 +40,13 @@ object Dimens {
   val actionButtonWidth = 88.dp
   val groupSessionActionProgressSize = 20.dp
   val groupSessionCardElevation = 0.dp
-  val sessionTimeColumnWidth = 72.dp
-  val sessionTimeRangeColumnWidth = 120.dp
+
+  // Dashboard "Your day" timeline dimensions
+  val sessionTimelineTimeMinWidth = 44.dp
+  val sessionTimelineRailWidth = 12.dp
+  val sessionTimelineDotSize = 11.dp
+  val sessionTimelineLineWidth = 2.dp
+  val sessionTimelineDotGap = 2.dp
   val fabClearance = 88.dp
   val groupSessionViewSwitcherHeight = 48.dp
   val groupSessionViewSwitcherClearance = groupSessionViewSwitcherHeight + Spacing.large
@@ -81,8 +86,6 @@ object Dimens {
   val preferencesChoiceHeight = 40.dp
   val preferencesEventTypeChipWidth = 85.dp
 
-  // Height for group-session filter choices.
-  val filterChoiceButtonHeight = 48.dp
   val groupSessionFilterTypeChipWidth = 85.dp
   // Height for the group-session filter action.
   val filterActionButtonHeight = 56.dp

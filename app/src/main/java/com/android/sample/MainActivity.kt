@@ -224,10 +224,10 @@ fun DidYouStudyApp(
                     applicationViewModel::canNavigateTo,
                 )
               },
-              onEventCardClick = { eventId ->
+              onEventCardClick = { eventId, kind ->
                 navController.runIfCurrentEntry(entry) {
                   navigationActions.navigateIfAllowed(
-                      Screen.EventDetails(eventId),
+                      Screen.EventDetails(eventId, kind),
                       applicationViewModel::canNavigateTo,
                   )
                 }

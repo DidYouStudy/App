@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.sample.R
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheet
 import com.android.sample.ui.navigation.BottomNavigationMenu
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -73,8 +75,8 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = dashboardViewModel(),
     onEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
-    onEventCardClick: (String) -> Unit = { eventId ->
-      navigationActions?.navigateTo(Screen.EventDetails(eventId))
+    onEventCardClick: (String, EventKind) -> Unit = { eventId, kind ->
+      navigationActions?.navigateTo(Screen.EventDetails(eventId, kind))
     },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,6 +109,8 @@ fun DashboardScreen(
       onEndEvent = viewModel::endEvent,
       onToggleTask = viewModel::toggleTask,
       onActionErrorShown = viewModel::clearActionError,
+      onParticipantsClick = viewModel::openParticipants,
+      onDismissParticipants = viewModel::dismissParticipants,
       isOffline = isOffline,
   )
 }
@@ -136,14 +140,16 @@ fun DashboardScreen(
     navigationActions: NavigationActions? = null,
     onEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
-    onEventCardClick: (String) -> Unit = { eventId ->
-      navigationActions?.navigateTo(Screen.EventDetails(eventId))
+    onEventCardClick: (String, EventKind) -> Unit = { eventId, kind ->
+      navigationActions?.navigateTo(Screen.EventDetails(eventId, kind))
     },
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
     onActionErrorShown: () -> Unit = {},
+    onParticipantsClick: (String) -> Unit = {},
+    onDismissParticipants: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
 ) {
@@ -229,6 +235,7 @@ fun DashboardScreen(
                 currentSessions = uiState.currentSessions,
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
+                onParticipantsClick = onParticipantsClick,
                 onStatsCardClick = notImplemented,
                 onStartTracking = onStartTracking,
                 onPauseTracking = onPauseTracking,
@@ -239,6 +246,10 @@ fun DashboardScreen(
         }
       },
   )
+
+  uiState.participantsSheet?.let { sheet ->
+    GroupSessionParticipantsSheet(state = sheet, onDismiss = onDismissParticipants)
+  }
 
   pendingEndEventId?.let { eventId ->
     AlertDialog(
