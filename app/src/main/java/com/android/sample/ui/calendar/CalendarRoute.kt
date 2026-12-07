@@ -11,8 +11,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.Screen
+import com.android.sample.ui.sharedComponents.rememberIsOffline
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,9 +32,10 @@ fun CalendarRoute(
     viewModel: CalendarViewModel = calendarViewModel(),
     onAddEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onAddGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
-    onEventClick: (String) -> Unit = {},
+    onEventClick: (String, EventKind) -> Unit = { _, _ -> },
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
   // Wait until midnight to update today's date
@@ -60,5 +63,6 @@ fun CalendarRoute(
       onAddEventClick = onAddEventClick,
       onAddGroupSessionClick = onAddGroupSessionClick,
       onEventClick = onEventClick,
+      isOffline = isOffline,
   )
 }

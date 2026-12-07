@@ -22,8 +22,14 @@ import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.ProfilePictureRepository
+import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.dashboard.DashboardContentTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
@@ -67,8 +73,11 @@ class NotImplementedToastNavigationTest {
     AuthRepositoryProvider.setRepository(auth)
     PreferencesRepositoryProvider.setRepository(preferences)
     ProfileRepositoryProvider.setRepository(mock<ProfileRepository>())
+    ProfilePictureRepositoryProvider.setRepository(mock<ProfilePictureRepository>())
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
 
     composeRule.setContent { DidYouStudyApp() }
     composeRule.waitUntil(timeoutMillis = 5_000) { exists(DashboardContentTestTags.YOUR_DAY_CARD) }
@@ -80,27 +89,22 @@ class NotImplementedToastNavigationTest {
     AuthRepositoryProvider.setRepository(null)
     PreferencesRepositoryProvider.setRepository(null)
     ProfileRepositoryProvider.setRepository(null)
+    ProfilePictureRepositoryProvider.setRepository(null)
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
-  /** Dashboard stats card shows the toast (Your day card is no longer a placeholder). */
+  /** The stats card's "View more options" shows the toast (Your day is not a placeholder). */
   @Test
   fun dashboardCardsShowNotImplementedToast() {
     composeRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
     composeRule.waitForIdle()
     assertEquals(0, ShadowToast.shownToastCount())
 
-    tapAndExpectToast(DashboardContentTestTags.STATS_CARD, expectedCount = 1)
-  }
-
-  /** Profile picture and friends actions in Settings show the toast. */
-  @Test
-  fun settingsPlaceholderActionsShowNotImplementedToast() {
-    openSettings()
-
-    tapAndExpectToast(SettingsScreenTestTags.CHANGE_PROFILE_PICTURE_BUTTON, expectedCount = 1)
-    tapAndExpectToast(SettingsScreenTestTags.FRIENDS_BUTTON, expectedCount = 2)
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performScrollTo()
+    tapAndExpectToast(DashboardContentTestTags.STATS_MORE_OPTIONS, expectedCount = 1)
   }
 
   /** Adding study locations in Preferences (opened from Settings) shows the toast. */

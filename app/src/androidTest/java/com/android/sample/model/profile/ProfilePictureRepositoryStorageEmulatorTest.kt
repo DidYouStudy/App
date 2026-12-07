@@ -7,6 +7,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
@@ -111,6 +112,45 @@ class ProfilePictureRepositoryStorageEmulatorTest {
 
     val failure = result.exceptionOrNull() as ProfilePictureException
     assertEquals(ProfilePictureError.STORAGE_FAILURE, failure.error)
+  }
+
+  /** After two uploads both slots hold a file, and deleting removes both. */
+  @Test
+  fun delete_removesBothSlots() = runBlocking {
+    val first = timed { repository.uploadProfilePicture(uid, byteArrayOf(1, 2, 3), null) }
+    timed { repository.uploadProfilePicture(uid, byteArrayOf(4, 5, 6), first.getOrThrow()) }
+        .getOrThrow()
+
+    timed { repository.deleteProfilePictures(uid) }.getOrThrow()
+
+    assertMissing("a")
+    assertMissing("b")
+  }
+
+  /** A single upload leaves slot B empty; deleting succeeds, and so does deleting again. */
+  @Test
+  fun delete_withMissingFiles_succeeds() = runBlocking {
+    timed { repository.uploadProfilePicture(uid, byteArrayOf(1, 2, 3), null) }.getOrThrow()
+
+    timed { repository.deleteProfilePictures(uid) }.getOrThrow()
+    assertMissing("a")
+
+    timed { repository.deleteProfilePictures(uid) }.getOrThrow()
+  }
+
+  /** The rules refuse to delete someone else's pictures, which surfaces as STORAGE_FAILURE. */
+  @Test
+  fun delete_forAnotherUser_failsWithStorageFailure() = runBlocking {
+    val result = timed { repository.deleteProfilePictures("not-$uid") }
+
+    val failure = result.exceptionOrNull() as ProfilePictureException
+    assertEquals(ProfilePictureError.STORAGE_FAILURE, failure.error)
+  }
+
+  /** Asserts that the signed-in user's picture [slot] ("a" or "b") holds no file. */
+  private suspend fun assertMissing(slot: String) {
+    val failure = runCatching { timed { storedBytes(slot) } }.exceptionOrNull() as StorageException
+    assertEquals(StorageException.ERROR_OBJECT_NOT_FOUND, failure.errorCode)
   }
 
   /** Reads back the bytes stored in the signed-in user's picture [slot] ("a" or "b"). */

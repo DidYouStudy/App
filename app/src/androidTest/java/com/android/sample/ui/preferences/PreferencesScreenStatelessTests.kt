@@ -1,4 +1,5 @@
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.preferences.PreferencesScreenTestsUtils.assertSelected
 import com.android.sample.ui.preferences.PreferencesScreenTestsUtils.click
@@ -36,18 +38,25 @@ class PreferencesScreenStatelessTests {
       var session by remember { mutableStateOf(SessionLength.ONE_HOUR) }
       var breakDuration by remember { mutableStateOf(BreakDuration.TEN_MIN) }
       var breakFrequency by remember { mutableStateOf(BreakFrequency.EVERY_45_MIN) }
+      var trackedTypes by remember {
+        mutableStateOf(PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES)
+      }
 
       PreferenceScreenStateless(
           selectedStudyTimes = times.toList(),
           selectedSessionLength = session,
           selectedBreakDuration = breakDuration,
           selectedBreakFrequency = breakFrequency,
+          selectedTrackedEventTypes = trackedTypes,
           onImportClick = { importClicks++ },
           onAddLocationClick = { addLocationClicks++ },
           onStudyTimeToggle = { time -> times = if (time in times) times - time else times + time },
           onSessionLengthSelect = { session = it },
           onBreakDurationSelect = { breakDuration = it },
           onBreakFrequencySelect = { breakFrequency = it },
+          onTrackedEventTypeToggle = { type ->
+            trackedTypes = if (type in trackedTypes) trackedTypes - type else trackedTypes + type
+          },
           onSaveClick = { saveClicks++ },
       )
     }
@@ -74,6 +83,7 @@ class PreferencesScreenStatelessTests {
             Tags.SESSION_LENGTH_LABEL,
             Tags.BREAK_DURATION_LABEL,
             Tags.BREAK_FREQUENCY_LABEL,
+            Tags.TRACKED_EVENT_TYPES_LABEL,
         )
     labelsAndTexts.forEach { tag ->
       composeTestRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
@@ -116,6 +126,14 @@ class PreferencesScreenStatelessTests {
     composeTestRule.assertSelected(Tags.BREAK_FREQUENCY_45_MIN)
     assertNotSelected(Tags.BREAK_FREQUENCY_30_MIN)
     assertNotSelected(Tags.BREAK_FREQUENCY_1_HOUR)
+    // tracked event types: Study, Exercise, Lab, Project selected; Course, Exam, Other unselected
+    composeTestRule.assertSelected(Tags.TRACKED_EVENT_TYPE_STUDY)
+    assertNotSelected(Tags.TRACKED_EVENT_TYPE_COURSE)
+    composeTestRule.assertSelected(Tags.TRACKED_EVENT_TYPE_EXERCISE)
+    composeTestRule.assertSelected(Tags.TRACKED_EVENT_TYPE_LAB)
+    composeTestRule.assertSelected(Tags.TRACKED_EVENT_TYPE_PROJECT)
+    assertNotSelected(Tags.TRACKED_EVENT_TYPE_EXAM)
+    assertNotSelected(Tags.TRACKED_EVENT_TYPE_OTHER)
   }
 
   @Test

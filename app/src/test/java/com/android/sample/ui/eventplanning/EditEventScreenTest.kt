@@ -33,7 +33,11 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.FormContentTestTags
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -93,6 +97,7 @@ class EditEventScreenTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     currentUser.value = UserAccount("user-1", null, null, null)
     whenever(authRepository.currentUser).thenReturn(currentUser)
     whenever(eventsRepository.observeSubjects(any()))
@@ -109,17 +114,24 @@ class EditEventScreenTest {
 
   @After
   fun tearDown() {
+    TrackedSubjectRepositoryProvider.setRepository(null)
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel(): EventPlanningViewModel {
+  private fun createViewModel(
+      trackedSubjectRepository: TrackedSubjectRepository =
+          InMemoryTrackedSubjectRepository().apply {
+            runBlocking { saveDecisions("user-1", mapOf("Operating Systems" to false)) }
+          },
+  ): EventPlanningViewModel {
     val viewModel =
         EventPlanningViewModel(
-            authRepository,
-            eventsRepository,
-            campusLocationRepository,
-            groupSessionsRepository,
-            clock,
+            authRepository = authRepository,
+            eventsRepository = eventsRepository,
+            campusLocationRepository = campusLocationRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = clock,
+            trackedSubjectRepository = trackedSubjectRepository,
         )
     testDispatcher.scheduler.advanceUntilIdle()
     return viewModel
@@ -243,6 +255,27 @@ class EditEventScreenTest {
     composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
     composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).assertIsNotEnabled()
     composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON_PROGRESS).assertIsDisplayed()
+  }
+
+  @Test
+  fun editStatelessGroupSessionOfflineDisablesSaveAndDeleteAndShowsOfflineMessage() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    setEditStatelessScreen(
+        uiState =
+            EventPlanningUiState(
+                eventKind = EventKind.GROUP_SESSION,
+                isEditing = true,
+                isOffline = true,
+            ),
+        onDeleteClick = {},
+    )
+
+    composeTestRule
+        .onNodeWithTag(Tags.OFFLINE_MESSAGE)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.event_planning_offline_message))
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).assertIsNotEnabled()
   }
 
   @Test
@@ -721,5 +754,42 @@ class EditEventScreenTest {
     }
     finishPendingComposeAndViewModelWork()
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
+  }
+
+  /**
+   * Editing an event to an unseen subject shows the tracking dialog and declining completes save.
+   */
+  @Test
+  fun editEventWithUnseenSubject_opensTrackSubjectDialogAndDeclineCompletesNavigation() {
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepository = trackedRepo)
+    var eventSaved = false
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = { eventSaved = true },
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    viewModel.setSubject("Compilers")
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertFalse(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_TITLE)
+        .assertTextContains("Compilers", substring = true)
+
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DECLINE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertTrue(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertDoesNotExist()
   }
 }

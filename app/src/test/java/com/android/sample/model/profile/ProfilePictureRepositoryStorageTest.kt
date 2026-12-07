@@ -12,6 +12,8 @@ import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.StorageReference
 import com.google.firebase.storage.UploadTask
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -150,6 +152,23 @@ class ProfilePictureRepositoryStorageTest {
     }
   }
 
+  // Cancelling the caller also cancels the running upload, which await() alone would not do.
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun uploadProfilePicture_cancelledWhileUploading_cancelsTheUploadTask() = runTest {
+    // Never completes, so the repository stays suspended on it.
+    val pendingUpload = mock(UploadTask::class.java)
+    stubUpload(pendingUpload)
+    val job = launch { repository.uploadProfilePicture("user123", bytes, null) }
+    testScheduler.runCurrent()
+    verify(pendingUpload, never()).cancel()
+
+    job.cancel()
+    testScheduler.runCurrent()
+
+    verify(pendingUpload).cancel()
+  }
+
   // Without a current picture, the first slot is used.
   @Test
   fun uploadProfilePicture_withoutCurrentUrl_usesSlotA() = runTest {
@@ -256,6 +275,112 @@ class ProfilePictureRepositoryStorageTest {
     verify(picture, never()).putBytes(any(), any())
   }
 
+  // Both slots are deleted, so no older picture stays behind.
+  @Test
+  fun deleteProfilePictures_deletesBothSlots() = runTest {
+    stubDelete(picture)
+    stubDelete(pictureB)
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertTrue(result.isSuccess)
+    verify(picture).delete()
+    verify(pictureB).delete()
+  }
+
+  // A user with a single upload has no second file: the first is deleted and there is no error.
+  @Test
+  fun deleteProfilePictures_secondFileMissing_succeeds() = runTest {
+    stubDelete(picture)
+    stubDelete(pictureB, storageFailure(StorageException.ERROR_OBJECT_NOT_FOUND))
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertTrue(result.isSuccess)
+    verify(picture).delete()
+  }
+
+  // A missing first file (e.g. on a retry after it was deleted) must not skip the second slot.
+  @Test
+  fun deleteProfilePictures_firstFileMissing_stillDeletesSecondSlot() = runTest {
+    stubDelete(picture, storageFailure(StorageException.ERROR_OBJECT_NOT_FOUND))
+    stubDelete(pictureB)
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertTrue(result.isSuccess)
+    verify(pictureB).delete()
+  }
+
+  // Any other Storage failure stops the deletion and becomes STORAGE_FAILURE with its cause.
+  @Test
+  fun deleteProfilePictures_mapsStorageFailureAndStops() = runTest {
+    val cause = storageFailure(StorageException.ERROR_NOT_AUTHORIZED)
+    stubDelete(picture, cause)
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertEquals(ProfilePictureError.STORAGE_FAILURE, error(result).error)
+    assertSame(cause, error(result).cause)
+    verify(pictureB, never()).delete()
+  }
+
+  // A failure on the second slot is reported even though the first one was deleted.
+  @Test
+  fun deleteProfilePictures_failureOnSecondSlot_fails() = runTest {
+    stubDelete(picture)
+    stubDelete(pictureB, storageFailure(StorageException.ERROR_RETRY_LIMIT_EXCEEDED))
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertEquals(ProfilePictureError.STORAGE_FAILURE, error(result).error)
+  }
+
+  // A non-Storage failure becomes UNKNOWN.
+  @Test
+  fun deleteProfilePictures_mapsUnexpectedFailureToUnknown() = runTest {
+    stubDelete(picture, IllegalStateException("boom"))
+
+    val result = repository.deleteProfilePictures("user123")
+
+    assertEquals(ProfilePictureError.UNKNOWN, error(result).error)
+  }
+
+  // Invalid ids are rejected before touching Storage.
+  @Test
+  fun deleteProfilePictures_rejectsInvalidUserId() = runTest {
+    listOf("", "   ", "a/b").forEach { userId ->
+      val result = repository.deleteProfilePictures(userId)
+
+      assertEquals(ProfilePictureError.INVALID_USER_ID, error(result).error)
+    }
+    verify(storage, never()).reference
+  }
+
+  // Cancellation is rethrown instead of being turned into a failed Result.
+  @Test
+  fun deleteProfilePictures_rethrowsCancellation() {
+    stubDelete(picture, CancellationException("cancelled"))
+
+    assertThrows(CancellationException::class.java) {
+      runBlocking { repository.deleteProfilePictures("user123") }
+    }
+  }
+
+  /** Makes `delete` on [target] succeed, or fail with [failure] when one is given. */
+  private fun stubDelete(target: StorageReference, failure: Exception? = null) {
+    val task: Task<Void> =
+        if (failure == null) Tasks.forResult(null) else Tasks.forException(failure)
+    `when`(target.delete()).thenReturn(task)
+  }
+
+  /** A [StorageException] reporting [errorCode]. */
+  private fun storageFailure(errorCode: Int): StorageException {
+    val exception = mock(StorageException::class.java)
+    `when`(exception.errorCode).thenReturn(errorCode)
+    return exception
+  }
+
   /** A real-format download URL for the user's picture in the given [slot] ("a" or "b"). */
   private fun urlInSlot(slot: String) = storageUrl("user123_$slot.jpg")
 
@@ -277,7 +402,7 @@ class ProfilePictureRepositoryStorageTest {
   }
 
   /** Returns the [ProfilePictureException] of a failed [result], failing the test otherwise. */
-  private fun error(result: Result<String>): ProfilePictureException {
+  private fun error(result: Result<*>): ProfilePictureException {
     assertTrue(result.isFailure)
     return result.exceptionOrNull() as ProfilePictureException
   }

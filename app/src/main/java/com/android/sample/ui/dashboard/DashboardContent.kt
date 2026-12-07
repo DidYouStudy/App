@@ -1,8 +1,10 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.dashboard
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,36 +12,71 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.RingState
+import com.android.sample.model.subject.SubjectPriority
+import com.android.sample.ui.sharedComponents.TaskCheckRow
 import com.android.sample.ui.theme.CardTitleTextStyle
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
@@ -47,6 +84,18 @@ import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
 import com.android.sample.ui.theme.onColor
+import java.time.Duration
+import java.time.Instant
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+private const val TRACKING_TOGGLE_COOLDOWN_MS = 600L
+private const val WEIGHT_FULL = 1f
+private const val PREVIEW_STUDY_PROGRESS = 0.4f
+private const val PREVIEW_BREAK_PROGRESS = 0.7f
+private const val PREVIEW_UNTRACKED_PROGRESS = 0.5f
+private const val PREVIEW_OVERTIME_PROGRESS = 1.0f
 
 /**
  * One planned study slot shown in 'Your day' (display model with preformatted times, not a domain
@@ -66,67 +115,73 @@ data class DashboardSession(
     get() = "$startTime - $endTime"
 }
 
-/** Placeholder-friendly stats; null values are shown as an em dash. */
+/**
+ * Placeholder-friendly stats; null values are shown as an em dash.
+ *
+ * [focusScoreProgress] is the focus score from 0 to 1, used to fill the ring.
+ */
 data class DashboardStats(
     val averageDailyStudyTime: String? = null,
     val totalSessions: String? = null,
     val averageFocusDuration: String? = null,
+    val focusScorePercent: String? = null,
+    val focusScoreProgress: Float? = null,
 )
 
-/** Test tags for the dashboard content, shared by the UI and its tests. */
-object DashboardContentTestTags {
-  const val CONTENT = "dashboard_content"
-  const val YOUR_DAY_CARD = "dashboard_yourDayCard"
-  const val YOUR_DAY_TITLE = "dashboard_yourDayTitle"
-  const val EMPTY_DAY = "dashboard_emptyDay"
-  const val STATS_CARD = "dashboard_statsCard"
-  const val STATS_TITLE = "dashboard_statsTitle"
-  const val ADD_BUTTON = "dashboard_addButton"
-  const val FAB_MENU_EVENT_BUTTON = "dashboard_fabMenuEventButton"
-  const val FAB_MENU_GROUP_SESSION_BUTTON = "dashboard_fabMenuGroupSessionButton"
-  const val STAT_AVERAGE_DAILY = "dashboard_statAverageDaily"
-  const val STAT_TOTAL_SESSIONS = "dashboard_statTotalSessions"
-  const val STAT_AVERAGE_FOCUS = "dashboard_statAverageFocus"
-  const val STATS_HINT = "dashboard_statsHint"
-  const val LOADING_INDICATOR = "dashboard_loadingIndicator"
-  const val ERROR_CONTAINER = "dashboard_errorContainer"
-  const val ERROR_TEXT = "dashboard_errorText"
-  const val RETRY_BUTTON = "dashboard_retryButton"
-
-  /**
-   * Tag of the session row at [index], one per row, so tests can target and order individual rows.
-   */
-  fun sessionItem(index: Int) = "dashboard_sessionItem_$index"
-
-  /** Tag for the time range text within the session row at [index]. */
-  fun sessionTime(index: Int) = "dashboard_sessionTime_$index"
-
-  /** Tag for the optional location text within the session row at [index]. */
-  fun sessionLocation(index: Int) = "dashboard_sessionLocation_$index"
-
-  /** Tag for the subject text within the session row at [index]. */
-  fun sessionSubject(index: Int) = "dashboard_sessionSubject_$index"
-
-  /** Tag for the event type label within the session row at [index]. */
-  fun sessionType(index: Int) = "dashboard_sessionType_$index"
+/** Formats a duration as hours and minutes, dropping seconds and a zero hour or minute part. */
+@Composable
+internal fun formatStatDuration(duration: Duration): String {
+  val hours = duration.toHours().toInt()
+  val minutes = (duration.toMinutes() % Duration.ofHours(1).toMinutes()).toInt()
+  return when {
+    hours == 0 -> stringResource(R.string.dashboard_stat_duration_minutes, minutes)
+    minutes == 0 -> stringResource(R.string.dashboard_stat_duration_hours, hours)
+    else -> stringResource(R.string.dashboard_stat_duration_hours_minutes, hours, minutes)
+  }
 }
 
+/** Turns weekly or per-subject values into the localized texts shown in the stats card. */
+@Composable
+internal fun DashboardStatsValues.toDisplayStats(): DashboardStats =
+    DashboardStats(
+        averageDailyStudyTime = averageDailyStudyTime?.let { formatStatDuration(it) },
+        totalSessions =
+            totalSessions?.let { pluralStringResource(R.plurals.dashboard_stat_sessions, it, it) },
+        averageFocusDuration = averageFocusDuration?.let { formatStatDuration(it) },
+        focusScorePercent =
+            focusScorePercent?.let { stringResource(R.string.dashboard_stat_percent, it) },
+        focusScoreProgress = focusScorePercent?.let { it / FULL_SCORE_PERCENT },
+    )
+
 /**
- * Displays today's planned sessions and study statistics.
+ * Displays today's planned sessions, active current event and a card of weekly or per-subject study
+ * statistics.
  *
  * @param sessions Sessions planned for today, in display order.
  * @param modifier Modifier applied to the scrollable content column.
- * @param stats Study statistics shown in the stats card.
+ * @param currentSessions Active current events covering the current time.
+ * @param stats Weekly statistics shown in the stats card when no subject is selected.
  * @param onEventCardClick Called when the user taps an event card.
- * @param onStatsCardClick Called when the user taps the stats card.
+ * @param onMoreStatsClick Called when the user taps "View More Options" in the stats card.
+ * @param subjectStats Tracked subjects that can be selected in the stats card.
+ * @param onStartTracking Called when the user taps 'Start tracking time'.
+ * @param onPauseTracking Called when the user taps 'Pause tracking time'.
+ * @param onEndEvent Called when the user confirms ending an event.
+ * @param onToggleTask Called when a task completion checkbox is toggled.
  */
 @Composable
 fun DashboardContent(
     sessions: List<DashboardSession>,
     modifier: Modifier = Modifier,
+    currentSessions: List<CurrentSession> = emptyList(),
     stats: DashboardStats = DashboardStats(),
     onEventCardClick: (String) -> Unit = {},
-    onStatsCardClick: () -> Unit = {},
+    onMoreStatsClick: () -> Unit = {},
+    subjectStats: List<DashboardSubjectStat> = emptyList(),
+    onStartTracking: (String) -> Unit = {},
+    onPauseTracking: (String) -> Unit = {},
+    onEndEvent: (String) -> Unit = {},
+    onToggleTask: (String, Int) -> Unit = { _, _ -> },
 ) {
   Column(
       modifier =
@@ -140,8 +195,437 @@ fun DashboardContent(
               .testTag(DashboardContentTestTags.CONTENT),
       verticalArrangement = Arrangement.spacedBy(Spacing.large),
   ) {
+    if (currentSessions.isNotEmpty()) {
+      DashboardCurrentEventSection(
+          currentSessions = currentSessions,
+          onCardClick = onEventCardClick,
+          onStartTracking = onStartTracking,
+          onPauseTracking = onPauseTracking,
+          onEndEvent = onEndEvent,
+          onToggleTask = onToggleTask,
+      )
+    }
     DashboardDayCard(sessions, onEventCardClick = onEventCardClick)
-    DashboardStatsCard(stats, onClick = onStatsCardClick)
+    DashboardStatsCard(
+        stats = stats,
+        subjectStats = subjectStats,
+        onMoreClick = onMoreStatsClick,
+    )
+  }
+}
+
+/** Outer card section containing the "Current event" header and inner swipeable cards. */
+@Composable
+private fun DashboardCurrentEventSection(
+    currentSessions: List<CurrentSession>,
+    modifier: Modifier = Modifier,
+    onCardClick: (String) -> Unit = {},
+    onStartTracking: (String) -> Unit = {},
+    onPauseTracking: (String) -> Unit = {},
+    onEndEvent: (String) -> Unit = {},
+    onToggleTask: (String, Int) -> Unit = { _, _ -> },
+) {
+  val outerShape = RoundedCornerShape(Dimens.cornerLarge)
+  Column(
+      modifier =
+          modifier
+              .fillMaxWidth()
+              .background(MaterialTheme.colorScheme.surfaceContainerLowest, outerShape)
+              .border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, outerShape)
+              .padding(Spacing.large)
+              .testTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION),
+      verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+  ) {
+    Text(
+        text = stringResource(R.string.dashboard_current_event),
+        style = CardTitleTextStyle,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.testTag(DashboardContentTestTags.CURRENT_EVENT_TITLE),
+    )
+
+    val pagerState = rememberPagerState(pageCount = { currentSessions.size })
+    HorizontalPager(
+        state = pagerState,
+        key = { page -> currentSessions[page].session.id.ifEmpty { page } },
+        modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.CURRENT_EVENT_PAGER),
+    ) { page ->
+      val session = currentSessions[page]
+      CurrentSessionCard(
+          currentSession = session,
+          modifier = Modifier.testTag(DashboardContentTestTags.currentEventCard(page)),
+          onCardClick =
+              if (session.session.isClickable) ({ onCardClick(session.session.id) }) else null,
+          onStartTracking = { onStartTracking(session.session.id) },
+          onPauseTracking = { onPauseTracking(session.session.id) },
+          onEndEvent = { onEndEvent(session.session.id) },
+          onToggleTask = { taskIdx -> onToggleTask(session.session.id, taskIdx) },
+      )
+    }
+
+    if (currentSessions.size > 1) {
+      PagerIndicator(
+          pageCount = currentSessions.size,
+          currentPage = pagerState.currentPage,
+          modifier =
+              Modifier.align(Alignment.CenterHorizontally)
+                  .testTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR),
+      )
+    }
+  }
+}
+
+/** Page indicator dots for the current session carousel. */
+@Composable
+private fun PagerIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+  Row(
+      modifier = modifier,
+      horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    repeat(pageCount) { page ->
+      val isSelected = page == currentPage
+      Box(
+          modifier =
+              Modifier.size(
+                      if (isSelected) Dimens.pagerIndicatorActiveDotSize
+                      else Dimens.pagerIndicatorInactiveDotSize
+                  )
+                  .clip(CircleShape)
+                  .background(
+                      if (isSelected) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.outlineVariant
+                  )
+                  .semantics { selected = isSelected }
+      )
+    }
+  }
+}
+
+/**
+ * Displays one active Current Event inner card with surfaceBright background, ring, controls, and
+ * tasks.
+ */
+@Composable
+fun CurrentSessionCard(
+    currentSession: CurrentSession,
+    modifier: Modifier = Modifier,
+    onCardClick: (() -> Unit)? = null,
+    onStartTracking: () -> Unit = {},
+    onPauseTracking: () -> Unit = {},
+    onEndEvent: () -> Unit = {},
+    onToggleTask: (Int) -> Unit = {},
+) {
+  val cardShape = RoundedCornerShape(Dimens.cornerMedium)
+
+  // Synchronized ticker for both ring timer and remaining session duration
+  var now by remember { mutableStateOf(Instant.now()) }
+  var isTrackingToggleCoolingDown by remember(currentSession.session.id) { mutableStateOf(false) }
+
+  LaunchedEffect(currentSession.ring.sessionEndsAt, currentSession.ring.segmentEndsAt) {
+    while (isActive) {
+      now = Instant.now()
+      delay(1.seconds)
+    }
+  }
+
+  LaunchedEffect(isTrackingToggleCoolingDown) {
+    if (isTrackingToggleCoolingDown) {
+      delay(TRACKING_TOGGLE_COOLDOWN_MS)
+      isTrackingToggleCoolingDown = false
+    }
+  }
+
+  val liveSessionRemaining =
+      Duration.between(now, currentSession.ring.sessionEndsAt).coerceAtLeast(Duration.ZERO)
+
+  Box(
+      modifier =
+          modifier
+              .fillMaxWidth()
+              .clip(cardShape)
+              .then(
+                  if (onCardClick != null) Modifier.clickable(onClick = onCardClick) else Modifier
+              )
+  ) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceBright, cardShape)
+                .border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, cardShape)
+                .padding(Spacing.large)
+                .testTag(DashboardContentTestTags.CURRENT_EVENT_CARD),
+        verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      CurrentSessionHeader(session = currentSession.session)
+
+      CurrentSessionRing(
+          ring = currentSession.ring,
+          eventType = currentSession.session.eventType,
+          isRecording = currentSession.isRecording,
+          intervals = currentSession.intervals,
+          now = now,
+          canRecord = currentSession.canRecord,
+          modifier = Modifier.padding(vertical = Spacing.small),
+      )
+
+      CurrentSessionRemainingText(
+          isOvertime = currentSession.ring.isOvertime,
+          liveSessionRemaining = liveSessionRemaining,
+      )
+
+      CurrentSessionControls(
+          currentSession = currentSession,
+          isTrackingToggleCoolingDown = isTrackingToggleCoolingDown,
+          onStartTracking = {
+            isTrackingToggleCoolingDown = true
+            onStartTracking()
+          },
+          onPauseTracking = {
+            isTrackingToggleCoolingDown = true
+            onPauseTracking()
+          },
+          onEndEvent = onEndEvent,
+      )
+
+      if (!currentSession.canRecord && currentSession.session.isClickable) {
+        Text(
+            text = stringResource(R.string.dashboard_untracked_helper),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT),
+        )
+      }
+
+      if (currentSession.tasks.isNotEmpty()) {
+        CurrentSessionTasksSection(
+            tasks = currentSession.tasks,
+            onToggleTask = onToggleTask,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the subject, event type, and optional location in the current-session card header. */
+@Composable
+private fun CurrentSessionHeader(session: DashboardSession) {
+  Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+      verticalAlignment = Alignment.Top,
+  ) {
+    Column(
+        modifier = Modifier.weight(WEIGHT_FULL),
+        verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+    ) {
+      Text(
+          text = session.subject ?: stringResource(R.string.event_type_other),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+      )
+      Text(
+          text = session.eventType.label(),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    if (!session.location.isNullOrBlank()) {
+      Row(
+          modifier = Modifier.weight(WEIGHT_FULL, fill = false),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
+      ) {
+        Icon(
+            imageVector = Icons.Outlined.LocationOn,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Dimens.iconSizeSmall),
+        )
+        Text(
+            text = session.location,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the remaining session duration or Overtime label below the ring. */
+@Composable
+private fun CurrentSessionRemainingText(
+    isOvertime: Boolean,
+    liveSessionRemaining: Duration,
+) {
+  val context = LocalContext.current
+  val remainingText =
+      if (isOvertime) {
+        stringResource(R.string.dashboard_overtime)
+      } else {
+        val formattedTime = formatDuration(liveSessionRemaining, context)
+        "$formattedTime ${stringResource(R.string.dashboard_until_session_ends)}"
+      }
+  Text(
+      text = remainingText,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = FontWeight.Medium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      textAlign = TextAlign.Center,
+  )
+}
+
+/** Displays wrapping tracking and end-event control buttons for personal current sessions. */
+@Composable
+private fun CurrentSessionControls(
+    currentSession: CurrentSession,
+    isTrackingToggleCoolingDown: Boolean,
+    onStartTracking: () -> Unit,
+    onPauseTracking: () -> Unit,
+    onEndEvent: () -> Unit,
+) {
+  val canEndEvent = currentSession.session.isClickable
+  if (!currentSession.canRecord && !canEndEvent) return
+
+  FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
+      verticalArrangement = Arrangement.spacedBy(Spacing.small),
+  ) {
+    if (currentSession.canRecord) {
+      TrackingToggleButton(
+          isRecording = currentSession.isRecording,
+          isBlockedByOtherRunning = currentSession.isBlockedByOtherRunning,
+          isCoolingDown = isTrackingToggleCoolingDown,
+          onStartTracking = onStartTracking,
+          onPauseTracking = onPauseTracking,
+      )
+    }
+    if (canEndEvent) {
+      Button(
+          onClick = onEndEvent,
+          colors =
+              ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.error,
+                  contentColor = MaterialTheme.colorScheme.onError,
+              ),
+          shape = CircleShape,
+          contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+          modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_BUTTON),
+      ) {
+        Text(
+            text = stringResource(R.string.dashboard_end_event),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+        )
+      }
+    }
+  }
+}
+
+/** Displays the Start or Pause time-tracking button with double-tap cooldown protection. */
+@Composable
+private fun TrackingToggleButton(
+    isRecording: Boolean,
+    isBlockedByOtherRunning: Boolean,
+    isCoolingDown: Boolean,
+    onStartTracking: () -> Unit,
+    onPauseTracking: () -> Unit,
+) {
+  if (isRecording) {
+    Button(
+        onClick = { if (!isCoolingDown) onPauseTracking() },
+        enabled = !isCoolingDown,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+            ),
+        shape = RoundedCornerShape(Dimens.cornerMedium),
+        contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+        modifier = Modifier.testTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.Default.Pause,
+          contentDescription = null,
+          modifier = Modifier.size(Dimens.iconSizeSmall),
+      )
+      Spacer(modifier = Modifier.width(Spacing.extraSmall))
+      Text(
+          text = stringResource(R.string.dashboard_pause_tracking_time),
+          style = MaterialTheme.typography.labelLarge,
+          textAlign = TextAlign.Center,
+      )
+    }
+  } else {
+    Button(
+        onClick = { if (!isCoolingDown) onStartTracking() },
+        enabled = !isBlockedByOtherRunning && !isCoolingDown,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = Spacing.medium, vertical = Spacing.small),
+        modifier = Modifier.testTag(DashboardContentTestTags.START_TRACKING_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.Default.PlayArrow,
+          contentDescription = null,
+          modifier = Modifier.size(Dimens.iconSizeSmall),
+      )
+      Spacer(modifier = Modifier.width(Spacing.extraSmall))
+      Text(
+          text = stringResource(R.string.dashboard_start_tracking_time),
+          style = MaterialTheme.typography.labelLarge,
+          textAlign = TextAlign.Center,
+      )
+    }
+  }
+}
+
+/** Displays the scrollable task checklist section on a current-session card. */
+@Composable
+private fun CurrentSessionTasksSection(
+    tasks: List<EventTask>,
+    onToggleTask: (Int) -> Unit,
+) {
+  Column(
+      modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.TASKS_CONTAINER),
+      verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+      horizontalAlignment = Alignment.Start,
+  ) {
+    Text(
+        text = stringResource(R.string.dashboard_tasks_title),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(max = Dimens.currentSessionTasksMaxHeight)
+                .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
+    ) {
+      tasks.forEachIndexed { index, task ->
+        TaskCheckRow(
+            text = task.text,
+            isCompleted = task.isCompleted,
+            onToggle = { onToggleTask(index) },
+            checkboxTag = DashboardContentTestTags.taskCheckbox(index),
+            modifier = Modifier.testTag(DashboardContentTestTags.taskItem(index)),
+        )
+      }
+    }
   }
 }
 
@@ -152,19 +636,8 @@ private fun DashboardDayCard(
     modifier: Modifier = Modifier,
     onEventCardClick: (String) -> Unit = {},
 ) {
-  DashboardCard(
-      testTag = DashboardContentTestTags.YOUR_DAY_CARD,
-      clickLabel = stringResource(R.string.dashboard_your_day),
-      onClick = null,
-      modifier = modifier,
-  ) {
-    Text(
-        text = stringResource(R.string.dashboard_your_day),
-        style = CardTitleTextStyle,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.testTag(DashboardContentTestTags.YOUR_DAY_TITLE),
-    )
+  DashboardCard(testTag = DashboardContentTestTags.YOUR_DAY_CARD, modifier = modifier) {
+    DashboardCardTitle(R.string.dashboard_your_day, DashboardContentTestTags.YOUR_DAY_TITLE)
     // Empty day: a centred message instead of session rows.
     if (sessions.isEmpty()) {
       Text(
@@ -190,49 +663,48 @@ private fun DashboardDayCard(
 }
 
 /**
- * Applies the shared dashboard card surface and content spacing, and makes the whole card tappable
- * when [onClick] is provided.
- *
- * The tap target is a separate layer drawn over the content rather than a `clickable` on the
- * column: `clickable` merges every descendant into one accessibility node, which would make
- * TalkBack read the whole card (every session row) as a single button and hide the inner nodes.
+ * Applies the shared dashboard card surface and content spacing. Elements inside the card handle
+ * their own clicks.
  *
  * @param testTag Tag applied to the card container.
- * @param clickLabel Accessibility label announced for the card's tap target.
- * @param onClick Called when the user taps anywhere on the card, or null if individual elements
- *   handle their own clicks.
  */
 @Composable
 private fun DashboardCard(
     testTag: String,
-    clickLabel: String,
-    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(Spacing.medium),
     content: @Composable ColumnScope.() -> Unit,
 ) {
   val cardShape = RoundedCornerShape(Dimens.cornerLarge)
-  Box(modifier = modifier.fillMaxWidth().testTag(testTag)) {
-    Column(
-        modifier =
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest, cardShape)
-                .border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, cardShape)
-                .padding(Spacing.large),
-        verticalArrangement = verticalArrangement,
-        content = content,
-    )
-    if (onClick != null) {
-      // Tap layer over the content; clipped so the ripple follows the rounded corners.
-      Box(
-          modifier =
-              Modifier.matchParentSize().clip(cardShape).clickable(onClick = onClick).semantics {
-                contentDescription = clickLabel
-              },
-      )
-    }
-  }
+  Column(
+      modifier =
+          modifier
+              .fillMaxWidth()
+              .testTag(testTag)
+              .background(MaterialTheme.colorScheme.surfaceContainerLowest, cardShape)
+              .border(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant, cardShape)
+              .padding(Spacing.large),
+      verticalArrangement = verticalArrangement,
+      content = content,
+  )
 }
+
+/** Displays the title of a dashboard card. */
+@Composable
+private fun DashboardCardTitle(@StringRes title: Int, testTag: String) {
+  Text(
+      text = stringResource(title),
+      style = CardTitleTextStyle,
+      fontWeight = FontWeight.SemiBold,
+      color = MaterialTheme.colorScheme.onSurface,
+      modifier = Modifier.testTag(testTag),
+  )
+}
+
+/** Returns the value, or the localized em dash when it is missing. */
+@Composable
+private fun String?.orEmptyValue(): String =
+    this ?: stringResource(R.string.dashboard_stat_empty_value)
 
 /** Shows one planned session with its time range, location, subject, and event type. */
 @Composable
@@ -292,7 +764,7 @@ private fun DashboardSessionRow(
     }
     // Right: subject in bold and event type label, left-aligned in the remaining row space.
     Column(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(WEIGHT_FULL),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
     ) {
@@ -315,69 +787,291 @@ private fun DashboardSessionRow(
   }
 }
 
-/** Displays the dashboard's study statistics and placeholder hint. */
+/**
+ * Displays the study statistics card. A dropdown switches between the whole week and one tracked
+ * subject; "View More Options" leads to the detailed statistics.
+ *
+ * The week is shown by default, and again if the selected subject stops being tracked; the
+ * selection is then forgotten, even if the subject is tracked again later.
+ *
+ * @param stats Statistics of the whole week.
+ * @param subjectStats Tracked subjects offered by the dropdown.
+ * @param onMoreClick Called when the user taps "View More Options".
+ * @param modifier Modifier applied to the card.
+ * @param initialSelectedSubject Subject selected when the card first appears, or null for the week.
+ */
 @Composable
 private fun DashboardStatsCard(
     stats: DashboardStats,
-    onClick: () -> Unit,
+    subjectStats: List<DashboardSubjectStat>,
+    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    initialSelectedSubject: String? = null,
 ) {
-  val emptyValue = stringResource(R.string.dashboard_stat_empty_value)
+  var selectedSubject by rememberSaveable { mutableStateOf(initialSelectedSubject) }
+  val selected = subjectStats.firstOrNull { it.subject == selectedSubject }
+  // Forget a subject that is no longer tracked, so tracking it again does not bring it back.
+  LaunchedEffect(selected, selectedSubject) { if (selected == null) selectedSubject = null }
   DashboardCard(
       testTag = DashboardContentTestTags.STATS_CARD,
-      clickLabel = stringResource(R.string.dashboard_your_stats),
-      onClick = onClick,
       modifier = modifier,
       verticalArrangement = Arrangement.spacedBy(Spacing.large),
   ) {
-    Text(
-        text = stringResource(R.string.dashboard_your_stats),
-        style = CardTitleTextStyle,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.testTag(DashboardContentTestTags.STATS_TITLE),
-    )
-    // Top: two tiles side by side; intrinsic height keeps them equally tall.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      DashboardCardTitle(R.string.dashboard_your_stats, DashboardContentTestTags.STATS_TITLE)
+      Box(modifier = Modifier.weight(WEIGHT_FULL), contentAlignment = Alignment.CenterEnd) {
+        DashboardStatsSelector(
+            selectedSubject = selected?.subject,
+            subjects = subjectStats.map { it.subject },
+            onSelect = { selectedSubject = it },
+        )
+      }
+    }
+    if (selected == null) {
+      DashboardWeekStats(stats)
+    } else {
+      DashboardSubjectStats(selected)
+    }
+    FilledTonalButton(
+        onClick = onMoreClick,
+        modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.STATS_MORE_OPTIONS),
+    ) {
+      Text(text = stringResource(R.string.dashboard_stats_more_options))
+      Icon(
+          imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+          contentDescription = null,
+          modifier = Modifier.padding(start = Spacing.small).size(Dimens.iconSizeSmall),
+      )
+    }
+  }
+}
+
+/**
+ * Dropdown choosing which statistics the card shows.
+ *
+ * @param selectedSubject The subject shown, or null for the whole week.
+ * @param subjects Tracked subjects offered below the week option.
+ * @param onSelect Called with the chosen subject, or null for the whole week.
+ */
+@Composable
+private fun DashboardStatsSelector(
+    selectedSubject: String?,
+    subjects: List<String>,
+    onSelect: (String?) -> Unit,
+) {
+  var expanded by remember { mutableStateOf(false) }
+  val weekLabel = stringResource(R.string.dashboard_stats_general)
+  Box {
+    FilledTonalButton(
+        onClick = { expanded = true },
+        modifier = Modifier.testTag(DashboardContentTestTags.STATS_SELECTOR),
+    ) {
+      Text(
+          text = selectedSubject ?: weekLabel,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(WEIGHT_FULL, fill = false),
+      )
+      Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null)
+    }
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+      val select: (String?) -> Unit = {
+        expanded = false
+        onSelect(it)
+      }
+      DashboardStatsOption(weekLabel, DashboardContentTestTags.STATS_OPTION_WEEK) { select(null) }
+      subjects.forEachIndexed { index, subject ->
+        DashboardStatsOption(subject, DashboardContentTestTags.statsSubjectOption(index)) {
+          select(subject)
+        }
+      }
+    }
+  }
+}
+
+/** One entry of the statistics dropdown. */
+@Composable
+private fun DashboardStatsOption(label: String, testTag: String, onClick: () -> Unit) {
+  DropdownMenuItem(
+      text = { Text(label) },
+      onClick = onClick,
+      modifier = Modifier.testTag(testTag),
+  )
+}
+
+/** Displays the statistic tiles, with a hint while there is no counted session this week. */
+@Composable
+private fun DashboardWeekStats(stats: DashboardStats) {
+  Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+    DashboardFocusScore(stats)
+    // Then: two tiles side by side; intrinsic height keeps them equally tall.
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
       DashboardStatTile(
           label = stringResource(R.string.dashboard_stat_average_daily),
-          value = stats.averageDailyStudyTime ?: emptyValue,
+          value = stats.averageDailyStudyTime.orEmptyValue(),
           testTag = DashboardContentTestTags.STAT_AVERAGE_DAILY,
-          modifier = Modifier.weight(1f).fillMaxHeight(),
+          modifier = Modifier.weight(WEIGHT_FULL).fillMaxHeight(),
       )
       DashboardStatTile(
           label = stringResource(R.string.dashboard_stat_total_sessions),
-          value = stats.totalSessions ?: emptyValue,
+          value = stats.totalSessions.orEmptyValue(),
           testTag = DashboardContentTestTags.STAT_TOTAL_SESSIONS,
-          modifier = Modifier.weight(1f).fillMaxHeight(),
+          modifier = Modifier.weight(WEIGHT_FULL).fillMaxHeight(),
       )
     }
     // Below: one full-width tile.
     DashboardStatTile(
         label = stringResource(R.string.dashboard_stat_average_focus),
-        value = stats.averageFocusDuration ?: emptyValue,
+        value = stats.averageFocusDuration.orEmptyValue(),
         testTag = DashboardContentTestTags.STAT_AVERAGE_FOCUS,
         modifier = Modifier.fillMaxWidth(),
     )
-    // Hint explaining why the values are still empty (no session data yet).
+    // Hint explaining why the values are still empty (no session counted this week).
+    if (stats.totalSessions == null) {
+      Row(
+          horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(Dimens.iconSizeSmall),
+        )
+        Text(
+            text = stringResource(R.string.dashboard_stats_placeholder),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(DashboardContentTestTags.STATS_HINT),
+        )
+      }
+    }
+  }
+}
+
+/** Highlights the focus score with a ring filled according to the score. */
+@Composable
+private fun DashboardFocusScore(stats: DashboardStats) {
+  Row(
+      modifier =
+          Modifier.fillMaxWidth()
+              .background(
+                  MaterialTheme.colorScheme.primaryContainer,
+                  RoundedCornerShape(Dimens.cornerLarge),
+              )
+              .padding(Spacing.large)
+              .testTag(DashboardContentTestTags.STAT_FOCUS_SCORE),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.large),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      CircularProgressIndicator(
+          progress = { stats.focusScoreProgress ?: EMPTY_RING_PROGRESS },
+          modifier = Modifier.size(Dimens.statsFocusRingSize),
+          color = MaterialTheme.colorScheme.primary,
+          trackColor = MaterialTheme.colorScheme.surface,
+          strokeWidth = Dimens.statsFocusRingStroke,
+      )
+      Text(
+          text = withSmallUnits(stats.focusScorePercent.orEmptyValue()),
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+      )
+    }
+    Column {
+      Text(
+          text = stringResource(R.string.dashboard_stat_focus_score),
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+      )
+      Text(
+          text = stringResource(R.string.dashboard_stat_focus_score_caption),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+      )
+    }
+  }
+}
+
+/**
+ * Shrinks the units of a formatted value (such as "h", "min" or "%") while keeping the font, so the
+ * figures stand out. A value without digits, such as the em dash, is left unchanged.
+ */
+@Composable
+private fun withSmallUnits(value: String): AnnotatedString {
+  val unitStyle = SpanStyle(fontSize = MaterialTheme.typography.bodyMedium.fontSize)
+  val hasDigits = value.any { it.isDigit() }
+  return buildAnnotatedString {
+    append(value)
+    if (hasDigits) {
+      value.forEachIndexed { index, char ->
+        if (!char.isDigit()) addStyle(unitStyle, index, index + 1)
+      }
+    }
+  }
+}
+
+/** Displays a tracked subject's statistics and priority. */
+@Composable
+private fun DashboardSubjectStats(subjectStat: DashboardSubjectStat) {
+  Column(
+      modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.SUBJECT_STATS),
+      verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+  ) {
+    DashboardWeekStats(subjectStat.stats.toDisplayStats())
+    DashboardSubjectPriority(subjectStat.priority)
+  }
+}
+
+/** Shows the subject's saved priority in an outlined label, or an em dash if none was saved. */
+@Composable
+private fun DashboardSubjectPriority(priority: SubjectPriority?) {
+  Row(
+      modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.SUBJECT_PRIORITY),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
     Text(
-        text = stringResource(R.string.dashboard_stats_placeholder),
-        style = MaterialTheme.typography.bodyMedium,
+        text = stringResource(R.string.dashboard_stat_priority),
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.testTag(DashboardContentTestTags.STATS_HINT),
     )
     Text(
-        text = stringResource(R.string.not_implemented),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text =
+            priority
+                ?.let {
+                  stringResource(
+                      R.string.dashboard_stat_priority_value,
+                      it.value,
+                      SubjectPriority.MAX,
+                  )
+                }
+                .orEmptyValue(),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier =
+            Modifier.border(
+                    Dimens.borderThin,
+                    MaterialTheme.colorScheme.outline,
+                    RoundedCornerShape(Dimens.cornerSmall),
+                )
+                .padding(horizontal = Spacing.medium, vertical = Spacing.extraSmall),
     )
   }
 }
 
-/** Displays one dashboard statistic. */
+/**
+ * Displays one dashboard statistic, with its label at the top and its value pinned to the bottom,
+ * so values line up across side-by-side tiles even when only one label wraps.
+ */
 @Composable
 private fun DashboardStatTile(
     label: String,
@@ -389,17 +1083,12 @@ private fun DashboardStatTile(
       modifier =
           modifier
               .background(
-                  MaterialTheme.colorScheme.surfaceContainer,
-                  RoundedCornerShape(Dimens.cornerMedium),
-              )
-              .border(
-                  Dimens.borderThin,
-                  MaterialTheme.colorScheme.outlineVariant,
+                  MaterialTheme.colorScheme.surfaceContainerHighest,
                   RoundedCornerShape(Dimens.cornerMedium),
               )
               .padding(Spacing.medium)
               .testTag(testTag),
-      verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+      verticalArrangement = Arrangement.SpaceBetween,
   ) {
     // What the statistic is, then its value (or an em dash when missing).
     Text(
@@ -407,9 +1096,10 @@ private fun DashboardStatTile(
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = Spacing.extraSmall),
     )
     Text(
-        text = value,
+        text = withSmallUnits(value),
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
@@ -417,18 +1107,200 @@ private fun DashboardStatTile(
   }
 }
 
-/** Previews the dashboard populated with two planned sessions. */
+/** Value of a full focus score, used to turn a percentage into ring progress. */
+private const val FULL_SCORE_PERCENT = 100f
+
+/** Ring progress shown while there is no focus score. */
+private const val EMPTY_RING_PROGRESS = 0f
+
+/** Sample values shared by the dashboard previews. */
+internal object DashboardPreviewData {
+  val sessions =
+      listOf(
+          DashboardSession("09:00", "10:30", "Mathematics"),
+          DashboardSession("14:00", "15:30", "Physics"),
+      )
+  val weekStats =
+      DashboardStatsValues(
+          averageDailyStudyTime = Duration.ofMinutes(90),
+          totalSessions = 5,
+          averageFocusDuration = Duration.ofMinutes(45),
+          focusScorePercent = 82,
+      )
+  val mathematics =
+      DashboardSubjectStat(
+          subject = "Mathematics",
+          stats =
+              DashboardStatsValues(
+                  averageDailyStudyTime = Duration.ofMinutes(30),
+                  totalSessions = 2,
+                  averageFocusDuration = Duration.ofMinutes(45),
+                  focusScorePercent = 75,
+              ),
+          priority = SubjectPriority(4),
+      )
+  val subjects = listOf(mathematics, DashboardSubjectStat("Physics"))
+}
+
+/** Previews current session in Study mode. */
+@Preview(showBackground = true)
+@Composable
+internal fun DashboardCurrentSessionStudyPreview() {
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_STUDY_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(25),
+          sessionRemaining = Duration.ofMinutes(65),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(25)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(65)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(25)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION, "C01"),
+          ring = ring,
+          canRecord = true,
+          isRecording = true,
+          tasks = listOf(EventTask("Solve exercises 12, 13"), EventTask("Read chapter 3")),
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
+}
+
+/** Previews current session in Break mode. */
+@Preview(showBackground = true)
+@Composable
+internal fun DashboardCurrentSessionBreakPreview() {
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.BREAK,
+          progress = PREVIEW_BREAK_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(8),
+          sessionRemaining = Duration.ofMinutes(30),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(8)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(30)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(60)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session =
+              DashboardSession("09:00", "10:30", "Physics", EventType.EXERCISE_SESSION, "BC01"),
+          ring = ring,
+          canRecord = true,
+          isRecording = false,
+          tasks = listOf(EventTask("Review formulas")),
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
+}
+
+/** Previews current session in Untracked mode. */
+@Preview(showBackground = true)
+@Composable
+internal fun DashboardCurrentSessionUntrackedPreview() {
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_UNTRACKED_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(15),
+          sessionRemaining = Duration.ofMinutes(45),
+          isOvertime = false,
+          segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+          sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+          sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("14:00", "15:30", "History", EventType.COURSE, "H101"),
+          ring = ring,
+          canRecord = false,
+          isRecording = false,
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
+}
+
+/** Previews current session in Overtime mode. */
+@Preview(showBackground = true)
+@Composable
+internal fun DashboardCurrentSessionOvertimePreview() {
+  val now = Instant.now()
+  val ring =
+      RingState(
+          mode = RingMode.STUDYING,
+          progress = PREVIEW_OVERTIME_PROGRESS,
+          segmentRemaining = Duration.ofMinutes(14),
+          sessionRemaining = Duration.ZERO,
+          isOvertime = true,
+          segmentEndsAt = now,
+          sessionEndsAt = now,
+          sessionStartsAt = now.minus(Duration.ofHours(1)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+  val session =
+      CurrentSession(
+          session = DashboardSession("09:00", "10:00", "Analysis I", EventType.STUDY_SESSION),
+          ring = ring,
+          canRecord = true,
+          isRecording = true,
+      )
+  DidYouStudyTheme {
+    DashboardContent(
+        sessions = emptyList(),
+        currentSessions = listOf(session),
+    )
+  }
+}
+
+/** Previews the dashboard populated with sessions, weekly statistics and tracked subjects. */
 @Preview(showBackground = true)
 @Composable
 private fun DashboardContentWithSessionsPreview() {
-  DidYouStudyTheme {
+  DidYouStudyTheme(dynamicColor = false) {
     DashboardContent(
-        sessions =
-            listOf(
-                DashboardSession("09:00", "10:30", "Mathematics"),
-                DashboardSession("14:00", "15:30", "Physics"),
-            ),
+        sessions = DashboardPreviewData.sessions,
+        stats = DashboardPreviewData.weekStats.toDisplayStats(),
+        subjectStats = DashboardPreviewData.subjects,
+    )
+  }
+}
+
+/** Previews the stats card with a tracked subject selected in its dropdown. */
+@Preview(showBackground = true)
+@Composable
+internal fun DashboardStatsCardSubjectSelectedPreview() {
+  val subjectStat = DashboardPreviewData.mathematics
+  DidYouStudyTheme(dynamicColor = false) {
+    DashboardStatsCard(
         stats = DashboardStats(),
+        subjectStats = listOf(subjectStat),
+        onMoreClick = {},
+        initialSelectedSubject = subjectStat.subject,
     )
   }
 }
@@ -437,5 +1309,5 @@ private fun DashboardContentWithSessionsPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun DashboardContentWithoutSessionsPreview() {
-  DidYouStudyTheme { DashboardContent(sessions = emptyList()) }
+  DidYouStudyTheme(dynamicColor = false) { DashboardContent(sessions = emptyList()) }
 }

@@ -5,31 +5,50 @@ package com.android.sample.ui.dashboard
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.RingState
 import com.android.sample.ui.theme.labelRes
+import java.time.Duration
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,12 +56,202 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class DashboardContentTest {
   @get:Rule val composeTestRule = createComposeRule()
 
+  private fun createTestRing(
+      mode: RingMode = RingMode.STUDYING,
+      progress: Float = 0.5f,
+      segmentRemaining: Duration = Duration.ofMinutes(15),
+      sessionRemaining: Duration = Duration.ofMinutes(45),
+      isOvertime: Boolean = false,
+      now: Instant = Instant.now(),
+  ): RingState =
+      RingState(
+          mode = mode,
+          progress = progress,
+          segmentRemaining = segmentRemaining,
+          sessionRemaining = sessionRemaining,
+          isOvertime = isOvertime,
+          segmentEndsAt = now.plus(segmentRemaining),
+          sessionEndsAt = now.plus(sessionRemaining),
+          sessionStartsAt = now.minus(Duration.ofMinutes(15)),
+          breakFrequency = Duration.ofMinutes(45),
+          breakLength = Duration.ofMinutes(15),
+      )
+
+  /** Displays the current event section and card when current sessions list is not empty. */
+  @Test
+  fun showsCurrentEventCardWhenCurrentSessionsNotEmpty() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_TITLE).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  /** Hides the current event section when current sessions list is empty. */
+  @Test
+  fun hidesCurrentEventCardWhenCurrentSessionsEmpty() {
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = emptyList())
+    }
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertDoesNotExist()
+  }
+
+  /** Displays the start tracking button when canRecord is true and not recording. */
+  @Test
+  fun showsStartTrackingButtonWhenCanRecordAndNotRecording() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+        )
+
+    var startClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onStartTracking = { startClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, startClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** Displays the pause tracking button when isRecording is true. */
+  @Test
+  fun showsPauseTrackingButtonWhenIsRecording() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            isRecording = true,
+        )
+
+    var pauseClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onPauseTracking = { pauseClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, pauseClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /** Displays untracked helper message when canRecord is false. */
+  @Test
+  fun showsUntrackedHelperMessageWhenCanRecordIsFalse() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession("09:00", "10:30", "History", EventType.COURSE, isClickable = true),
+            ring = ring,
+            canRecord = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /** Renders task checklist section and forwards task toggle clicks. */
+  @Test
+  fun rendersTasksListAndCheckbox() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session = DashboardSession("09:00", "10:30", "Algebra", EventType.STUDY_SESSION),
+            ring = ring,
+            canRecord = true,
+            tasks = listOf(EventTask("Exercise 1"), EventTask("Exercise 2")),
+        )
+
+    var toggledIdx: Int? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onToggleTask = { _, idx -> toggledIdx = idx },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.TASKS_CONTAINER, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.taskItem(0), useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.taskCheckbox(0), useUnmergedTree = true)
+        .performClick()
+    assertEquals(0, toggledIdx)
+  }
+
+  /** Displays Your Day card with localized title. */
   @Test
   fun showsYourDayCardWithLocalizedTitle() {
     val context = ApplicationProvider.getApplicationContext<Context>()
@@ -66,22 +275,25 @@ class DashboardContentTest {
         .assertTextEquals(context.getString(R.string.dashboard_your_stats))
   }
 
-  /** Tapping the stats card invokes its callback while tapping the day card does not. */
+  /** Tapping "View more options" invokes its callback while tapping the day card does not. */
   @Test
-  fun tappingStatsCardInvokesOnStatsCardClick() {
-    var statsClicks = 0
+  fun tappingMoreOptionsInvokesOnMoreStatsClick() {
+    var moreStatsClicks = 0
     composeTestRule.setContent {
       DashboardContent(
           sessions = emptyList(),
-          onStatsCardClick = { statsClicks++ },
+          onMoreStatsClick = { moreStatsClicks++ },
       )
     }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
-    assertEquals(0, statsClicks)
+    assertEquals(0, moreStatsClicks)
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_CARD).performClick()
-    assertEquals(1, statsClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS)
+        .performScrollTo()
+        .performClick()
+    assertEquals(1, moreStatsClicks)
   }
 
   @Test
@@ -345,6 +557,9 @@ class DashboardContentTest {
             averageDailyStudyTime = "1h 20m",
             totalSessions = "12",
             averageFocusDuration = "35m",
+            // The focus ring shows an em dash too, so it needs a value for none to remain.
+            focusScorePercent = "80%",
+            focusScoreProgress = 0.8f,
         )
     val tileValues =
         listOf(
@@ -430,5 +645,842 @@ class DashboardContentTest {
         averageDailyBounds.bottom - averageDailyBounds.top,
         totalSessionsBounds.bottom - totalSessionsBounds.top,
     )
+  }
+
+  /** Carousel displays pager indicator dots and cards when multiple current sessions exist. */
+  @Test
+  fun currentSessionCarousel_rendersCarouselAndDotsForMultipleSessions() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val session1 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+        )
+    val session2 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s2",
+                    startTime = "11:00",
+                    endTime = "12:30",
+                    subject = "Physics",
+                    eventType = EventType.EXERCISE_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session1, session2),
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR)
+        .assertIsDisplayed()
+  }
+
+  /** Clicking Start, Pause, and task checkboxes invokes corresponding callbacks. */
+  @Test
+  fun currentSessionCard_trackingControlButtonsTriggerCallbacks() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val stoppedSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+            tasks = listOf(EventTask("Task A")),
+        )
+
+    var startedId: String? = null
+    var toggledIndex: Int? = null
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(stoppedSession),
+          onStartTracking = { startedId = it },
+          onToggleTask = { _, idx -> toggledIndex = idx },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).performClick()
+    assertEquals("s1", startedId)
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.taskCheckbox(0)).performClick()
+    assertEquals(0, toggledIndex)
+  }
+
+  /** Pause button triggers onPauseTracking when recording. */
+  @Test
+  fun currentSessionCard_pauseButtonTriggersPauseCallback() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val recordingSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = true,
+        )
+
+    var pausedId: String? = null
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(recordingSession),
+          onPauseTracking = { pausedId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON).performClick()
+    assertEquals("s1", pausedId)
+  }
+
+  /** Resume button in Break mode invokes onStartTracking callback. */
+  @Test
+  fun currentSessionCard_breakModeButtonTriggersResume() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.BREAK,
+            progress = 0.7f,
+            segmentRemaining = Duration.ofMinutes(8),
+            sessionRemaining = Duration.ofMinutes(30),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(8)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(30)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(60)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val breakSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Physics",
+                    eventType = EventType.EXERCISE_SESSION,
+                ),
+            ring = ring,
+            canRecord = true,
+            isRecording = false,
+        )
+
+    var resumedId: String? = null
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(breakSession),
+          onStartTracking = { resumedId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).performClick()
+    assertEquals("s1", resumedId)
+  }
+
+  /** Untracked sessions display tracking unavailable notice. */
+  @Test
+  fun currentSessionCard_untrackedSessionDisplaysNotice() {
+    val now = Instant.now()
+    val ring =
+        RingState(
+            mode = RingMode.STUDYING,
+            progress = 0.5f,
+            segmentRemaining = Duration.ofMinutes(15),
+            sessionRemaining = Duration.ofMinutes(45),
+            isOvertime = false,
+            segmentEndsAt = now.plus(Duration.ofMinutes(15)),
+            sessionEndsAt = now.plus(Duration.ofMinutes(45)),
+            sessionStartsAt = now.minus(Duration.ofMinutes(45)),
+            breakFrequency = Duration.ofMinutes(45),
+            breakLength = Duration.ofMinutes(15),
+        )
+    val untrackedSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "14:00",
+                    endTime = "15:30",
+                    subject = "History",
+                    eventType = EventType.COURSE,
+                ),
+            ring = ring,
+            canRecord = false,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(untrackedSession),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /**
+   * Group sessions hide End event, tracking buttons, and untracked helper, and are not clickable.
+   */
+  @Test
+  fun currentSessionCard_groupSession_hidesEndEventAndTrackingControls() {
+    val groupSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "group-1",
+                    startTime = "14:00",
+                    endTime = "15:30",
+                    subject = "Algorithms",
+                    eventType = EventType.STUDY_SESSION,
+                    isClickable = false,
+                ),
+            ring = createTestRing(),
+            canRecord = false,
+            isRecording = false,
+        )
+
+    var clickedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(groupSession),
+          onEventCardClick = { clickedId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.currentEventCard(0))
+        .assertIsDisplayed()
+        .assertHasNoClickAction()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT)
+        .assertDoesNotExist()
+    assertNull(clickedId)
+  }
+
+  /** Rapid double taps on Start/Pause within the cooldown window ignore the second tap. */
+  @Test
+  fun currentSessionCard_trackingToggleCooldown_ignoresRapidDoubleTap() {
+    var isRecording by mutableStateOf(false)
+    val calls = mutableListOf<String>()
+    val baseSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      CurrentSessionCard(
+          currentSession = baseSession.copy(isRecording = isRecording),
+          onStartTracking = {
+            calls.add("start")
+            isRecording = true
+          },
+          onPauseTracking = {
+            calls.add("pause")
+            isRecording = false
+          },
+      )
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.autoAdvance = false
+
+    // First tap starts tracking; Pause replaces Start but stays disabled during the cooldown.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).performClick()
+    composeTestRule.mainClock.advanceTimeBy(150L)
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertEquals(listOf("start"), calls)
+
+    // After the cooldown expires, Pause becomes enabled and handles a tap; immediate re-start is
+    // ignored during the next cooldown window.
+    composeTestRule.mainClock.advanceTimeBy(600L)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsEnabled()
+        .performClick()
+    composeTestRule.mainClock.advanceTimeBy(150L)
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertEquals(listOf("start", "pause"), calls)
+
+    composeTestRule.mainClock.advanceTimeBy(600L)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).assertIsEnabled()
+  }
+
+  /** A very long location must not squeeze the subject out of view on a 411 dp screen. */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_longLocation_keepsSubjectVisibleOnSingleLine() {
+    val longLocation = "Rolex Learning Center, study room 3, second floor near the cafeteria"
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Linear Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    location = longLocation,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+
+    composeTestRule.setContent {
+      Box(Modifier.requiredSize(width = 411.dp, height = 800.dp)) {
+        DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+      }
+    }
+
+    val subjectNode = composeTestRule.onNodeWithText("Linear Algebra").assertIsDisplayed()
+    val subjectBounds = subjectNode.getUnclippedBoundsInRoot()
+    assertTrue("Subject must have positive width", subjectBounds.right - subjectBounds.left > 0.dp)
+
+    val subjectLayouts = mutableListOf<TextLayoutResult>()
+    subjectNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+      assertTrue(it(subjectLayouts))
+    }
+    assertEquals(1, subjectLayouts.single().lineCount)
+    composeTestRule.onNodeWithText(longLocation).assertIsDisplayed()
+  }
+
+  /**
+   * Tracking and End event button labels render without truncation at 360 dp (1x, 2x) and 411 dp
+   * (2x).
+   */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_controlButtons_neverTruncateAtNarrowWidthsOrLargeFontScale() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val pauseLabel = context.getString(R.string.dashboard_pause_tracking_time)
+    val startLabel = context.getString(R.string.dashboard_start_tracking_time)
+    val endLabel = context.getString(R.string.dashboard_end_event)
+
+    val baseSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = true,
+        )
+
+    var widthDp by mutableStateOf(360.dp)
+    var fontScale by mutableStateOf(1f)
+    var isRecording by mutableStateOf(true)
+
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale)
+      ) {
+        Box(Modifier.requiredSize(width = widthDp, height = 1000.dp)) {
+          DashboardContent(
+              sessions = emptyList(),
+              currentSessions = listOf(baseSession.copy(isRecording = isRecording)),
+          )
+        }
+      }
+    }
+
+    val scenarios =
+        listOf(
+            Triple(360.dp, 1f, true),
+            Triple(360.dp, 2f, true),
+            Triple(411.dp, 2f, false),
+        )
+    scenarios.forEach { (w, scale, recording) ->
+      widthDp = w
+      fontScale = scale
+      isRecording = recording
+      composeTestRule.waitForIdle()
+
+      val expectedTrackingLabel = if (recording) pauseLabel else startLabel
+      assertFullButtonTextVisible(expectedTrackingLabel)
+      assertFullButtonTextVisible(endLabel)
+    }
+  }
+
+  private fun assertFullButtonTextVisible(expectedText: String) {
+    val node =
+        composeTestRule.onNodeWithText(expectedText, useUnmergedTree = true).assertIsDisplayed()
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+    val layout = layouts.single()
+    val lastLine = layout.lineCount - 1
+    assertEquals(expectedText.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    assertFalse(
+        "Button text '$expectedText' must not be ellipsized",
+        layout.isLineEllipsized(lastLine),
+    )
+    assertFalse(
+        "Button text '$expectedText' must not overflow vertically",
+        layout.didOverflowHeight,
+    )
+  }
+
+  /** Start button is disabled and ignores clicks when another overlapping session is running. */
+  @Test
+  fun currentSessionCard_blockedByOtherRunning_disablesStartButton() {
+    val blockedSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "blocked-1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Physics",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isBlockedByOtherRunning = true,
+            isRecording = false,
+        )
+    var startedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(blockedSession),
+          onStartTracking = { startedId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+        .performClick()
+    assertNull(startedId)
+  }
+
+  /** Tapping a personal current session card invokes onEventCardClick with its session id. */
+  @Test
+  fun currentSessionCard_personalCardClick_invokesOnEventCardClickWithId() {
+    val personalSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "personal-42",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    isClickable = true,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+        )
+    var clickedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(personalSession),
+          onEventCardClick = { clickedId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.currentEventCard(0)).performClick()
+    assertEquals("personal-42", clickedId)
+  }
+
+  /** Swiping the carousel to page 1 displays the second session and moves the active dot. */
+  @Test
+  fun currentSessionCarousel_swipeToSecondPage_showsSecondSessionAndMovesActiveDot() {
+    val session1 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val session2 =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s2",
+                    startTime = "09:00",
+                    endTime = "11:00",
+                    subject = "Quantum Mechanics",
+                    eventType = EventType.COURSE,
+                ),
+            ring = createTestRing(),
+            canRecord = false,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session1, session2),
+      )
+    }
+
+    composeTestRule.onNodeWithText("Algebra").assertIsDisplayed()
+    val dots =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR)
+            .onChildren()
+    dots.assertCountEquals(2)
+    dots[0].assertIsSelected()
+    dots[1].assertIsNotSelected()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Quantum Mechanics").assertIsDisplayed()
+    dots[0].assertIsNotSelected()
+    dots[1].assertIsSelected()
+  }
+
+  /** Removing an earlier session keeps the pager anchored on the session currently viewed. */
+  @Test
+  fun currentSessionCarousel_whenEarlierSessionEnds_staysOnCurrentSession() {
+    val algebra =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "algebra",
+                    startTime = "09:00",
+                    endTime = "10:00",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val biology =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "biology",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Biology",
+                    eventType = EventType.COURSE,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    val chem =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "chem",
+                    startTime = "09:00",
+                    endTime = "11:00",
+                    subject = "Chem",
+                    eventType = EventType.LAB,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+
+    var sessions by mutableStateOf(listOf(algebra, biology, chem))
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = sessions)
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Biology").assertIsDisplayed()
+
+    // Algebra ends and disappears from the list; the pager must stay on Biology, not jump to Chem.
+    sessions = listOf(biology, chem)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Biology").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Chem").assertDoesNotExist()
+  }
+
+  /** Pager indicator dots are hidden when only one current session is active. */
+  @Test
+  fun currentSessionCarousel_singleSession_hidesPagerIndicator() {
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+        )
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR)
+        .assertDoesNotExist()
+  }
+
+  /** Overtime card shows the "Overtime" label both inside the ring and below the ring. */
+  @Test
+  fun currentSessionCard_overtime_showsOvertimeTextBelowRing() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val overtimeLabel = context.getString(R.string.dashboard_overtime)
+    val overtimeSession =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:00",
+                    subject = "Analysis",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring =
+                createTestRing(
+                    progress = 1f,
+                    segmentRemaining = Duration.ZERO,
+                    sessionRemaining = Duration.ZERO,
+                    isOvertime = true,
+                ),
+            canRecord = true,
+            isRecording = true,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), currentSessions = listOf(overtimeSession))
+    }
+
+    val ringBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+    val overtimeNodes = composeTestRule.onAllNodesWithText(overtimeLabel, useUnmergedTree = true)
+    overtimeNodes.assertCountEquals(2)
+    val belowRingExists =
+        (0 until 2).any { idx ->
+          overtimeNodes[idx].getUnclippedBoundsInRoot().top >= ringBounds.bottom
+        }
+    assertTrue("Expected an 'Overtime' label below the ring", belowRingExists)
+  }
+
+  /** Tapping the second task checkbox invokes onToggleTask with index 1 (not 0). */
+  @Test
+  fun currentSessionCard_tappingSecondTask_invokesOnToggleTaskWithIndex1() {
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            tasks = listOf(EventTask("Task A"), EventTask("Task B")),
+        )
+    var toggledEventId: String? = null
+    var toggledIndex: Int? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onToggleTask = { eventId, index ->
+            toggledEventId = eventId
+            toggledIndex = index
+          },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.taskCheckbox(1)).performClick()
+    assertEquals("s1", toggledEventId)
+    assertEquals(1, toggledIndex)
+  }
+
+  /** The entire CurrentSessionCard remains readable without clipped text at 2x font scale. */
+  @Test
+  @Config(qualifiers = "w360dp-h1200dp")
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun currentSessionCard_atLargestFontScale_rendersFullCardWithoutClipping() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    id = "s1",
+                    startTime = "09:00",
+                    endTime = "10:30",
+                    subject = "Algebra",
+                    eventType = EventType.STUDY_SESSION,
+                    location = "CE 1 515",
+                ),
+            ring = createTestRing(),
+            canRecord = true,
+            isRecording = false,
+            tasks = listOf(EventTask("Read chapter 3")),
+        )
+
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DashboardContent(sessions = emptyList(), currentSessions = listOf(session))
+      }
+    }
+
+    assertFullTextVisible("Algebra")
+    assertFullTextVisible("CE 1 515")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_RING, useUnmergedTree = true)
+        .assertIsDisplayed()
+    assertFullTextVisible(context.getString(R.string.dashboard_start_tracking_time))
+    assertFullTextVisible(context.getString(R.string.dashboard_end_event))
+    assertFullTextVisible("Read chapter 3")
+  }
+
+  private fun assertFullTextVisible(expectedText: String) {
+    val node =
+        composeTestRule.onNodeWithText(expectedText, useUnmergedTree = true).assertIsDisplayed()
+    val layouts = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+    val layout = layouts.single()
+    val lastLine = layout.lineCount - 1
+    assertEquals(expectedText.length, layout.getLineEnd(lastLine, visibleEnd = true))
+    assertFalse("Text '$expectedText' must not be ellipsized", layout.isLineEllipsized(lastLine))
+    assertFalse("Text '$expectedText' must not overflow vertically", layout.didOverflowHeight)
+  }
+
+  /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun previewFunctionsExecuteCleanly() {
+    composeTestRule.setContent {
+      Column {
+        DashboardCurrentSessionStudyPreview()
+        DashboardCurrentSessionBreakPreview()
+        DashboardCurrentSessionUntrackedPreview()
+        DashboardCurrentSessionOvertimePreview()
+      }
+    }
   }
 }

@@ -3,6 +3,9 @@
 package com.android.sample.ui.groupsession
 
 import android.Manifest
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -88,7 +91,11 @@ class GroupSessionMapContentRealMapTest {
           isCreator = false,
       )
 
-  private fun showContent() {
+  private fun showContent(
+      userLocation: Location? = null,
+      filterRadiusMeters: Int? = null,
+      initialSelectedRoom: String? = null,
+  ) {
     composeTestRule.setContent {
       camera = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(LatLng(46.5191, 6.5668), START_ZOOM)
@@ -99,7 +106,10 @@ class GroupSessionMapContentRealMapTest {
           onJoin = {},
           onLeave = {},
           onEdit = {},
+          initialSelectedRoom = initialSelectedRoom,
           cameraPositionState = camera,
+          userLocation = userLocation,
+          filterRadiusMeters = filterRadiusMeters,
       )
     }
     map.waitForMap()
@@ -166,8 +176,27 @@ class GroupSessionMapContentRealMapTest {
     composeTestRule.onNodeWithText("Maths").assertIsDisplayed()
     assert(!isShown("Chemistry"))
 
+    // Tapping the first pin zoomed in, pushing the second pin off-screen; frame both again.
+    map.waitForCameraStill()
+    map.moveCameraTo(LatLng(46.5191, 6.5668), START_ZOOM)
     map.tapPinUntil(cm.location.toLatLng()) { isShown("Chemistry") }
     assert(!isShown("Maths"))
+  }
+
+  /** Tapping a pin in [GroupSessionMapContent] focuses the camera on its room at focus zoom. */
+  @Test
+  fun tappingAPin_focusesCameraOnItsRoomAtLeastToFocusZoom() {
+    showContent()
+    val focusZoom = ResourcesCompat.getFloat(targetContext.resources, R.dimen.map_focus_zoom)
+
+    map.tapPinUntil(aab.location.toLatLng()) { listIsShown() }
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      val position = camera.position
+      !camera.isMoving &&
+          kotlin.math.abs(position.target.latitude - aab.location.latitude) < 0.0002 &&
+          kotlin.math.abs(position.target.longitude - aab.location.longitude) < 0.0002 &&
+          position.zoom >= focusZoom - 0.05f
+    }
   }
 
   @Test
@@ -177,9 +206,118 @@ class GroupSessionMapContentRealMapTest {
     map.waitForCameraStill()
 
     // North of the pin, in the half of the screen the list does not cover.
-    map.tapAt(LatLng(46.5200, 6.5660))
+    map.tapAt(LatLng(46.5194, 6.5660))
+
+    val defaultZoom = ResourcesCompat.getFloat(targetContext.resources, R.dimen.map_default_zoom)
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      !listIsShown() &&
+          !camera.isMoving &&
+          kotlin.math.abs(camera.position.zoom - defaultZoom) < 0.05f
+    }
+  }
+
+  /** Waits until the camera stops moving with all four extremes of the filter circle visible. */
+  private fun waitForCircleInView(userLocation: Location, radiusMeters: Int) {
+    val expectedBounds =
+        circleBounds(FilterArea(userLocation, radiusMeters), targetContext.resources)
+    val north = LatLng(expectedBounds.northeast.latitude, userLocation.longitude)
+    val south = LatLng(expectedBounds.southwest.latitude, userLocation.longitude)
+    val east = LatLng(userLocation.latitude, expectedBounds.northeast.longitude)
+    val west = LatLng(userLocation.latitude, expectedBounds.southwest.longitude)
+
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      val visibleBounds = composeTestRule.runOnUiThread {
+        checkNotNull(camera.projection).visibleRegion.latLngBounds
+      }
+      !camera.isMoving &&
+          visibleBounds.contains(north) &&
+          visibleBounds.contains(south) &&
+          visibleBounds.contains(east) &&
+          visibleBounds.contains(west)
+    }
+  }
+
+  /**
+   * With a filter radius set, the camera fits all four extreme points of the circle and pins inside
+   * it remain tappable.
+   */
+  @Test
+  fun filterRadius_fitsCircleInCameraAndPinsInsideRemainTappable() {
+    val userLocation = Location(46.5191, 6.5668)
+    showContent(userLocation = userLocation, filterRadiusMeters = 500)
+    waitForCircleInView(userLocation, 500)
+
+    map.tapPinUntil(aab.location.toLatLng()) { listIsShown() }
+    composeTestRule.onNodeWithText("Maths").assertIsDisplayed()
+  }
+
+  /** Changing the filter radius re-fits the camera so the new circle remains visible. */
+  @Test
+  fun filterRadius_changingRadiusRefitsCameraToNewCircle() {
+    val userLocation = Location(46.5191, 6.5668)
+    var radiusMeters by mutableStateOf<Int?>(250)
+    composeTestRule.setContent {
+      camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(46.5191, 6.5668), START_ZOOM)
+      }
+      GroupSessionMapContent(
+          rooms = rooms,
+          now = now,
+          onJoin = {},
+          onLeave = {},
+          onEdit = {},
+          cameraPositionState = camera,
+          userLocation = userLocation,
+          hasLocationPermission = true,
+          filterRadiusMeters = radiusMeters,
+      )
+    }
+    map.waitForMap()
+    waitForCircleInView(userLocation, 250)
+
+    radiusMeters = 1000
+    composeTestRule.waitForIdle()
+    waitForCircleInView(userLocation, 1000)
+  }
+
+  /** Tapping inside the filter circle away from pins behaves like a map tap and closes the list. */
+  @Test
+  fun filterRadius_tappingInsideCircleClosesOpenSessionList() {
+    val userLocation = Location(46.5191, 6.5668)
+    showContent(userLocation = userLocation, filterRadiusMeters = 500)
+    waitForCircleInView(userLocation, 500)
+
+    map.tapPinUntil(aab.location.toLatLng()) { listIsShown() }
+    map.waitForCameraStill()
+
+    // Tap inside the circle north of the pin, in the half of the screen the list does not cover.
+    map.tapAt(LatLng(46.5194, 6.5660))
 
     composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) { !listIsShown() }
+  }
+
+  /**
+   * Opening the map on a selected room while a filter radius is active focuses the room instead of
+   * zooming out to fit the circle.
+   */
+  @Test
+  fun filterRadius_withInitialSelectedRoom_focusesRoomInsteadOfCircle() {
+    val userLocation = Location(46.5191, 6.5668)
+    val focusZoom = ResourcesCompat.getFloat(targetContext.resources, R.dimen.map_focus_zoom)
+    showContent(
+        userLocation = userLocation,
+        filterRadiusMeters = 500,
+        initialSelectedRoom = aab.name,
+    )
+
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      val position = camera.position
+      !camera.isMoving &&
+          kotlin.math.abs(position.target.latitude - aab.location.latitude) < 0.0002 &&
+          kotlin.math.abs(position.target.longitude - aab.location.longitude) < 0.0002 &&
+          position.zoom >= focusZoom - 0.05f
+    }
+    assert(listIsShown())
   }
 
   /** The preview shows no cards at first, then the session cards of whichever room is tapped. */
@@ -201,6 +339,33 @@ class GroupSessionMapContentRealMapTest {
     map.tapPinUntil(previewRoom(PREVIEW_SECOND_ROOM)) { isShown("Thermodynamics") }
     assert(!isShown("Linear Algebra"))
     assert(!isShown("Software Architecture"))
+  }
+
+  /** With no room selected, the content leaves the camera where it started instead of moving it. */
+  @Test
+  fun noSelectedRoom_preservesInitialCameraPositionAndZoom() {
+    val startTarget = LatLng(46.5175, 6.5610)
+    val startZoom = 15f
+    composeTestRule.setContent {
+      camera = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(startTarget, startZoom)
+      }
+      GroupSessionMapContent(
+          rooms = rooms,
+          now = now,
+          onJoin = {},
+          onLeave = {},
+          onEdit = {},
+          cameraPositionState = camera,
+      )
+    }
+    map.waitForMap()
+    map.waitForCameraStill()
+
+    val position = camera.position
+    assert(kotlin.math.abs(position.target.latitude - startTarget.latitude) < 0.0002)
+    assert(kotlin.math.abs(position.target.longitude - startTarget.longitude) < 0.0002)
+    assert(kotlin.math.abs(position.zoom - startZoom) < 0.05f)
   }
 
   private companion object {

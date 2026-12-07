@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.navigation
 
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.android.sample.DidYouStudyApp
@@ -33,8 +35,11 @@ import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.testing.RepositoryOverridesRule
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.auth.SignInScreenTestTags
@@ -65,11 +70,13 @@ class NavigationTests {
   private val composeTestRule = createAndroidComposeRule<ComponentActivity>()
   private val userId = "navigation-test-user"
   private val events = InMemoryEventsRepository()
+  private val trackedSubjects = InMemoryTrackedSubjectRepository()
 
   // Fresh fakes for every test, installed before the app starts and removed after it ends.
   @get:Rule
   val rules: RuleChain =
-      RuleChain.outerRule(signedInRepositories(userId, events)).around(composeTestRule)
+      RuleChain.outerRule(signedInRepositories(userId, events, trackedSubjects))
+          .around(composeTestRule)
 
   @Before
   fun setUp() {
@@ -518,7 +525,11 @@ class NavigationTests {
                 ),
             createdAt = start,
         )
-    runBlocking { events.saveEvent(event).getOrThrow() }
+    runBlocking {
+      events.saveEvent(event).getOrThrow()
+      // Pre-decide the seeded subject so editing and saving returns directly to Details.
+      trackedSubjects.saveDecisions(userId, mapOf("Navigation test event" to false)).getOrThrow()
+    }
     return CalendarTestTags.eventCard(event.id, today.dayOfWeek.value - 1)
   }
 
@@ -668,6 +679,7 @@ class MainActivityNavigationTests {
   @Test
   fun loggingOutFromSettingsSignsOutAndNavigatesToSignIn() {
     composeTestRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
 
     composeTestRule.waitUntil(timeoutMillis = 20_000) {
@@ -777,6 +789,7 @@ private class NavigationTestEnvironment(uid: String) {
   val auth = FakeAuthRepository(user)
   val preferences = FakePreferencesRepository(UserPreferences(userId = user.uid))
   val profile = FakeProfileRepository()
+  val profilePicture = FakeProfilePictureRepository()
   val events = InMemoryEventsRepository()
   val groupSessions = InMemoryGroupSessionsRepository()
   val onboarding = FakeOnboardingStore(mapOf(uid to true))
@@ -785,6 +798,7 @@ private class NavigationTestEnvironment(uid: String) {
           auth = auth,
           preferences = preferences,
           profile = profile,
+          profilePicture = profilePicture,
           events = events,
           groupSessions = groupSessions,
           onboardingStore = onboarding,
@@ -798,14 +812,17 @@ private class NavigationTestEnvironment(uid: String) {
 private fun signedInRepositories(
     uid: String,
     events: EventsRepository = InMemoryEventsRepository(),
+    trackedSubjects: TrackedSubjectRepository = InMemoryTrackedSubjectRepository(),
 ): RepositoryOverridesRule {
   val user = UserAccount(uid, null, null, null)
   return RepositoryOverridesRule(
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(UserPreferences(userId = user.uid)),
       profile = FakeProfileRepository(),
+      profilePicture = FakeProfilePictureRepository(),
       events = events,
       groupSessions = InMemoryGroupSessionsRepository(),
+      trackedSubjects = trackedSubjects,
       onboardingStore = FakeOnboardingStore(mapOf(uid to true)),
   )
 }
@@ -820,6 +837,7 @@ private fun signedInWithoutPreferencesRepositories(uid: String): RepositoryOverr
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(null),
       profile = FakeProfileRepository(),
+      profilePicture = FakeProfilePictureRepository(),
       events = InMemoryEventsRepository(),
       groupSessions = InMemoryGroupSessionsRepository(),
       onboardingStore = FakeOnboardingStore(mapOf(uid to false)),
@@ -836,6 +854,7 @@ private fun signedInWithoutOnboardingFlagRepositories(uid: String): RepositoryOv
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(UserPreferences(userId = user.uid)),
       profile = FakeProfileRepository(),
+      profilePicture = FakeProfilePictureRepository(),
       events = InMemoryEventsRepository(),
       groupSessions = InMemoryGroupSessionsRepository(),
       onboardingStore = FakeOnboardingStore(),
@@ -848,6 +867,7 @@ private fun signedOutRepositories(): RepositoryOverridesRule {
       auth = FakeAuthRepository(null),
       preferences = FakePreferencesRepository(null),
       profile = FakeProfileRepository(),
+      profilePicture = FakeProfilePictureRepository(),
       events = InMemoryEventsRepository(),
       groupSessions = InMemoryGroupSessionsRepository(),
       onboardingStore = FakeOnboardingStore(),
@@ -893,6 +913,18 @@ private class FakePreferencesRepository(
       Result.success(Unit)
 }
 
+/** Picture repository for tests that never change the profile picture. */
+private class FakeProfilePictureRepository : ProfilePictureRepository {
+  override suspend fun uploadProfilePicture(
+      userId: String,
+      jpegBytes: ByteArray,
+      currentUrl: String?,
+  ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+  override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
+      Result.failure(UnsupportedOperationException("Not needed in this test"))
+}
+
 private class FakeProfileRepository : ProfileRepository {
   override suspend fun getProfile(userId: String): Result<UserProfile?> = Result.success(null)
 
@@ -902,6 +934,6 @@ private class FakeProfileRepository : ProfileRepository {
   override suspend fun createProfile(userId: String): Result<UserProfile> =
       Result.failure(UnsupportedOperationException("Profiles are not created in navigation tests"))
 
-  override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+  override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
       Result.failure(UnsupportedOperationException("Not needed in this test"))
 }

@@ -24,7 +24,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.android.sample.R
@@ -756,7 +755,6 @@ class GroupSessionScreenTest {
           clock = clock,
           locationProvider = locationProvider,
           campusLocationRepository = campusLocationRepository,
-          campusCenter = defaultCampusCenter(ApplicationProvider.getApplicationContext<Context>()),
       )
 
   private class FakeCampusLocationRepository(
@@ -807,7 +805,7 @@ class GroupSessionScreenTest {
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.success(UserProfile(uid = userId))
 
-    override suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit> =
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
         Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 

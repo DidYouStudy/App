@@ -59,11 +59,12 @@ interface ProfileRepository {
    *
    * @param userId stable authentication identifier used as the Firestore document ID.
    * @param url URL the picture can be loaded from, as returned by
-   *   [ProfilePictureRepository.uploadProfilePicture].
+   *   [ProfilePictureRepository.uploadProfilePicture], or null to record that the user has no
+   *   picture, as at the creation of the profile.
    * @return [Result.success] once the URL is saved; [Result.failure] containing a
    *   [ProfileException], including when the profile does not exist.
    * @throws kotlinx.coroutines.CancellationException when the coroutine is cancelled. Cancellation
    *   is propagated rather than converted into a failed [Result].
    */
-  suspend fun updateProfilePictureUrl(userId: String, url: String): Result<Unit>
+  suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit>
 }

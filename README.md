@@ -91,8 +91,8 @@ Profile pictures are stored in Cloud Storage as `profilePictures/{uid}_a.jpg` or
 picture is uploaded to the slot the profile does not point to, because replacing a file invalidates
 its old URL: if saving the new URL then fails, the profile still points to a picture that loads.
 `storage.rules` is the source of truth for who can read and
-write them: only the owner can upload, and only a JPEG under 1 MB. Change the rules in a PR, never
-in the console, since the next deploy overwrites console edits.
+write them: only the owner can upload (only a JPEG under 1 MB) or delete them. Change the rules in
+a PR, never in the console, since the next deploy overwrites console edits.
 
 Before the feature works on a real Firebase project, a maintainer must:
 

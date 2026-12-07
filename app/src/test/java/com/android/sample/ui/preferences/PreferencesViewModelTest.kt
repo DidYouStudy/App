@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,8 @@ class PreferencesViewModelTest {
     val existingPrefs = UserPreferences(userId = userId, sessionLengthMinutes = 60)
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(existingPrefs))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     val state = viewModel.uiState.value
     assertTrue(state is PreferencesUiState.Success)
@@ -62,7 +64,8 @@ class PreferencesViewModelTest {
   fun init_loadsPreferences_successWithNullPreferences_fallsBackToDefault() = runTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(null))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     val state = viewModel.uiState.value
     assertTrue(state is PreferencesUiState.Success)
@@ -75,7 +78,8 @@ class PreferencesViewModelTest {
     `when`(repository.getPreferences(userId))
         .thenReturn(Result.failure(RuntimeException("Network error")))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     // The raw exception text is not exposed; the UI shows the translated load-failure message.
     assertEquals(PreferencesUiState.Error(PreferencesError.LOAD_FAILED), viewModel.uiState.value)
@@ -85,7 +89,8 @@ class PreferencesViewModelTest {
   fun init_withoutSignedInUser_setsErrorState() = runTest {
     authRepository.currentUser.value = null
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     assertEquals(
         PreferencesUiState.Error(PreferencesError.NO_SIGNED_IN_USER),
@@ -98,7 +103,8 @@ class PreferencesViewModelTest {
     val exception = RuntimeException(null as String?)
     `when`(repository.getPreferences(userId)).thenReturn(Result.failure(exception))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     assertEquals(PreferencesUiState.Error(PreferencesError.LOAD_FAILED), viewModel.uiState.value)
   }
@@ -111,7 +117,8 @@ class PreferencesViewModelTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(initialPrefs))
     `when`(repository.savePreferences(updatedPrefs)).thenReturn(Result.success(Unit))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     viewModel.updatePreferences(updatedPrefs)
 
@@ -127,7 +134,8 @@ class PreferencesViewModelTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(null))
     `when`(repository.savePreferences(updatedPrefs)).thenReturn(Result.success(Unit))
     var callbackCalls = 0
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     viewModel.updatePreferences(updatedPrefs) { callbackCalls++ }
 
@@ -149,7 +157,13 @@ class PreferencesViewModelTest {
             this.completed = completed
           }
         }
-    val viewModel = PreferencesViewModel(repository, authRepository, fakeStore)
+    val viewModel =
+        PreferencesViewModel(
+            repository,
+            authRepository,
+            InMemoryTrackedSubjectRepository(),
+            onboardingStore = fakeStore,
+        )
 
     viewModel.updatePreferences(updatedPrefs)
 
@@ -165,7 +179,8 @@ class PreferencesViewModelTest {
     `when`(repository.savePreferences(updatedPrefs))
         .thenReturn(Result.failure(RuntimeException("Save failed")))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     viewModel.updatePreferences(updatedPrefs)
 
@@ -179,7 +194,8 @@ class PreferencesViewModelTest {
     val prefs = UserPreferences(userId = userId)
     val repository = SuspendingSaveRepository(prefs)
     var callbackCalls = 0
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     // Rapid taps on Save: only the first one may reach the repository.
     viewModel.updatePreferences(prefs) { callbackCalls++ }
@@ -198,7 +214,8 @@ class PreferencesViewModelTest {
   fun updatePreferences_isSavingIsFalseBeforeAnySave() = runTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(null))
 
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     assertFalse(viewModel.isSaving.value)
   }
@@ -207,7 +224,8 @@ class PreferencesViewModelTest {
   fun updatePreferences_afterFailure_allowsRetry() = runTest {
     val prefs = UserPreferences(userId = userId)
     val repository = SuspendingSaveRepository(prefs)
-    val viewModel = PreferencesViewModel(repository, authRepository)
+    val viewModel =
+        PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     viewModel.updatePreferences(prefs)
     repository.pendingSave.complete(Result.failure(RuntimeException("Save failed")))
@@ -237,7 +255,8 @@ class PreferencesViewModelTest {
 
   @Test
   fun factory_createsPreferencesViewModel_andRejectsOtherTypes() {
-    val factory = PreferencesViewModelFactory(repository, authRepository)
+    val factory =
+        PreferencesViewModelFactory(repository, authRepository, InMemoryTrackedSubjectRepository())
 
     assertTrue(factory.create(PreferencesViewModel::class.java) is PreferencesViewModel)
     assertThrows(IllegalArgumentException::class.java) {
