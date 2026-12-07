@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.`when`
@@ -94,6 +95,21 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
     val viewModel = createViewModel()
 
     assertEquals(emptyList<String>(), viewModel.uiState.value.preferredLocations)
+  }
+
+  /** A thrown preferences read failure leaves favorites empty while subjects still load. */
+  @Test
+  fun thrownPreferencesFailureLeavesFavoritesEmptyAndLoadsSubjects() = runTest {
+    runBlocking {
+      `when`(preferencesRepository.getPreferences(any())).thenThrow(IllegalStateException("boom"))
+      `when`(eventsRepository.observeSubjects(any()))
+          .thenReturn(kotlinx.coroutines.flow.flowOf(Result.success(listOf("Algebra"))))
+    }
+    val viewModel = createViewModel()
+    advanceUntilIdle()
+
+    assertEquals(emptyList<String>(), viewModel.uiState.value.preferredLocations)
+    assertTrue(viewModel.uiState.value.recommendedSubjects.contains("Algebra"))
   }
 
   /** Signing out clears favorites and signing in as another user replaces them. */

@@ -468,6 +468,36 @@ class EditEventScreenTest {
         .assertIsDisplayed()
   }
 
+  /** The edit screen applies a saved favorite location and closes its picker. */
+  @Test
+  fun editScreenSelectingFavoriteLocationClosesPickerAndFillsLocation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performScrollTo().performClick()
+    finishPendingComposeAndViewModelWork()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performScrollTo()
+        .performClick()
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_dialog_title))
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("BC 03")
+  }
+
   @Test
   fun loadsExistingEventAndBackDoesNotSaveChanges() {
     val context = ApplicationProvider.getApplicationContext<Context>()
