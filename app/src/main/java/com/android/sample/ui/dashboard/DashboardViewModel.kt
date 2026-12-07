@@ -21,7 +21,6 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
-import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences

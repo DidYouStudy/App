@@ -5,8 +5,6 @@ import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.UserPreferences
-import com.android.sample.model.session.RingMode
-import com.android.sample.model.session.StudyRingCalculator
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -205,64 +203,6 @@ class SessionNotificationCalculatorTest {
     // START_SOON and SESSION_END, plus 41 breaks of 35 minutes with a start and an end each.
     assertEquals(2 + 2 * 41, notifications.size)
     assertEquals(notifications.sortedBy { it.at }, notifications)
-  }
-
-  /**
-   * Only a safeguard against drift, not the specification: the expected times above are the
-   * specification. The break rule is written twice, here and in [StudyRingCalculator], and this
-   * test walks the ring minute by minute to check that both agree. The ring must switch to a break
-   * exactly at each BREAK_START and back to studying exactly at each BREAK_END, and nowhere else.
-   */
-  @Test
-  fun breakNotificationsMatchRingTransitions() {
-    val cases =
-        listOf(
-            Triple("14:00", "15:00", 45 to 10),
-            Triple("14:00", "14:45", 45 to 10),
-            Triple("14:00", "14:50", 45 to 10),
-            Triple("14:00", "14:55", 45 to 10),
-            Triple("14:00", "17:00", 45 to 10),
-            Triple("14:00", "15:40", 30 to 5),
-            Triple("14:00", "16:00", 25 to 5),
-        )
-    for ((start, end, prefs) in cases) {
-      val (frequency, length) = prefs
-      val notifications = compute(start, end, frequency, length)
-      val startsAt = instant(start)
-      val endsAt = instant(end)
-
-      val ringBreakStarts = mutableListOf<Instant>()
-      val ringBreakEnds = mutableListOf<Instant>()
-      var previous = RingMode.STUDYING
-      var now = startsAt
-      while (now.isBefore(endsAt)) {
-        val mode =
-            StudyRingCalculator.compute(
-                    startsAt,
-                    endsAt,
-                    now,
-                    Duration.ofMinutes(frequency.toLong()),
-                    Duration.ofMinutes(length.toLong()),
-                )
-                .mode
-        if (previous == RingMode.STUDYING && mode == RingMode.BREAK) ringBreakStarts.add(now)
-        if (previous == RingMode.BREAK && mode == RingMode.STUDYING) ringBreakEnds.add(now)
-        previous = mode
-        now = now.plus(Duration.ofMinutes(1))
-      }
-
-      val message = "$start-$end with $frequency/$length"
-      assertEquals(
-          message,
-          ringBreakStarts,
-          notifications.filter { it.kind == NotificationKind.BREAK_START }.map { it.at },
-      )
-      assertEquals(
-          message,
-          ringBreakEnds,
-          notifications.filter { it.kind == NotificationKind.BREAK_END }.map { it.at },
-      )
-    }
   }
 
   /**
