@@ -132,16 +132,16 @@ class PreferencesScreenLocationsTest {
   fun draftFavorites_surviveRotation() {
     val restoration = StateRestorationTester(composeRule)
     val repository = FakePreferencesRepository(UserPreferences(userId = userId))
+    val auth =
+        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    viewModel =
+        PreferencesViewModel(
+            repository,
+            auth,
+            InMemoryTrackedSubjectRepository(),
+            campusLocationRepository = FakeCampusLocationRepository(locations),
+        )
     restoration.setContent {
-      val auth =
-          TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
-      val viewModel =
-          PreferencesViewModel(
-              repository,
-              auth,
-              InMemoryTrackedSubjectRepository(),
-              campusLocationRepository = FakeCampusLocationRepository(locations),
-          )
       PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
     }
     composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
@@ -170,16 +170,16 @@ class PreferencesScreenLocationsTest {
   fun openDialog_survivesRotation() {
     val restoration = StateRestorationTester(composeRule)
     val repository = FakePreferencesRepository(UserPreferences(userId = userId))
+    val auth =
+        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    viewModel =
+        PreferencesViewModel(
+            repository,
+            auth,
+            InMemoryTrackedSubjectRepository(),
+            campusLocationRepository = FakeCampusLocationRepository(locations),
+        )
     restoration.setContent {
-      val auth =
-          TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
-      viewModel =
-          PreferencesViewModel(
-              repository,
-              auth,
-              InMemoryTrackedSubjectRepository(),
-              campusLocationRepository = FakeCampusLocationRepository(locations),
-          )
       PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
     }
     composeRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
