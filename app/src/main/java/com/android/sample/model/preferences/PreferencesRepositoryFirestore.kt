@@ -10,6 +10,11 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
+
+/** How long a read waits for the server before settling for the cached copy. */
+private const val SERVER_READ_TIMEOUT_MILLIS = 1_000L
 
 /**
  * Firestore implementation of [PreferencesRepository].
@@ -26,10 +31,10 @@ class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
   /**
    * Fetches the preferences for a given user from Firestore.
    *
-   * Tries to fetch from Firestore first and falls back to local cache ([Source.CACHE]) only when
-   * the server is unreachable ([FirebaseFirestoreException.Code.UNAVAILABLE], e.g. offline). Other
-   * errors, such as `PERMISSION_DENIED`, are returned as failures so stale cached data does not
-   * hide them.
+   * Tries to fetch from Firestore first and falls back to local cache ([Source.CACHE]) when the
+   * server is unreachable ([FirebaseFirestoreException.Code.UNAVAILABLE], e.g. offline) or slow to
+   * answer. Other errors, such as `PERMISSION_DENIED`, are returned as failures so stale cached
+   * data does not hide them, unless they arrive after the cached data was already returned.
    *
    * @param userId The ID of the user whose preferences are requested. Must not be blank.
    * @return A [Result] containing [UserPreferences] if found, `null` if the document does not
@@ -52,28 +57,47 @@ class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
       }
 
   /**
-   * Reads [doc] from the server, using the local cache only if the server is unreachable.
+   * Reads [doc] from the server, using the local cache if the server is unreachable or has not
+   * answered within [SERVER_READ_TIMEOUT_MILLIS]. A slow read with nothing cached keeps waiting for
+   * the server.
    *
    * @param doc The preferences document to read.
-   * @return The server snapshot, or the cached snapshot when the server read fails with
-   *   [FirebaseFirestoreException.Code.UNAVAILABLE].
+   * @return The server snapshot, or the cached snapshot when the server is slow or its read fails
+   *   with [FirebaseFirestoreException.Code.UNAVAILABLE].
    * @throws Exception the original server error if it is not `UNAVAILABLE`, or if nothing is cached
    *   either (the cache error is discarded so callers see the real cause).
    * @throws CancellationException if the coroutine is cancelled during execution.
    */
-  private suspend fun getWithCacheFallback(doc: DocumentReference): DocumentSnapshot =
+  private suspend fun getWithCacheFallback(doc: DocumentReference): DocumentSnapshot {
+    // Kept as a Task, so that it can be awaited again after the time limit.
+    val serverRead = doc.get()
+    return try {
+      withTimeoutOrNull(SERVER_READ_TIMEOUT_MILLIS.milliseconds) { serverRead.await() }
+          ?: getCached(doc)
+          ?: serverRead.await()
+    } catch (e: FirebaseFirestoreException) {
+      // Only an unreachable server justifies serving cached data. Catching just Firestore errors
+      // lets cancellation and any other exception propagate untouched.
+      if (e.code != FirebaseFirestoreException.Code.UNAVAILABLE) throw e
+      getCached(doc) ?: throw e
+    }
+  }
+
+  /**
+   * Reads [doc] from the local cache.
+   *
+   * @param doc The preferences document to read.
+   * @return The cached snapshot, or `null` if it cannot be read, for example because the document
+   *   was never cached.
+   * @throws CancellationException if the coroutine is cancelled during execution.
+   */
+  private suspend fun getCached(doc: DocumentReference): DocumentSnapshot? =
       try {
-        doc.get().await()
-      } catch (e: FirebaseFirestoreException) {
-        // Only an unreachable server justifies serving cached data. Catching just Firestore errors
-        // lets cancellation and any other exception propagate untouched.
-        if (e.code != FirebaseFirestoreException.Code.UNAVAILABLE) throw e
-        try {
-          doc.get(Source.CACHE).await()
-        } catch (cacheError: Exception) {
-          if (cacheError is CancellationException) throw cacheError
-          throw e
-        }
+        doc.get(Source.CACHE).await()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        null
       }
 
   /**
