@@ -35,12 +35,32 @@
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
-    <string name="dashboard_your_stats">Stats</string>
+    <string name="dashboard_your_stats">Your stats</string>
     <string name="dashboard_no_sessions">No study sessions planned today.</string>
     <string name="dashboard_stats_placeholder">Study stats appear after your first session.</string>
     <string name="dashboard_stat_average_daily">Average daily study time</string>
-    <string name="dashboard_stat_total_sessions">Total sessions</string>
+    <string name="dashboard_stat_total_sessions">Total</string>
+    <!-- %1$d: number of counted sessions this week -->
+    <plurals name="dashboard_stat_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
     <string name="dashboard_stat_average_focus">Average focus duration</string>
+    <string name="dashboard_stat_focus_score">Focus score</string>
+    <string name="dashboard_stats_general">General</string>
+    <string name="dashboard_stat_focus_score_caption">This week\'s average</string>
+    <string name="dashboard_stats_more_options">View more options</string>
+    <string name="dashboard_stat_priority">Priority</string>
+    <!-- %1$d: saved priority, %2$d: highest possible priority -->
+    <string name="dashboard_stat_priority_value">%1$d / %2$d</string>
+    <!-- %1$d: hours, %2$d: minutes -->
+    <string name="dashboard_stat_duration_hours_minutes">%1$d h %2$d min</string>
+    <!-- %1$d: hours -->
+    <string name="dashboard_stat_duration_hours">%1$d h</string>
+    <!-- %1$d: minutes -->
+    <string name="dashboard_stat_duration_minutes">%1$d min</string>
+    <!-- %1$d: percentage from 0 to 100 -->
+    <string name="dashboard_stat_percent">%1$d%%</string>
     <!-- Placeholder shown when a stat has no value yet -->
     <string name="dashboard_stat_empty_value" translatable="false">&#8212;</string>
     <string name="dashboard_add_description">Add</string>
@@ -225,6 +245,12 @@
     <string name="event_planning_error_connection_lost">Connection lost. Your change may not have been saved. Check your connection and try again.</string>
     <!-- Shown on the group session form while offline, in place of an error -->
     <string name="event_planning_offline_message">You\'re offline. Reconnect to save changes to this group session.</string>
+    <!-- Post-save prompt asking whether to track an unseen personal-event subject -->
+    <string name="event_planning_track_subject_title">Would you like to start tracking %1$s?</string>
+    <string name="event_planning_track_subject_message">This action will start tracking this subject at priority level %1$d.</string>
+    <string name="event_planning_track_subject_confirm">Yes, track</string>
+    <string name="event_planning_track_subject_decline">No, don\'t track</string>
+    <string name="event_planning_error_failed_to_save_tracking_decision">Could not save subject tracking preference. Please try again.</string>
     <string name="confirm">OK</string>
     <string name="cancel">Cancel</string>
 

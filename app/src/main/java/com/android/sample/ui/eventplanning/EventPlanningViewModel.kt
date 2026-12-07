@@ -65,6 +65,25 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Default priority level assigned when a student opts to start tracking a new subject. */
+internal const val DEFAULT_TRACKED_SUBJECT_PRIORITY = 3
+
+/**
+ * State of the post-save prompt asking whether to track an unseen personal-event subject.
+ *
+ * @property subject trimmed display spelling of the newly saved subject.
+ * @property isEditing whether the saved event was an edit (true) or a newly added event (false).
+ * @property isSaving whether the tracking decision is currently being persisted.
+ * @property error error encountered while saving the tracking decision, if any; displayed inside
+ *   the dialog so the student can retry or dismiss without losing the saved event.
+ */
+data class SubjectTrackingPromptState(
+    val subject: String,
+    val isEditing: Boolean,
+    val isSaving: Boolean = false,
+    val error: EventPlanningError? = null,
+)
+
 /**
  * Categorizes whether an event being planned is private to the user or a collaborative group
  * session.
@@ -102,6 +121,8 @@ enum class EventKind {
  * @property hasSetCustomEndTime whether a custom end time has been set or loaded.
  * @property isOffline whether the device currently has no internet connection. It belongs to the
  *   device, so it survives form resets.
+ * @property subjectTrackingPrompt active post-save prompt asking whether to track an unseen
+ *   personal-event subject, or null when no prompt is open.
  */
 data class EventPlanningUiState(
     val eventKind: EventKind = EventKind.PERSONAL,
@@ -125,6 +146,7 @@ data class EventPlanningUiState(
     val isEventDeleted: Boolean = false,
     val isOffline: Boolean = false,
     val error: EventPlanningError? = null,
+    val subjectTrackingPrompt: SubjectTrackingPromptState? = null,
 ) {
   /** Whether the task checklist section should be shown in the form. */
   val showTasksSection: Boolean
@@ -147,7 +169,12 @@ data class EventPlanningUiState(
 
   /** Keeps Edit open until a write fails or its success callback is delivered. */
   val canLeaveEdit: Boolean
-    get() = !isSaving && !isDeleting && !isEventEdited && !isEventDeleted
+    get() =
+        !isSaving &&
+            !isDeleting &&
+            !isEventEdited &&
+            !isEventDeleted &&
+            subjectTrackingPrompt == null
 
   /** The same state without the previous error and add, edit or delete result. */
   internal fun withoutResults() =
@@ -211,6 +238,13 @@ class EventPlanningViewModel(
   private var sessionLengthMinutes: Int = PreferenceDefaults.DEFAULT_SESSION_MINUTES
 
   /**
+   * Latest subject decisions loaded from [trackedSubjectRepository], or null while decisions have
+   * not loaded successfully (or failed to load). A null value suppresses the tracking prompt so a
+   * read failure can never re-prompt or overwrite an earlier decision.
+   */
+  private var latestSubjectDecisions: SubjectDecisions? = null
+
+  /**
    * ID of the event being added. Generated on the first attempt and reused by retries, so that a
    * retry replaces the event instead of duplicating it.
    */
@@ -243,15 +277,18 @@ class EventPlanningViewModel(
                   }
             }
             .flatMapLatest { user ->
-              if (user == null) flowOf(Result.success(emptyList()))
-              else {
+              if (user == null) {
+                latestSubjectDecisions = null
+                flowOf(Result.success(emptyList()))
+              } else {
                 combine(
                     eventsRepository.observeSubjects(user.uid),
                     trackedSubjectRepository.observeDecisions(user.uid),
                 ) { subjectsResult, decisionsResult ->
                   val catalogSubjects = subjectsResult.getOrDefault(emptyList())
-                  val trackedSubjects =
-                      decisionsResult.getOrDefault(SubjectDecisions()).trackedSubjects
+                  val decisions = decisionsResult.getOrNull()
+                  latestSubjectDecisions = decisions
+                  val trackedSubjects = decisions?.trackedSubjects.orEmpty()
                   val combined =
                       (catalogSubjects + trackedSubjects).distinctBy {
                         SubjectCatalogFirestoreMapper.key(it)
@@ -269,6 +306,7 @@ class EventPlanningViewModel(
         throw exception
       } catch (exception: Exception) {
         currentUserId = null
+        latestSubjectDecisions = null
         _uiState.update {
           it.withoutResults()
               .copy(error = exception.toUserError(EventPlanningError.FAILED_TO_OBSERVE_USER))
@@ -314,7 +352,12 @@ class EventPlanningViewModel(
 
   /** Updates the category of the event being planned (personal vs group session). */
   fun setEventKind(kind: EventKind) {
-    if (_uiState.value.eventKind == kind && !_uiState.value.isEditing) return
+    if (
+        (_uiState.value.eventKind == kind && !_uiState.value.isEditing) ||
+            _uiState.value.subjectTrackingPrompt != null
+    ) {
+      return
+    }
     resetForm(kind)
   }
 
@@ -426,8 +469,15 @@ class EventPlanningViewModel(
    */
   fun loadEvent(eventId: String, kind: EventKind = EventKind.PERSONAL) {
     if (eventId.isBlank()) return
-    // Already loaded (e.g. after rotation) or loading right now: keep the user's edits.
-    if (editingEvent?.id == eventId || _uiState.value.isLoading) return
+    // Already loaded (e.g. after rotation), loading right now, or awaiting tracking prompt:
+    // keep the current state.
+    if (
+        editingEvent?.id == eventId ||
+            _uiState.value.isLoading ||
+            _uiState.value.subjectTrackingPrompt != null
+    ) {
+      return
+    }
 
     pendingEventId = null
     editingEvent = null
@@ -588,6 +638,100 @@ class EventPlanningViewModel(
     _uiState.update { it.copy(isEventDeleted = false) }
   }
 
+  /**
+   * Records that the student wants to track the prompted subject at
+   * [DEFAULT_TRACKED_SUBJECT_PRIORITY] and completes navigation back once saved.
+   *
+   * On failure, keeps the dialog open with an error message so the student can retry or dismiss
+   * without losing the already-saved event.
+   */
+  fun confirmTrackSubject() = saveSubjectTrackingDecision(tracked = true)
+
+  /**
+   * Records that the student does not want to track the prompted subject and completes navigation
+   * back once saved.
+   *
+   * On failure, keeps the dialog open with an error message so the student can retry or dismiss
+   * without losing the already-saved event.
+   */
+  fun declineTrackSubject() = saveSubjectTrackingDecision(tracked = false)
+
+  /**
+   * Dismisses the subject-tracking prompt without recording any decision and completes navigation
+   * back. The event itself is already saved.
+   */
+  fun dismissTrackSubjectPrompt() {
+    val prompt = _uiState.value.subjectTrackingPrompt ?: return
+    if (prompt.isSaving) return
+    completePendingSave(prompt.isEditing)
+  }
+
+  /** Persists the tracking decision (and default priority when tracked) for the active prompt. */
+  private fun saveSubjectTrackingDecision(tracked: Boolean) {
+    val prompt = _uiState.value.subjectTrackingPrompt ?: return
+    if (prompt.isSaving) return
+
+    val userId = currentUserId
+    if (userId == null) {
+      showPromptError(prompt, EventPlanningError.NO_SIGNED_IN_USER)
+      return
+    }
+
+    _uiState.update { it.copy(subjectTrackingPrompt = prompt.copy(isSaving = true, error = null)) }
+    viewModelScope.launch {
+      try {
+        val decisionResult =
+            trackedSubjectRepository.saveDecisions(userId, mapOf(prompt.subject to tracked))
+        if (decisionResult.isFailure) {
+          showPromptError(prompt)
+          return@launch
+        }
+        if (tracked) {
+          val priorityResult =
+              trackedSubjectRepository.savePriority(
+                  userId,
+                  prompt.subject,
+                  DEFAULT_TRACKED_SUBJECT_PRIORITY,
+              )
+          if (priorityResult.isFailure) {
+            showPromptError(prompt)
+            return@launch
+          }
+        }
+        completePendingSave(prompt.isEditing)
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (_: Exception) {
+        showPromptError(prompt)
+      }
+    }
+  }
+
+  /** Shows [error] inside the active subject-tracking prompt and re-enables its actions. */
+  private fun showPromptError(
+      prompt: SubjectTrackingPromptState,
+      error: EventPlanningError = EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION,
+  ) {
+    _uiState.update {
+      it.copy(subjectTrackingPrompt = prompt.copy(isSaving = false, error = error))
+    }
+  }
+
+  /** Resets the form and emits the deferred add/edit completion signal to navigate back. */
+  private fun completePendingSave(isEditing: Boolean) {
+    pendingEventId = null
+    editingEvent = null
+    _uiState.update {
+      EventPlanningUiState(
+          eventKind = it.eventKind,
+          recommendedSubjects = it.recommendedSubjects,
+          isOffline = it.isOffline,
+          isEventAdded = !isEditing,
+          isEventEdited = isEditing,
+      )
+    }
+  }
+
   /** Discards the form, e.g. when the user leaves the screen without adding or changes kind. */
   fun resetForm(kind: EventKind? = null) {
     pendingEventId = null
@@ -685,14 +829,26 @@ class EventPlanningViewModel(
             .onSuccess {
               pendingEventId = null
               editingEvent = null
-              _uiState.update {
-                EventPlanningUiState(
-                    eventKind = it.eventKind,
-                    recommendedSubjects = it.recommendedSubjects,
-                    isOffline = it.isOffline,
-                    isEventAdded = !isEditing,
-                    isEventEdited = isEditing,
-                )
+              val savedSubject = details.subject
+              val decisions = latestSubjectDecisions
+              val shouldPromptTracking =
+                  state.eventKind == EventKind.PERSONAL &&
+                      !savedSubject.isNullOrBlank() &&
+                      decisions != null &&
+                      !decisions.isDecided(savedSubject)
+              if (shouldPromptTracking) {
+                _uiState.update {
+                  it.copy(
+                      error = null,
+                      subjectTrackingPrompt =
+                          SubjectTrackingPromptState(
+                              subject = savedSubject,
+                              isEditing = isEditing,
+                          ),
+                  )
+                }
+              } else {
+                completePendingSave(isEditing)
               }
             }
             .onFailure { exception ->

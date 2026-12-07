@@ -3,6 +3,8 @@ package com.android.sample.model.notification
 
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.session.RingMode
+import com.android.sample.model.session.StudyRingCalculator.computeSchedule
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -38,9 +40,9 @@ data class ScheduledNotification(
 /**
  * Computes when the user is notified about a personal event, without touching Android.
  *
- * Breaks follow the same schedule as the dashboard ring
- * ([com.android.sample.model.session.StudyRingCalculator]): a focus period of
- * `breakFrequencyMinutes`, then a break of `breakLengthMinutes`, repeating until the event ends.
+ * Breaks come from the schedule the dashboard ring draws ([StudyRingCalculator.computeSchedule]): a
+ * focus period of `breakFrequencyMinutes`, then a break of `breakLengthMinutes`, repeating until
+ * the event ends.
  */
 object SessionNotificationCalculator {
   /**
@@ -57,8 +59,8 @@ object SessionNotificationCalculator {
    * - Notifications due at or before the time of [clock] are left out.
    *
    * A break frequency or length of zero or less means the user has no breaks, so no break
-   * notifications are produced; unlike the ring this never throws, because scheduling runs while an
-   * event is being saved.
+   * notifications are produced. This never throws, because scheduling runs while an event is being
+   * saved.
    *
    * @param startLead how long before the event starts the start reminder is due. It has no default
    *   on purpose: the caller passes what the user chose, so no second value can drift from it.
@@ -86,26 +88,21 @@ object SessionNotificationCalculator {
       start: Instant,
       end: Instant,
       preferences: UserPreferences,
-  ): List<ScheduledNotification> {
-    if (preferences.breakFrequencyMinutes <= 0 || preferences.breakLengthMinutes <= 0) {
-      return emptyList()
-    }
-    val frequency = Duration.ofMinutes(preferences.breakFrequencyMinutes.toLong())
-    val length = Duration.ofMinutes(preferences.breakLengthMinutes.toLong())
-
-    val result = mutableListOf<ScheduledNotification>()
-    var breakStart = start.plus(frequency)
-    var index = 1
-    // Events last at most 24 hours (EventDetails.MAX_DURATION), so this loop is short.
-    while (breakStart.isBefore(end)) {
-      result.add(ScheduledNotification(NotificationKind.BREAK_START, breakStart, index))
-      val breakEnd = breakStart.plus(length)
-      if (breakEnd.isBefore(end)) {
-        result.add(ScheduledNotification(NotificationKind.BREAK_END, breakEnd, index))
-      }
-      breakStart = breakEnd.plus(frequency)
-      index++
-    }
-    return result
-  }
+  ): List<ScheduledNotification> =
+      computeSchedule(
+              start,
+              end,
+              Duration.ofMinutes(preferences.breakFrequencyMinutes.toLong()),
+              Duration.ofMinutes(preferences.breakLengthMinutes.toLong()),
+          )
+          .filter { it.mode == RingMode.BREAK }
+          .flatMapIndexed { i, pause ->
+            listOfNotNull(
+                ScheduledNotification(NotificationKind.BREAK_START, pause.start, i + 1),
+                // The schedule cuts a break off at the session end, where SESSION_END is due.
+                ScheduledNotification(NotificationKind.BREAK_END, pause.end, i + 1).takeIf {
+                  pause.end.isBefore(end)
+                },
+            )
+          }
 }
