@@ -229,7 +229,13 @@ class EventPlanningViewModel(
 
   private var currentUserId: String? = null
   private var sessionLengthMinutes: Int = PreferenceDefaults.DEFAULT_SESSION_MINUTES
-  private var latestSubjectDecisions: SubjectDecisions = SubjectDecisions()
+
+  /**
+   * Latest subject decisions loaded from [trackedSubjectRepository], or null while decisions have
+   * not loaded successfully (or failed to load). A null value suppresses the tracking prompt so a
+   * read failure can never re-prompt or overwrite an earlier decision.
+   */
+  private var latestSubjectDecisions: SubjectDecisions? = null
 
   /**
    * ID of the event being added. Generated on the first attempt and reused by retries, so that a
@@ -265,7 +271,7 @@ class EventPlanningViewModel(
             }
             .flatMapLatest { user ->
               if (user == null) {
-                latestSubjectDecisions = SubjectDecisions()
+                latestSubjectDecisions = null
                 flowOf(Result.success(emptyList()))
               } else {
                 combine(
@@ -273,9 +279,9 @@ class EventPlanningViewModel(
                     trackedSubjectRepository.observeDecisions(user.uid),
                 ) { subjectsResult, decisionsResult ->
                   val catalogSubjects = subjectsResult.getOrDefault(emptyList())
-                  val decisions = decisionsResult.getOrDefault(SubjectDecisions())
+                  val decisions = decisionsResult.getOrNull()
                   latestSubjectDecisions = decisions
-                  val trackedSubjects = decisions.trackedSubjects
+                  val trackedSubjects = decisions?.trackedSubjects.orEmpty()
                   val combined =
                       (catalogSubjects + trackedSubjects).distinctBy {
                         SubjectCatalogFirestoreMapper.key(it)
@@ -293,6 +299,7 @@ class EventPlanningViewModel(
         throw exception
       } catch (exception: Exception) {
         currentUserId = null
+        latestSubjectDecisions = null
         _uiState.update {
           it.withoutResults()
               .copy(error = exception.toUserError(EventPlanningError.FAILED_TO_OBSERVE_USER))
@@ -830,10 +837,12 @@ class EventPlanningViewModel(
               pendingEventId = null
               editingEvent = null
               val savedSubject = details.subject
+              val decisions = latestSubjectDecisions
               val shouldPromptTracking =
                   state.eventKind == EventKind.PERSONAL &&
                       !savedSubject.isNullOrBlank() &&
-                      !latestSubjectDecisions.isDecided(savedSubject)
+                      decisions != null &&
+                      !decisions.isDecided(savedSubject)
               if (shouldPromptTracking) {
                 _uiState.update {
                   it.copy(

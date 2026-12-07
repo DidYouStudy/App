@@ -1957,4 +1957,23 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     assertEquals(originalPrompt, viewModel.uiState.value.subjectTrackingPrompt)
     verify(eventsRepository, never()).getEvent(any(), any())
   }
+
+  /** A failed decisions read suppresses the prompt so earlier decisions are never overwritten. */
+  @Test
+  fun addEvent_whenDecisionsFailedToLoad_skipsPromptAndSignalsAdded() = runTest {
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any()))
+        .thenReturn(
+            flowOf(Result.failure(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE)))
+        )
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Quantum Physics")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+  }
 }
