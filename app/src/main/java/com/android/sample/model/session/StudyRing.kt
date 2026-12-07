@@ -9,8 +9,6 @@ import java.time.Duration
 import java.time.Instant
 
 private const val FULL_PROGRESS = 1f
-private const val RING_START_ANGLE_DEG = -90f
-private const val RING_FULL_SWEEP_DEG = 360f
 private const val PERCENTAGE_FACTOR = 100
 private const val ZERO_MILLIS = 0L
 private const val MIN_DURATION_MILLIS = 1L
@@ -76,6 +74,12 @@ data class RingState(
 
 /** Computes the schedule, ring state, arc segments, and progress for timed study sessions. */
 object StudyRingCalculator {
+  /** Start angle in degrees corresponding to 12 o'clock on the study ring. */
+  const val RING_START_ANGLE_DEG = -90f
+
+  /** Full clockwise sweep angle in degrees for a complete study ring. */
+  const val RING_FULL_SWEEP_DEG = 360f
+
   /**
    * Computes the ordered sequence of scheduled focus and break segments from [start] to [end].
    *
