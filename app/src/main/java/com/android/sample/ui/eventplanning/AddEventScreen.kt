@@ -113,14 +113,7 @@ fun AddEventScreen(
       onPickSubjectClick = onPickSubjectClick,
   )
 
-  uiState.subjectTrackingPrompt?.let { prompt ->
-    TrackSubjectDialog(
-        prompt = prompt,
-        onConfirm = viewModel::confirmTrackSubject,
-        onDecline = viewModel::declineTrackSubject,
-        onDismiss = viewModel::dismissTrackSubjectPrompt,
-    )
-  }
+  SubjectTrackingPromptHost(uiState = uiState, viewModel = viewModel)
 }
 
 @Preview

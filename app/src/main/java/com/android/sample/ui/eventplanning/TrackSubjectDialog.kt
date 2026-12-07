@@ -21,6 +21,31 @@ import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Spacing
 
 /**
+ * Displays [TrackSubjectDialog] whenever [uiState] holds an active subject-tracking prompt, wiring
+ * its actions directly to [viewModel].
+ *
+ * Shared by [AddEventScreen] and [EditEventScreen] so neither screen duplicates the dialog wiring
+ * and [EventPlanningScreen] stays decoupled from [EventPlanningViewModel].
+ *
+ * @param uiState Current event-planning UI state carrying the optional tracking prompt.
+ * @param viewModel ViewModel that handles confirm, decline, and dismiss actions.
+ */
+@Composable
+internal fun SubjectTrackingPromptHost(
+    uiState: EventPlanningUiState,
+    viewModel: EventPlanningViewModel,
+) {
+  uiState.subjectTrackingPrompt?.let { prompt ->
+    TrackSubjectDialog(
+        prompt = prompt,
+        onConfirm = viewModel::confirmTrackSubject,
+        onDecline = viewModel::declineTrackSubject,
+        onDismiss = viewModel::dismissTrackSubjectPrompt,
+    )
+  }
+}
+
+/**
  * Confirmation dialog shown after saving a personal event whose subject has not been decided yet.
  *
  * Lets the student choose to track the subject at [DEFAULT_TRACKED_SUBJECT_PRIORITY], decline
