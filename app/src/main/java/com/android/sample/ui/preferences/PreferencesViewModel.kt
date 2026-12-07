@@ -26,6 +26,7 @@ import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -216,6 +217,7 @@ class PreferencesViewModel(
     }
     locationSearchJob = viewModelScope.launch {
       val result = campusLocationRepository.search(CampusLocationFilter(query = query))
+      ensureActive()
       _locationSearchResults.value = result.getOrDefault(emptyList())
     }
   }

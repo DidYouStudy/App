@@ -2,6 +2,7 @@
 package com.android.sample.ui.preferences
 
 import android.content.res.Configuration
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -25,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +42,7 @@ import com.android.sample.R
 import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import com.android.sample.ui.theme.AlphaTokens
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -51,7 +57,8 @@ internal fun PreferredLocationsDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  var locations by rememberSaveable(initialLocations) { mutableStateOf(initialLocations) }
+  var locations by
+      rememberSaveable(initialLocations) { mutableStateOf(initialLocations.distinct()) }
   var query by rememberSaveable { mutableStateOf("") }
 
   Dialog(
@@ -155,6 +162,7 @@ internal fun PreferredLocationsDialogDarkPreview() {
   }
 }
 
+/** Renders the favorite locations and their remove actions. */
 @Composable
 private fun PreferredLocationsFavorites(
     locations: List<String>,
@@ -172,31 +180,37 @@ private fun PreferredLocationsFavorites(
         modifier = Modifier.testTag(Tags.PREFERRED_LOCATIONS_EMPTY),
     )
   } else {
-    LazyColumn(modifier = Modifier.fillMaxWidth()) {
-      items(locations, key = { it }) { name ->
+    PreferredLocationsListContainer {
+      itemsIndexed(locations, key = { _, name -> name }) { index, name ->
         val removeDescription =
             stringResource(R.string.preferred_locations_remove_description, name)
-        Row(
+        ListItem(
+            headlineContent = { Text(name) },
+            trailingContent = {
+              TextButton(
+                  onClick = { onRemove(name) },
+                  modifier =
+                      Modifier.testTag(Tags.preferredLocationRemove(name)).semantics {
+                        contentDescription = removeDescription
+                      },
+              ) {
+                Text(stringResource(R.string.preferred_locations_remove))
+              }
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth().testTag(Tags.preferredLocationFavorite(name)),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Text(name, style = MaterialTheme.typography.bodyLarge)
-          TextButton(
-              onClick = { onRemove(name) },
-              modifier =
-                  Modifier.testTag(Tags.preferredLocationRemove(name)).semantics {
-                    contentDescription = removeDescription
-                  },
-          ) {
-            Text(stringResource(R.string.preferred_locations_remove))
-          }
+        )
+        if (index < locations.lastIndex) {
+          HorizontalDivider(
+              color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = AlphaTokens.OUTLINE)
+          )
         }
-        HorizontalDivider()
       }
     }
   }
 }
 
+/** Renders selectable campus location search results. */
 @Composable
 private fun PreferredLocationsResults(
     results: List<CampusLocation>,
@@ -210,19 +224,39 @@ private fun PreferredLocationsResults(
         modifier = Modifier.testTag(Tags.PREFERRED_LOCATIONS_NO_RESULTS),
     )
   } else {
-    LazyColumn(modifier = Modifier.fillMaxWidth()) {
-      items(results, key = { it.name }) { result ->
-        TextButton(
-            onClick = { onSelect(result.name) },
-            modifier = Modifier.fillMaxWidth().testTag(Tags.preferredLocationResult(result.name)),
-        ) {
-          Text(result.name, modifier = Modifier.fillMaxWidth())
+    PreferredLocationsListContainer {
+      itemsIndexed(results, key = { _, result -> result.name }) { index, result ->
+        ListItem(
+            headlineContent = { Text(result.name) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable { onSelect(result.name) }
+                    .testTag(Tags.preferredLocationResult(result.name)),
+        )
+        if (index < results.lastIndex) {
+          HorizontalDivider(
+              color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = AlphaTokens.OUTLINE)
+          )
         }
       }
     }
   }
 }
 
+/** Wraps a preferred-location list in the shared rounded Material 3 surface. */
+@Composable
+private fun PreferredLocationsListContainer(content: LazyListScope.() -> Unit) {
+  Surface(
+      shape = RoundedCornerShape(Dimens.cornerLarge),
+      color = MaterialTheme.colorScheme.surfaceContainerLow,
+      modifier = Modifier.fillMaxWidth(),
+  ) {
+    LazyColumn(modifier = Modifier.fillMaxWidth(), content = content)
+  }
+}
+
+/** Renders the cancel and done actions for the dialog. */
 @Composable
 private fun PreferredLocationsActions(
     onCancel: () -> Unit,
