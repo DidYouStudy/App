@@ -236,6 +236,34 @@ class DashboardViewModelCurrentSessionsTest {
     )
   }
 
+  /**
+   * When a session starts mid-minute and the current instant is in that same minute, ring
+   * computation clamps the minute-truncated instant up to the session start instead of failing.
+   */
+  @Test
+  fun subMinuteStartClampsRingNowToSessionStart() = runTest {
+    signIn()
+    val subMinuteStart = start.plusSeconds(20)
+    eventsRepository.saveEvent(personal("sub-minute-start", subMinuteStart, end))
+    // exactNow is past startsAt, while minuteNow (13:00:00Z) is still before startsAt (13:00:20Z).
+    clock.currentInstant = start.plusSeconds(35)
+    val viewModel = createViewModel()
+
+    assertNull(viewModel.uiState.value.error)
+    val current = viewModel.uiState.value.currentSessions.single()
+    assertEquals("sub-minute-start", current.session.id)
+    assertEquals(RingMode.STUDYING, current.ring.mode)
+    assertEquals(0f, current.ring.progress, 1e-4f)
+    assertFalse(current.ring.isOvertime)
+    assertEquals(java.time.Duration.ofMinutes(45), current.ring.segmentRemaining)
+    assertEquals(
+        java.time.Duration.between(subMinuteStart, end),
+        current.ring.sessionRemaining,
+    )
+    assertEquals(subMinuteStart.plusSeconds(45 * 60), current.ring.segmentEndsAt)
+    assertEquals(end, current.ring.sessionEndsAt)
+  }
+
   /** Missing preferences use the documented defaults. */
   @Test
   fun nullPreferencesUseDefaults() = runTest {
@@ -1069,6 +1097,43 @@ class DashboardViewModelCurrentSessionsTest {
     testScheduler.advanceUntilIdle()
 
     assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
+  }
+
+  /**
+   * Ending an event within its first minute immediately removes the card without waiting for the
+   * next minute.
+   */
+  @Test
+  fun endEventWithinFirstMinuteRemovesCardImmediately() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    clock.currentInstant = start.plusSeconds(5)
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    assertEquals(1, viewModel.uiState.value.currentSessions.size)
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    val endInstant = start.plusSeconds(25)
+    clock.currentInstant = endInstant
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.currentSessions.firstOrNull { it.session.id == "math-1" })
+    assertEquals(
+        endInstant,
+        eventsRepository.getEvent("alice", "math-1").getOrThrow().details.endsAt,
+    )
+    assertNull(viewModel.uiState.value.actionError)
   }
 
   /** End event after a Pause ends the event without reporting an error. */

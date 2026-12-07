@@ -904,4 +904,12 @@ object FormContentTestTags {
   // Actions & Feedback
   const val ENDS_NEXT_DAY_WARNING = "form_content_ends_next_day_warning"
   const val LANDSCAPE_DATE_PICKER_SCROLL = "form_content_landscape_date_picker_scroll"
+
+  // Track-subject prompt dialog
+  const val TRACK_SUBJECT_DIALOG = "form_content_track_subject_dialog"
+  const val TRACK_SUBJECT_TITLE = "form_content_track_subject_title"
+  const val TRACK_SUBJECT_MESSAGE = "form_content_track_subject_message"
+  const val TRACK_SUBJECT_ERROR = "form_content_track_subject_error"
+  const val TRACK_SUBJECT_CONFIRM_BUTTON = "form_content_track_subject_confirm_button"
+  const val TRACK_SUBJECT_DECLINE_BUTTON = "form_content_track_subject_decline_button"
 }

@@ -96,14 +96,15 @@ class NotImplementedToastNavigationTest {
     StudyLogRepositoryProvider.setRepository(null)
   }
 
-  /** Dashboard stats card shows the toast (Your day card is no longer a placeholder). */
+  /** The stats card's "View more options" shows the toast (Your day is not a placeholder). */
   @Test
   fun dashboardCardsShowNotImplementedToast() {
     composeRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
     composeRule.waitForIdle()
     assertEquals(0, ShadowToast.shownToastCount())
 
-    tapAndExpectToast(DashboardContentTestTags.STATS_CARD, expectedCount = 1)
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performScrollTo()
+    tapAndExpectToast(DashboardContentTestTags.STATS_MORE_OPTIONS, expectedCount = 1)
   }
 
   /** Adding study locations in Preferences (opened from Settings) shows the toast. */
