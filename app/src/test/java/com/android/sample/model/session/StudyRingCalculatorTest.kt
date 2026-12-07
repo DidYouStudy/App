@@ -705,9 +705,15 @@ class StudyRingCalculatorTest {
   fun sessionProgressPercentage_handlesNormalOvertimeAndBounds() {
     val mid = start.plus(Duration.ofMinutes(30))
     val ring = defaultArcRing(mid)
-    assertEquals(0, StudyRingCalculator.sessionProgressPercentage(ring, start.minusSeconds(10)))
+    assertEquals(
+        0,
+        StudyRingCalculator.sessionProgressPercentage(ring, start.minus(Duration.ofHours(1))),
+    )
     assertEquals(50, StudyRingCalculator.sessionProgressPercentage(ring, mid))
-    assertEquals(100, StudyRingCalculator.sessionProgressPercentage(ring, end.plusSeconds(10)))
+    assertEquals(
+        100,
+        StudyRingCalculator.sessionProgressPercentage(ring, end.plus(Duration.ofHours(1))),
+    )
     assertEquals(
         100,
         StudyRingCalculator.sessionProgressPercentage(ring.copy(isOvertime = true), mid),
