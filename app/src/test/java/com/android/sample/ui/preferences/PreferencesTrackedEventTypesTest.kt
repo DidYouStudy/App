@@ -124,7 +124,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -205,7 +204,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { savedCallbacks++ },
           onBack = {},
       )
@@ -239,7 +237,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -281,7 +278,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = vmWithDuplicates,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -303,7 +299,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = { backCalls++ },
       )
@@ -324,7 +319,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -347,7 +341,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -379,7 +372,6 @@ class PreferencesTrackedEventTypesTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )

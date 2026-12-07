@@ -12,6 +12,9 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
+import com.android.sample.model.location.CampusLocation
+import com.android.sample.model.location.CampusLocationRepository
+import com.android.sample.model.location.CampusLocationRepositoryProvider
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -55,6 +58,7 @@ class PreferencesViewModel(
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore = OnboardingStoreProvider.getStore(),
+    private val campusLocationRepository: CampusLocationRepository? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow<PreferencesUiState>(PreferencesUiState.Loading)
@@ -63,6 +67,9 @@ class PreferencesViewModel(
   private val _isSaving = MutableStateFlow(false)
   /** True while a save is in flight; the screen disables Save so it cannot be sent twice. */
   val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+  private val _locationSearchResults = MutableStateFlow<List<CampusLocation>>(emptyList())
+  val locationSearchResults: StateFlow<List<CampusLocation>> = _locationSearchResults.asStateFlow()
+  private var locationSearchJob: Job? = null
   private var userId: String? = null
 
   /** Decisions as last stored; the base the unsaved [edits] are applied to. */
@@ -194,6 +201,10 @@ class PreferencesViewModel(
     }
   }
 
+  fun searchLocations(query: String): Unit = TODO("#498")
+
+  fun clearLocationSearch(): Unit = TODO("#498")
+
   /**
    * Saves the unsaved subject edits and then [updated], and calls [onSuccess] once both are
    * persisted.
@@ -249,6 +260,7 @@ class PreferencesViewModelFactory(
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore? = null,
+    private val campusLocationRepository: CampusLocationRepository? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == PreferencesViewModel::class.java) {
@@ -260,6 +272,7 @@ class PreferencesViewModelFactory(
         authRepository,
         trackedSubjectRepository,
         onboardingStore ?: OnboardingStoreProvider.getStore(),
+        campusLocationRepository,
     )
         as T
   }
@@ -276,6 +289,7 @@ fun preferencesViewModel(): PreferencesViewModel {
               AuthRepositoryProvider.getRepository(context),
               TrackedSubjectRepositoryProvider.getRepository(),
               OnboardingStoreProvider.getStore(context),
+              CampusLocationRepositoryProvider.getRepository(context),
           ),
   )
 }

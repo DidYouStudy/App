@@ -4,6 +4,9 @@ package com.android.sample.ui.preferences
 
 import com.android.sample.model.preferences.UserPreferences
 
+/** Adds a valid new preferred location without changing the existing list. */
+fun addPreferredLocation(current: List<String>, name: String): List<String> = TODO("#498")
+
 /**
  * Decides whether the Save button of the preferences screen is enabled.
  *
