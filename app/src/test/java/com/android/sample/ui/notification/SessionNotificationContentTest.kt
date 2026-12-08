@@ -29,9 +29,7 @@ class SessionNotificationContentTest {
   private val context = ApplicationProvider.getApplicationContext<Application>()
   private val startsAt = Instant.parse("2026-10-28T13:00:00Z")
 
-  /**
-   * Builds a payload whose next notification is of [kind], due [minutesBefore] before the start.
-   */
+  /** Builds a payload whose notification is of [kind], due [minutesBefore] before the start. */
   private fun payload(
       kind: NotificationKind,
       subject: String? = "Algebra",
@@ -43,7 +41,7 @@ class SessionNotificationContentTest {
           subject = subject,
           type = type,
           startsAt = startsAt,
-          pending = listOf(ScheduledNotification(kind, startsAt.minusSeconds(minutesBefore * 60))),
+          notification = ScheduledNotification(kind, startsAt.minusSeconds(minutesBefore * 60)),
       )
 
   /** Returns the title shown by [notification]. */
@@ -148,7 +146,7 @@ class SessionNotificationContentTest {
     assertEquals("${context.getString(R.string.event_type_lab)} has ended. Well done!", text)
   }
 
-  /** The built notification carries the title and the text of its next reminder. */
+  /** The built notification carries the title and the text of its reminder. */
   @Test
   fun builtNotificationShowsTitleAndText() {
     val notification =
@@ -208,7 +206,7 @@ class SessionNotificationContentTest {
         SessionNotificationContent.build(context, payload, SessionNotificationChannel.SILENT)
 
     assertEquals(Notification.CATEGORY_REMINDER, notification.category)
-    assertEquals(payload.next.at.toEpochMilli(), notification.`when`)
+    assertEquals(payload.notification.at.toEpochMilli(), notification.`when`)
     assertTrue(notification.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
   }
 

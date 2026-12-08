@@ -19,7 +19,7 @@ import java.time.Duration
  */
 object SessionNotificationContent {
   /**
-   * Builds the notification of [payload]'s next reminder, to be posted on [channel].
+   * Builds the notification of [payload]'s reminder, to be posted on [channel].
    *
    * Tapping it opens the app, and it disappears once tapped. A text too long for one line, for
    * example because of a long subject, can be read in full by expanding the notification.
@@ -33,13 +33,13 @@ object SessionNotificationContent {
     val builder =
         NotificationCompat.Builder(context, channel.id)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title(context, payload.next.kind))
+            .setContentTitle(title(context, payload.notification.kind))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             // The time shown on the notification is the moment the reminder is about.
-            .setWhen(payload.next.at.toEpochMilli())
+            .setWhen(payload.notification.at.toEpochMilli())
             .setShowWhen(true)
     openAppIntent(context)?.let { builder.setContentIntent(it) }
     return builder.build()
@@ -57,12 +57,12 @@ object SessionNotificationContent {
       )
 
   /**
-   * Returns the text of [payload]'s next notification, naming the event by its subject, or by its
-   * type when it has no (or a blank) subject.
+   * Returns the text of [payload]'s notification, naming the event by its subject, or by its type
+   * when it has no (or a blank) subject.
    */
   fun text(context: Context, payload: SessionNotificationPayload): String {
     val subject = subject(context, payload)
-    return when (payload.next.kind) {
+    return when (payload.notification.kind) {
       NotificationKind.START_SOON -> startText(context, payload, subject)
       NotificationKind.BREAK_START ->
           context.getString(R.string.notification_text_break_start, subject)
@@ -82,7 +82,7 @@ object SessionNotificationContent {
       payload: SessionNotificationPayload,
       subject: String,
   ): String {
-    val minutes = Duration.between(payload.next.at, payload.startsAt).toMinutes().toInt()
+    val minutes = Duration.between(payload.notification.at, payload.startsAt).toMinutes().toInt()
     return if (minutes <= 0) {
       context.getString(R.string.notification_text_start_now, subject)
     } else {
