@@ -37,10 +37,8 @@ class SessionNotificationAlarmsExactFallbackTest {
           subject = "Algebra",
           type = EventType.EXERCISE_SESSION,
           startsAt = startsAt,
-          pending =
-              listOf(
-                  ScheduledNotification(NotificationKind.START_SOON, startsAt.minusSeconds(600))
-              ),
+          notification =
+              ScheduledNotification(NotificationKind.START_SOON, startsAt.minusSeconds(600)),
       )
 
   /** A context whose alarm service is [alarmManager]; the rest is the Robolectric system. */
@@ -55,11 +53,11 @@ class SessionNotificationAlarmsExactFallbackTest {
   /** When the exact alarm is refused, an inexact one is set for the same time instead. */
   @Test
   fun refusedExactAlarmFallsBackToAnInexactOne() {
-    val triggerAt = payload.next.at.toEpochMilli()
+    val triggerAt = payload.notification.at.toEpochMilli()
     whenever(alarmManager.setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>()))
         .thenThrow(SecurityException("Exact alarms are not allowed"))
 
-    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload)
+    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload, 0)
 
     verify(alarmManager)
         .setAndAllowWhileIdle(eq(AlarmManager.RTC_WAKEUP), eq(triggerAt), any<PendingIntent>())
@@ -68,9 +66,9 @@ class SessionNotificationAlarmsExactFallbackTest {
   /** When the exact alarm is allowed, it is the one used, with no fallback on top of it. */
   @Test
   fun allowedExactAlarmIsNotFollowedByAnInexactOne() {
-    val triggerAt = payload.next.at.toEpochMilli()
+    val triggerAt = payload.notification.at.toEpochMilli()
 
-    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload)
+    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload, 0)
 
     verify(alarmManager)
         .setExactAndAllowWhileIdle(

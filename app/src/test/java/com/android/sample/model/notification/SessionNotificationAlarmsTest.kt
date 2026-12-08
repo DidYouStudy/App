@@ -22,7 +22,7 @@ class FakeAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) = Unit
 }
 
-/** Tests how the alarm of each event is set and cancelled, on the Robolectric alarm service. */
+/** Tests how single alarms are set and cancelled, on the Robolectric alarm service. */
 @RunWith(RobolectricTestRunner::class)
 class SessionNotificationAlarmsTest {
   private val context = ApplicationProvider.getApplicationContext<Application>()
@@ -30,18 +30,14 @@ class SessionNotificationAlarmsTest {
   private val alarms = SessionNotificationAlarms(context, FakeAlarmReceiver::class.java)
   private val startsAt = Instant.parse("2026-10-28T13:00:00Z")
 
-  /** Builds the payload of event [eventId], whose next notification is due at [at]. */
+  /** Builds the payload of event [eventId], with a notification due at [at]. */
   private fun payload(eventId: String, at: Instant = startsAt.minusSeconds(600)) =
       SessionNotificationPayload(
           eventId = eventId,
           subject = "Algebra",
           type = EventType.EXERCISE_SESSION,
           startsAt = startsAt,
-          pending =
-              listOf(
-                  ScheduledNotification(NotificationKind.START_SOON, at),
-                  ScheduledNotification(NotificationKind.SESSION_END, startsAt.plusSeconds(3600)),
-              ),
+          notification = ScheduledNotification(NotificationKind.START_SOON, at),
       )
 
   /** Returns the alarms the alarm service holds. */
@@ -51,16 +47,16 @@ class SessionNotificationAlarmsTest {
   private fun eventIdOf(alarm: org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm) =
       SessionNotificationPayload.fromIntent(shadowOf(alarm.operation).savedIntent)!!.eventId
 
-  /** Setting a payload schedules exactly one alarm, at the time of its next notification. */
+  /** Setting a payload schedules exactly one alarm, at the time of its notification. */
   @Test
-  fun setSchedulesOneAlarmAtTheNextNotification() {
+  fun setSchedulesOneAlarmAtTheNotification() {
     val payload = payload("event-1")
 
-    alarms.set(payload)
+    alarms.set(payload, 0)
 
     assertEquals(1, scheduled().size)
     val alarm = scheduled().single()
-    assertEquals(payload.next.at.toEpochMilli(), alarm.triggerAtMs)
+    assertEquals(payload.notification.at.toEpochMilli(), alarm.triggerAtMs)
     assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
     assertTrue(alarm.isAllowWhileIdle)
   }
@@ -70,83 +66,96 @@ class SessionNotificationAlarmsTest {
   fun setAlarmCarriesThePayload() {
     val payload = payload("event-1")
 
-    alarms.set(payload)
+    alarms.set(payload, 0)
 
     val intent = shadowOf(scheduled().single().operation).savedIntent
     assertEquals(payload, SessionNotificationPayload.fromIntent(intent))
     assertEquals(FakeAlarmReceiver::class.java.name, intent.component!!.className)
   }
 
-  /** A second alarm of the same event replaces the first instead of adding to it. */
+  /** A second alarm at the same position of an event replaces the first. */
   @Test
-  fun secondSetForTheSameEventReplacesTheAlarm() {
-    alarms.set(payload("event-1", at = startsAt.minusSeconds(600)))
+  fun secondSetAtTheSamePositionReplacesTheAlarm() {
+    alarms.set(payload("event-1", at = startsAt.minusSeconds(600)), 0)
     val later = payload("event-1", at = startsAt.minusSeconds(300))
 
-    alarms.set(later)
+    alarms.set(later, 0)
 
     assertEquals(1, scheduled().size)
-    assertEquals(later.next.at.toEpochMilli(), scheduled().single().triggerAtMs)
+    assertEquals(later.notification.at.toEpochMilli(), scheduled().single().triggerAtMs)
+  }
+
+  /** Two positions of one event are two alarms. */
+  @Test
+  fun twoPositionsGiveTwoAlarms() {
+    alarms.set(payload("event-1"), 0)
+    alarms.set(payload("event-1", at = startsAt), 1)
+
+    assertEquals(2, scheduled().size)
   }
 
   /** Two events never share an alarm. */
   @Test
   fun twoEventsGiveTwoAlarms() {
-    alarms.set(payload("event-1"))
-    alarms.set(payload("event-2"))
+    alarms.set(payload("event-1"), 0)
+    alarms.set(payload("event-2"), 0)
 
     assertEquals(setOf("event-1", "event-2"), scheduled().map { eventIdOf(it) }.toSet())
     assertEquals(2, scheduled().size)
   }
 
-  /** Cancelling an event removes its alarm and leaves the alarms of the other events. */
+  /** Cancelling removes the one alarm at that position, and no other of the same event. */
   @Test
-  fun cancelRemovesOnlyThatEventsAlarm() {
-    alarms.set(payload("event-1"))
-    alarms.set(payload("event-2"))
+  fun cancelRemovesOnlyThatPosition() {
+    alarms.set(payload("event-1"), 0)
+    alarms.set(payload("event-1", at = startsAt), 1)
 
-    alarms.cancel("event-1")
+    alarms.cancel("event-1", 0)
+
+    assertEquals(startsAt.toEpochMilli(), scheduled().single().triggerAtMs)
+  }
+
+  /** Cancelling an alarm of one event leaves the alarms of the other events. */
+  @Test
+  fun cancelLeavesOtherEvents() {
+    alarms.set(payload("event-1"), 0)
+    alarms.set(payload("event-2"), 0)
+
+    alarms.cancel("event-1", 0)
 
     assertEquals(listOf("event-2"), scheduled().map { eventIdOf(it) })
   }
 
-  /** An event can be given a new alarm after its alarm was cancelled. */
+  /** An alarm can be set again after it was cancelled. */
   @Test
-  fun eventCanBeScheduledAgainAfterCancel() {
-    alarms.set(payload("event-1"))
-    alarms.cancel("event-1")
+  fun alarmCanBeSetAgainAfterCancel() {
+    alarms.set(payload("event-1"), 0)
+    alarms.cancel("event-1", 0)
 
-    alarms.set(payload("event-1"))
+    alarms.set(payload("event-1"), 0)
 
     assertEquals(listOf("event-1"), scheduled().map { eventIdOf(it) })
   }
 
-  /** Cancelling an event that has no alarm changes nothing, and does not fail. */
+  /** Cancelling an alarm that does not exist changes nothing, and does not fail. */
   @Test
-  fun cancelOfUnknownEventIsANoOp() {
-    alarms.set(payload("event-1"))
+  fun cancelOfUnknownAlarmIsANoOp() {
+    alarms.set(payload("event-1"), 0)
 
-    alarms.cancel("unknown")
+    alarms.cancel("unknown", 0)
+    alarms.cancel("event-1", 7)
 
     assertEquals(listOf("event-1"), scheduled().map { eventIdOf(it) })
-  }
-
-  /** Cancelling with nothing scheduled at all does not fail. */
-  @Test
-  fun cancelWithNoAlarmsDoesNothing() {
-    alarms.cancel("event-1")
-
-    assertTrue(scheduled().isEmpty())
   }
 
   /** The IDs of events can hold any character, and still give distinct alarms. */
   @Test
   fun eventIdsWithSpecialCharactersGiveDistinctAlarms() {
-    alarms.set(payload("a/b"))
-    alarms.set(payload("a b"))
+    alarms.set(payload("a/b"), 0)
+    alarms.set(payload("a b"), 0)
 
     assertEquals(2, scheduled().size)
-    alarms.cancel("a/b")
+    alarms.cancel("a/b", 0)
     assertEquals(listOf("a b"), scheduled().map { eventIdOf(it) })
   }
 }

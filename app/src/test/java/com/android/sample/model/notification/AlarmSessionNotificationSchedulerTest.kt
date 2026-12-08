@@ -26,7 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doNothing
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -62,9 +65,23 @@ class AlarmSessionNotificationSchedulerTest {
   /** Returns the alarms the alarm service holds. */
   private fun scheduled() = shadowOf(alarmManager).scheduledAlarms
 
-  /** Returns the payload carried by the only alarm. */
-  private fun payloadOfTheAlarm() =
-      SessionNotificationPayload.fromIntent(shadowOf(scheduled().single().operation).savedIntent)!!
+  /** Returns the payloads carried by the alarms, earliest notification first. */
+  private fun payloads() =
+      scheduled()
+          .map { SessionNotificationPayload.fromIntent(shadowOf(it.operation).savedIntent)!! }
+          .sortedBy { it.notification.at }
+
+  /** Returns the notifications the calculator gives for [event], with the 10-minute lead. */
+  private fun expected(
+      event: PersonalEvent = event(),
+      userPreferences: UserPreferences = preferences,
+  ) =
+      SessionNotificationCalculator.compute(
+          event,
+          userPreferences,
+          clock,
+          java.time.Duration.ofMinutes(10),
+      )
 
   /** Returns a scheduler using [alarmService]; the rest is still the Robolectric system. */
   private fun schedulerUsing(alarmService: AlarmManager): AlarmSessionNotificationScheduler {
@@ -91,30 +108,26 @@ class AlarmSessionNotificationSchedulerTest {
 
       scheduler.scheduleForEvent(event(), preferences)
 
-      assertEquals("lead $lead", 1, scheduled().size)
       assertEquals(
           "lead $lead",
           eventStart.minusSeconds(lead * 60L).toEpochMilli(),
-          scheduled().single().triggerAtMs,
+          scheduled().minOf { it.triggerAtMs },
       )
-      assertEquals(NotificationKind.START_SOON, payloadOfTheAlarm().next.kind)
+      assertEquals(NotificationKind.START_SOON, payloads().first().notification.kind)
     }
   }
 
-  /** The alarm carries all the notifications of the event, so the receiver can chain them. */
+  /** Every notification of the event gets its own alarm, due at its time. */
   @Test
-  fun alarmCarriesEveryNotificationOfTheEvent() {
+  fun setsOneAlarmForEveryNotificationOfTheEvent() {
     scheduler.scheduleForEvent(event(), preferences)
 
-    val expected =
-        SessionNotificationCalculator.compute(
-            event(),
-            preferences,
-            clock,
-            java.time.Duration.ofMinutes(10),
-        )
-    assertEquals(expected, payloadOfTheAlarm().pending)
-    assertEquals("event-1", payloadOfTheAlarm().eventId)
+    assertEquals(expected(), payloads().map { it.notification })
+    assertEquals(
+        expected().map { it.at.toEpochMilli() },
+        scheduled().map { it.triggerAtMs }.sorted(),
+    )
+    assertTrue(payloads().all { it.eventId == "event-1" })
   }
 
   /** With the reminders switched off nothing is scheduled. */
@@ -127,9 +140,9 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(scheduled().isEmpty())
   }
 
-  /** Switching the reminders off, then saving the event again, removes its alarm. */
+  /** Switching the reminders off, then saving the event again, removes its alarms. */
   @Test
-  fun removesTheAlarmWhenRemindersAreSwitchedOff() {
+  fun removesTheAlarmsWhenRemindersAreSwitchedOff() {
     scheduler.scheduleForEvent(event(), preferences)
     settings.setNotificationsEnabled(false)
 
@@ -138,9 +151,9 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(scheduled().isEmpty())
   }
 
-  /** Moving an event into the past removes the alarm it had, as nothing is left to show. */
+  /** Moving an event into the past removes the alarms it had, as nothing is left to show. */
   @Test
-  fun removesTheAlarmWhenTheEventMovedIntoThePast() {
+  fun removesTheAlarmsWhenTheEventMovedIntoThePast() {
     scheduler.scheduleForEvent(event(), preferences)
 
     scheduler.scheduleForEvent(event(start = now.minusSeconds(4 * 3600)), preferences)
@@ -156,36 +169,61 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(scheduled().isEmpty())
   }
 
-  /** Editing an event replaces its alarm, so the old time no longer fires. */
+  /** Editing an event replaces its alarms, so the old times no longer fire. */
   @Test
-  fun editingTheEventReplacesItsAlarm() {
+  fun editingTheEventReplacesItsAlarms() {
     scheduler.scheduleForEvent(event(), preferences)
-    val moved = eventStart.plusSeconds(3600)
+    val moved = event(start = eventStart.plusSeconds(3600))
 
-    scheduler.scheduleForEvent(event(start = moved), preferences)
+    scheduler.scheduleForEvent(moved, preferences)
 
-    assertEquals(1, scheduled().size)
-    assertEquals(moved.minusSeconds(600).toEpochMilli(), scheduled().single().triggerAtMs)
+    assertEquals(expected(moved), payloads().map { it.notification })
   }
 
-  /** Each event keeps its own alarm. */
+  /** An edit that leaves fewer notifications also removes the alarms that are no longer needed. */
   @Test
-  fun eventsKeepTheirOwnAlarm() {
-    scheduler.scheduleForEvent(event("event-1"), preferences)
-    scheduler.scheduleForEvent(event("event-2"), preferences)
+  fun editingToFewerNotificationsRemovesTheExtraAlarms() {
+    scheduler.scheduleForEvent(event(), preferences)
+    assertTrue(scheduled().size > 2)
+    val noBreaks = preferences.copy(breakFrequencyMinutes = 0)
 
+    scheduler.scheduleForEvent(event(), noBreaks)
+
+    assertEquals(expected(userPreferences = noBreaks), payloads().map { it.notification })
     assertEquals(2, scheduled().size)
   }
 
-  /** Cancelling an event removes its alarm only. */
+  /** A new scheduler, as after an app restart, still cancels what an earlier one set. */
   @Test
-  fun cancelRemovesTheAlarmOfThatEvent() {
+  fun cancelsTheAlarmsSetByAnEarlierScheduler() {
+    scheduler.scheduleForEvent(event(), preferences)
+    val restarted =
+        AlarmSessionNotificationScheduler(context, settings, FakeAlarmReceiver::class.java, clock)
+
+    restarted.cancelForEvent("event-1")
+
+    assertTrue(scheduled().isEmpty())
+  }
+
+  /** Each event keeps its own alarms. */
+  @Test
+  fun eventsKeepTheirOwnAlarms() {
+    scheduler.scheduleForEvent(event("event-1"), preferences)
+    scheduler.scheduleForEvent(event("event-2"), preferences)
+
+    assertEquals(2 * expected().size, scheduled().size)
+  }
+
+  /** Cancelling an event removes all its alarms, and none of another event. */
+  @Test
+  fun cancelRemovesTheAlarmsOfThatEvent() {
     scheduler.scheduleForEvent(event("event-1"), preferences)
     scheduler.scheduleForEvent(event("event-2"), preferences)
 
     scheduler.cancelForEvent("event-1")
 
-    assertEquals("event-2", payloadOfTheAlarm().eventId)
+    assertEquals(expected().size, scheduled().size)
+    assertTrue(payloads().all { it.eventId == "event-2" })
   }
 
   /** Cancelling an event also removes the notification it already shows. */
@@ -212,7 +250,24 @@ class AlarmSessionNotificationSchedulerTest {
 
     scheduler.cancelForEvent("unknown")
 
-    assertEquals(1, scheduled().size)
+    assertEquals(expected().size, scheduled().size)
+  }
+
+  /** When setting an alarm fails halfway, the ones set before it can still be cancelled. */
+  @Test
+  fun alarmsSetBeforeAFailureCanStillBeCancelled() {
+    val failing: AlarmManager = mock()
+    doNothing()
+        .doThrow(IllegalStateException("Too many alarms"))
+        .whenever(failing)
+        .setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>())
+    val failingScheduler = schedulerUsing(failing)
+    failingScheduler.scheduleForEvent(event(), preferences)
+
+    failingScheduler.cancelForEvent("event-1")
+
+    // The first alarm was set, and the second was prepared when the alarm service refused it.
+    verify(failing, times(2)).cancel(any<PendingIntent>())
   }
 
   /** A failing alarm service does not make scheduling throw, so saving the event goes on. */
