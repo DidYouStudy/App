@@ -1,8 +1,10 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.event
 
+import com.android.sample.model.subject.SubjectKey
 import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
@@ -108,7 +110,7 @@ class ScheduleImporter(
     fun distinctSubjects(events: List<PersonalEvent>): List<String> =
         events
             .mapNotNull { it.details.subject?.trim()?.takeIf(String::isNotEmpty) }
-            .distinctBy(SubjectCatalogFirestoreMapper::key)
+            .distinctBy(SubjectKey::of)
             .sortedWith(compareBy { it.lowercase(Locale.ROOT) })
 
     /**

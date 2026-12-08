@@ -1,3 +1,4 @@
+// Co-authored-by: OpenAI Codex
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Claude Sonnet 5.5
@@ -12,7 +13,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventTextLimits
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
@@ -23,6 +23,7 @@ import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectKey
 import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -185,7 +186,7 @@ class PreferencesViewModel(
     val spelling = name.trim()
     if (spelling.isEmpty() || spelling.length > MAX_SUBJECT_LENGTH) return false
     val current = currentSubjects()
-    val existing = current[SubjectCatalogFirestoreMapper.key(spelling)]
+    val existing = current[SubjectKey.of(spelling)]
     if (existing == null && current.size >= MAX_SUBJECTS) return false
     stageSubject(TrackedSubjectItem(existing?.spelling ?: spelling, tracked = true))
     return true
@@ -193,7 +194,7 @@ class PreferencesViewModel(
 
   /** Flips whether [spelling] is tracked; unknown subjects are ignored. Not stored until Save. */
   fun toggleSubject(spelling: String) {
-    val item = currentSubjects()[SubjectCatalogFirestoreMapper.key(spelling)] ?: return
+    val item = currentSubjects()[SubjectKey.of(spelling)] ?: return
     stageSubject(item.copy(tracked = !item.tracked))
   }
 
@@ -219,7 +220,7 @@ class PreferencesViewModel(
 
   /** Records [item] as an edit, or drops the edit when it matches what is stored. */
   private fun stageSubject(item: TrackedSubjectItem) {
-    val key = SubjectCatalogFirestoreMapper.key(item.spelling)
+    val key = SubjectKey.of(item.spelling)
     val stored = storedDecisions.value.decisions[key]
     // The spelling never changes here (see addSubject), so only the flag tells an edit apart.
     val unchanged = stored != null && stored.tracked == item.tracked
