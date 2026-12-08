@@ -15,6 +15,21 @@ object PreferencesScreenTestTags {
   // Add study locations
   const val STUDY_LOCATIONS_LABEL = "studyLocationsLabel"
   const val ADD_STUDY_LOCATION_BUTTON = "addStudyLocationButton"
+  const val PREFERRED_LOCATIONS_DIALOG = "preferredLocationsDialog"
+  const val PREFERRED_LOCATIONS_SEARCH_FIELD = "preferredLocationsSearchField"
+  const val PREFERRED_LOCATIONS_EMPTY = "preferredLocationsEmpty"
+  const val PREFERRED_LOCATIONS_NO_RESULTS = "preferredLocationsNoResults"
+  const val PREFERRED_LOCATIONS_LIMIT_MESSAGE = "preferredLocationsLimitMessage"
+  const val PREFERRED_LOCATIONS_DONE = "preferredLocationsDone"
+  const val PREFERRED_LOCATIONS_CANCEL = "preferredLocationsCancel"
+
+  fun preferredLocationFavorite(name: String) = "preferredLocationFavorite_$name"
+
+  fun preferredLocationRemove(name: String) = "preferredLocationRemove_$name"
+
+  fun preferredLocationResult(name: String) = "preferredLocationResult_$name"
+
+  fun preferredLocationSaved(name: String) = "preferredLocationSaved_$name"
 
   // time_of_day preferences
   const val STUDY_TIME_LABEL = "studyTimeLabel"
