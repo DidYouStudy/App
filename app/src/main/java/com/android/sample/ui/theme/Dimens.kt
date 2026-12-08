@@ -82,6 +82,8 @@ object Dimens {
   val preferencesWideButtonHeight = 56.dp
   val preferencesChoiceHeight = 40.dp
   val preferencesEventTypeChipWidth = 85.dp
+  /** Maximum height of the preferred-locations dialog's scrollable content. */
+  val preferredLocationsMaxHeight = 350.dp
 
   // Height for group-session filter choices.
   val filterChoiceButtonHeight = 48.dp
