@@ -11,6 +11,16 @@ object PreferencesScreenTestTags {
   const val IMPORT_SCHEDULE_LABEL = "importScheduleLabel"
   const val IMPORT_SCHEDULE_BUTTON = "importScheduleButton"
 
+  // Import schedule help
+  const val IMPORT_SCHEDULE_HELP_BUTTON = "importScheduleHelpButton"
+  const val IMPORT_HELP_DIALOG = "importHelpDialog"
+  const val IMPORT_HELP_ICON = "importHelpIcon"
+  const val IMPORT_HELP_STEPS = "importHelpSteps"
+  const val IMPORT_HELP_CONFIRM_BUTTON = "importHelpConfirmButton"
+
+  /** Test tag of the text of step [number] (1 to 5), without its number. */
+  fun importHelpStep(number: Int) = "importHelpStep_$number"
+
   // Add study locations
   const val STUDY_LOCATIONS_LABEL = "studyLocationsLabel"
   const val ADD_STUDY_LOCATION_BUTTON = "addStudyLocationButton"
