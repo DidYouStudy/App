@@ -74,7 +74,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -91,7 +90,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -123,7 +121,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -146,7 +143,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = failingViewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -165,7 +161,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { savedCalls++ },
           onBack = { backCalls++ },
       )
@@ -184,7 +179,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { savedCalls++ },
           onBack = {},
       )
@@ -215,7 +209,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -229,7 +222,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -282,7 +274,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = onSaved,
           onBack = {},
       )
@@ -300,7 +291,6 @@ class PreferencesScreenEditModeTest {
         PreferencesScreen(
             viewModel = viewModel,
             onImportClick = {},
-            onAddLocationClick = {},
             onSaved = {},
             onBack = {},
         )

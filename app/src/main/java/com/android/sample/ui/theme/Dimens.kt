@@ -43,6 +43,8 @@ object Dimens {
   val sessionTimeColumnWidth = 72.dp
   val sessionTimeRangeColumnWidth = 120.dp
   val fabClearance = 88.dp
+  val statsFocusRingSize = 68.dp
+  val statsFocusRingStroke = 7.dp
   val groupSessionViewSwitcherHeight = 48.dp
   val groupSessionViewSwitcherClearance = groupSessionViewSwitcherHeight + Spacing.large
   val signInLogoSize = 200.dp
@@ -80,6 +82,8 @@ object Dimens {
   val preferencesWideButtonHeight = 56.dp
   val preferencesChoiceHeight = 40.dp
   val preferencesEventTypeChipWidth = 85.dp
+  /** Maximum height of the preferred-locations dialog's scrollable content. */
+  val preferredLocationsMaxHeight = 350.dp
 
   // Height for group-session filter choices.
   val filterChoiceButtonHeight = 48.dp

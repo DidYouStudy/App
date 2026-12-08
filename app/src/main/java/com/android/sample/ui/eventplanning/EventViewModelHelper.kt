@@ -41,7 +41,10 @@ enum class EventPlanningError {
   /**
    * The connection dropped, or the server did not answer, in the middle of a group session write.
    */
-  CONNECTION_LOST;
+  CONNECTION_LOST,
+
+  /** Persisting the student's subject tracking decision or default priority failed. */
+  FAILED_TO_SAVE_TRACKING_DECISION;
 
   /** Whether this error came from validating fields entered in the event form. */
   val isInputValidationError: Boolean
@@ -82,6 +85,8 @@ val EventPlanningError.stringResource: Int
         EventPlanningError.STORAGE_FAILURE -> R.string.event_planning_error_storage_failure
         EventPlanningError.OFFLINE -> R.string.event_planning_error_offline
         EventPlanningError.CONNECTION_LOST -> R.string.event_planning_error_connection_lost
+        EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION ->
+            R.string.event_planning_error_failed_to_save_tracking_decision
       }
 
 /**
