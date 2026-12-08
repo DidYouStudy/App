@@ -207,7 +207,7 @@ class PreferencesViewModel(
    * @param priority The priority the student picked.
    */
   fun setSubjectPriority(spelling: String, priority: SubjectPriority) {
-    val key = SubjectCatalogFirestoreMapper.key(spelling)
+    val key = SubjectKey.of(spelling)
     if (currentSubjects()[key]?.tracked != true) return
     val stored = storedDecisions.value.decisions[key]?.priority
     priorityEdits.update { if (priority == stored) it - key else it + (key to priority) }
