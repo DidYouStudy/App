@@ -105,6 +105,17 @@
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
