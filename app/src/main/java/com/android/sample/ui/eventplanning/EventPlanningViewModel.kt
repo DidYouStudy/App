@@ -28,7 +28,6 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
@@ -42,6 +41,7 @@ import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectKey
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
@@ -288,9 +288,7 @@ class EventPlanningViewModel(
                   latestSubjectDecisions = decisions
                   val trackedSubjects = decisions?.trackedSubjects.orEmpty()
                   val combined =
-                      (catalogSubjects + trackedSubjects).distinctBy {
-                        SubjectCatalogFirestoreMapper.key(it)
-                      }
+                      (catalogSubjects + trackedSubjects).distinctBy { SubjectKey.of(it) }
                   Result.success(combined)
                 }
               }
