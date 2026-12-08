@@ -50,15 +50,17 @@ internal fun ScheduleImportHelpDialog(onDismiss: () -> Unit, modifier: Modifier 
         buildAnnotatedString {
           append(text)
           val linkStart = text.indexOf(linkText)
-          addStyle(
-              style =
-                  SpanStyle(
-                      color = MaterialTheme.colorScheme.primary,
-                      textDecoration = TextDecoration.Underline,
-                  ),
-              start = linkStart,
-              end = linkStart + linkText.length,
-          )
+          if (linkStart >= 0) {
+            addStyle(
+                style =
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                start = linkStart,
+                end = linkStart + linkText.length,
+            )
+          }
         }
       }
 
