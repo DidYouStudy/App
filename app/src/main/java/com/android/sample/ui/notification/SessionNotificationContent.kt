@@ -5,13 +5,14 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import com.android.sample.R
 import com.android.sample.model.notification.NotificationKind
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
 import com.android.sample.ui.theme.labelRes
-import java.time.Duration
+import java.util.Date
 
 /**
  * Builds what the user sees of a session notification: its title, its text and the [Notification]
@@ -76,23 +77,16 @@ object SessionNotificationContent {
   private fun subject(context: Context, payload: SessionNotificationPayload): String =
       payload.subject?.takeIf { it.isNotBlank() } ?: context.getString(payload.type.labelRes())
 
-  /** Returns "starts in N minutes", or "starts now" when the reminder is due at the start. */
+  /**
+   * Returns "starts at <time>", the event's start in the device's time zone and 12/24-hour format.
+   */
   private fun startText(
       context: Context,
       payload: SessionNotificationPayload,
       subject: String,
   ): String {
-    val minutes = Duration.between(payload.notification.at, payload.startsAt).toMinutes().toInt()
-    return if (minutes <= 0) {
-      context.getString(R.string.notification_text_start_now, subject)
-    } else {
-      context.resources.getQuantityString(
-          R.plurals.notification_text_start_in_minutes,
-          minutes,
-          subject,
-          minutes,
-      )
-    }
+    val time = DateFormat.getTimeFormat(context).format(Date.from(payload.startsAt))
+    return context.getString(R.string.notification_text_start_soon, subject, time)
   }
 
   /** Returns the intent that opens the app, or null if the system has no launch intent for it. */

@@ -431,13 +431,10 @@
     <string name="notification_title_break_start">Break time!</string>
     <string name="notification_title_break_end">Time to focus!</string>
     <string name="notification_title_session_end">Session over</string>
-    <!-- %1$s: the event's subject (or its type when it has none), %2$d: minutes until it starts -->
-    <plurals name="notification_text_start_in_minutes">
-        <item quantity="one">%1$s starts in %2$d minute.</item>
-        <item quantity="other">%1$s starts in %2$d minutes.</item>
-    </plurals>
-    <!-- %1$s: the event's subject (or its type when it has none); the reminder is due at its start -->
-    <string name="notification_text_start_now">%1$s starts now.</string>
+    <!-- %1$s: the event's subject (or its type when it has none), %2$s: its start time in the
+         device's format, such as "14:00" or "2:00 PM". A clock time rather than "in N minutes",
+         so the text stays right when the reminder is late or read later. -->
+    <string name="notification_text_start_soon">%1$s starts at %2$s.</string>
     <!-- %1$s: the event's subject (or its type when it has none) -->
     <string name="notification_text_break_start">Take a rest from %1$s.</string>
     <!-- %1$s: the event's subject (or its type when it has none) -->

@@ -6,6 +6,7 @@ import android.app.Notification
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.MainActivity
 import com.android.sample.R
@@ -15,9 +16,12 @@ import com.android.sample.model.notification.ScheduledNotification
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
 import java.time.Instant
+import java.util.TimeZone
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +32,7 @@ import org.robolectric.Shadows.shadowOf
 class SessionNotificationContentTest {
   private val context = ApplicationProvider.getApplicationContext<Application>()
   private val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+  private val defaultTimeZone = TimeZone.getDefault()
 
   /** Builds a payload whose notification is of [kind], due [minutesBefore] before the start. */
   private fun payload(
@@ -73,36 +78,63 @@ class SessionNotificationContentTest {
     )
   }
 
-  /** The reminder before the start says how many minutes are left, in the plural. */
+  /** Fixes the time zone, so the start time in the texts does not depend on the test machine. */
+  @Before
+  fun useUtc() {
+    TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+  }
+
+  /** Puts back the machine's time zone and the default 12/24-hour setting. */
+  @After
+  fun restoreTimeSettings() {
+    TimeZone.setDefault(defaultTimeZone)
+    Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
+  }
+
+  /** Makes the device show times in 24-hour format when [enabled], else in 12-hour format. */
+  private fun use24HourFormat(enabled: Boolean) {
+    Settings.System.putString(
+        context.contentResolver,
+        Settings.System.TIME_12_24,
+        if (enabled) "24" else "12",
+    )
+  }
+
+  /** The reminder before the start gives the start time, in 24-hour format on such a device. */
   @Test
-  fun startSoonTextCountsMinutesInThePlural() {
+  fun startSoonTextGivesTheStartTime() {
+    use24HourFormat(true)
+
     val text = SessionNotificationContent.text(context, payload(NotificationKind.START_SOON))
 
-    assertEquals("Algebra starts in 10 minutes.", text)
+    assertEquals("Algebra starts at 13:00.", text)
   }
 
-  /** One minute before the start uses the singular form. */
+  /** On a device set to 12-hour format, the start time is in that format. */
   @Test
-  fun startSoonTextUsesTheSingularForOneMinute() {
-    val text =
-        SessionNotificationContent.text(
-            context,
-            payload(NotificationKind.START_SOON, minutesBefore = 1),
-        )
+  fun startSoonTextFollowsThe12HourSetting() {
+    use24HourFormat(false)
 
-    assertEquals("Algebra starts in 1 minute.", text)
+    val text = SessionNotificationContent.text(context, payload(NotificationKind.START_SOON))
+
+    // The space before "PM" depends on the locale data, so only the parts around it are checked.
+    assertTrue(text, text.startsWith("Algebra starts at 1:00"))
+    assertTrue(text, text.endsWith("PM."))
   }
 
-  /** A reminder due at the start itself says the event starts now. */
+  /** The text is the same however long before the start the reminder is due. */
   @Test
-  fun startSoonTextSaysNowWhenDueAtTheStart() {
-    val text =
-        SessionNotificationContent.text(
-            context,
-            payload(NotificationKind.START_SOON, minutesBefore = 0),
-        )
+  fun startSoonTextDoesNotDependOnTheLeadTime() {
+    use24HourFormat(true)
 
-    assertEquals("Algebra starts now.", text)
+    for (minutesBefore in listOf(0L, 1L, 15L)) {
+      val text =
+          SessionNotificationContent.text(
+              context,
+              payload(NotificationKind.START_SOON, minutesBefore = minutesBefore),
+          )
+      assertEquals("Algebra starts at 13:00.", text)
+    }
   }
 
   /** The break reminders and the end reminder have their own texts. */
