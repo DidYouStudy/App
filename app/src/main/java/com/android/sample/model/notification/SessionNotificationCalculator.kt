@@ -11,59 +11,41 @@ import java.time.Instant
 
 /** The moment of a study session a notification reminds the user about. */
 enum class NotificationKind {
-  /** The event is about to start, a lead time chosen by the caller before it does. */
+  /** The event is about to start. */
   START_SOON,
-  /** A suggested break starts; taking it is never mandatory. */
+  /** A suggested break starts. */
   BREAK_START,
-  /** A suggested break is over and study time resumes ("It's time to study again"). */
+  /** A suggested break is over. */
   BREAK_END,
-  /** The planned end of the event: a reminder to end the session before it auto-closes. */
+  /** The planned end of the event. */
   SESSION_END,
 }
 
 /**
- * One notification to show at [at], independent of how the platform delivers it.
+ * One notification to show, independent of how the platform delivers it.
  *
- * @property kind which moment of the session this notification is about.
- * @property at exact time the notification is due.
- * @property index 1-based number of the break for [NotificationKind.BREAK_START] and
- *   [NotificationKind.BREAK_END] (both of the same break share it), 0 for the other kinds. Together
- *   with the event ID and [kind] it identifies a notification, so a scheduler can cancel or replace
- *   it.
+ * @property kind which moment of the session it is about.
+ * @property at when it is due.
  */
 data class ScheduledNotification(
     val kind: NotificationKind,
     val at: Instant,
-    val index: Int = 0,
 )
 
 /**
- * Computes when the user is notified about a personal event, without touching Android.
- *
- * Breaks come from the schedule the dashboard ring draws ([StudyRingCalculator.computeSchedule]): a
- * focus period of `breakFrequencyMinutes`, then a break of `breakLengthMinutes`, repeating until
- * the event ends.
+ * Computes when the user is notified about a personal event, without touching Android. Breaks
+ * follow the dashboard ring's schedule ([computeSchedule]).
  */
 object SessionNotificationCalculator {
   /**
-   * Returns the notifications still to show for [event], earliest first.
+   * Returns the notifications of [event] due after the time of [clock], earliest first.
    *
-   * - [NotificationKind.START_SOON] is due [startLead] before the event starts, or at its start
-   *   when [startLead] is zero or negative. A reminder whose moment has already passed is left out,
-   *   like any other past notification.
-   * - Each suggested break gives a [NotificationKind.BREAK_START]. A break starting at or after the
-   *   event's end is not announced, so a session of at most one focus period has no breaks.
-   * - A break that would end at or after the event's end gets no [NotificationKind.BREAK_END]: the
-   *   [NotificationKind.SESSION_END] reminder is due then anyway.
-   * - [NotificationKind.SESSION_END] is due when the event ends.
-   * - Notifications due at or before the time of [clock] are left out.
+   * A break reaching the event's end has no [NotificationKind.BREAK_END], as
+   * [NotificationKind.SESSION_END] is due then. A break frequency or length of zero or less means
+   * no breaks.
    *
-   * A break frequency or length of zero or less means the user has no breaks, so no break
-   * notifications are produced. This never throws, because scheduling runs while an event is being
-   * saved.
-   *
-   * @param startLead how long before the event starts the start reminder is due. It has no default
-   *   on purpose: the caller passes what the user chose, so no second value can drift from it.
+   * @param startLead how long before the start [NotificationKind.START_SOON] is due; a negative
+   *   value counts as zero.
    */
   fun compute(
       event: PersonalEvent,
@@ -96,11 +78,11 @@ object SessionNotificationCalculator {
               Duration.ofMinutes(preferences.breakLengthMinutes.toLong()),
           )
           .filter { it.mode == RingMode.BREAK }
-          .flatMapIndexed { i, pause ->
+          .flatMap { pause ->
             listOfNotNull(
-                ScheduledNotification(NotificationKind.BREAK_START, pause.start, i + 1),
+                ScheduledNotification(NotificationKind.BREAK_START, pause.start),
                 // The schedule cuts a break off at the session end, where SESSION_END is due.
-                ScheduledNotification(NotificationKind.BREAK_END, pause.end, i + 1).takeIf {
+                ScheduledNotification(NotificationKind.BREAK_END, pause.end).takeIf {
                   pause.end.isBefore(end)
                 },
             )
