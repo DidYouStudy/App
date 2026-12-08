@@ -10,6 +10,7 @@ import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
+import com.android.sample.model.studylog.StudyLogLimits
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -130,8 +131,16 @@ fun removeTaskItem(tasks: List<EventTask>, index: Int): List<EventTask> {
   return tasks.filterIndexed { i, _ -> i != index }
 }
 
-/** Appends an open task with [text] to [tasks]. Blank or empty text returns [tasks] unchanged. */
-fun addTaskItem(tasks: List<EventTask>, text: String): List<EventTask> {
+/**
+ * Appends an open task with [text] to [tasks], up to [maxTasks]. Blank or empty text, or a list
+ * that has already reached [maxTasks], returns [tasks] unchanged.
+ */
+fun addTaskItem(
+    tasks: List<EventTask>,
+    text: String,
+    maxTasks: Int = StudyLogLimits.MAX_TASKS,
+): List<EventTask> {
+  if (tasks.size >= maxTasks) return tasks
   val trimmed = text.trim()
   if (trimmed.isEmpty()) return tasks
   return tasks + EventTask(trimmed)
