@@ -61,7 +61,7 @@ class ScheduleImportHelpTest {
     Dispatchers.resetMain()
   }
 
-  // The help control is aligned with the existing import button.
+  // Right of Import, same top, same height, and square.
   @Test
   fun helpButton_isRightOfImportAtSameHeight() {
     renderStateless()
@@ -73,6 +73,7 @@ class ScheduleImportHelpTest {
     assertTrue(helpBounds.left >= importBounds.right)
     assertEquals(importBounds.top, helpBounds.top)
     assertEquals(importBounds.bottom - importBounds.top, helpBounds.bottom - helpBounds.top)
+    assertEquals(helpBounds.right - helpBounds.left, helpBounds.bottom - helpBounds.top)
   }
 
   // The existing import action still invokes its callback and opens no help dialog.
