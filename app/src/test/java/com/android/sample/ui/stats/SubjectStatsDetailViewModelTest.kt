@@ -18,6 +18,8 @@ import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import java.time.Clock
@@ -25,6 +27,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -435,18 +438,135 @@ class SubjectStatsDetailViewModelTest {
     assertThrows(IllegalArgumentException::class.java) { factory.create(ViewModel::class.java) }
   }
 
+  @Test
+  fun weekWithSessionsIsNotEmpty() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+
+    assertFalse(createViewModel().uiState.value.isEmptyWeek)
+  }
+
+  @Test
+  fun cancelledAuthObservationIsNotReportedAsAnError() {
+    val cancelling =
+        object : AuthRepository by auth {
+          override val currentUser: Flow<UserAccount?> = flow { throw CancellationException("x") }
+        }
+
+    assertNull(createViewModel(authRepository = cancelling).uiState.value.error)
+  }
+
+  @Test
+  fun cancelledPreferencesReadIsNotReportedAsAnError() {
+    val cancelling =
+        object : PreferencesRepository by FakePreferencesRepository() {
+          override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+              throw CancellationException("x")
+        }
+
+    assertNull(createViewModel(preferences = cancelling).uiState.value.error)
+  }
+
+  @Test
+  fun selectingTheAlreadySelectedWeekChangesNothing() {
+    val viewModel = createViewModel()
+    val before = viewModel.uiState.value
+
+    viewModel.selectWeek(CURRENT_MONDAY)
+
+    assertEquals(before, viewModel.uiState.value)
+  }
+
+  @Test
+  fun blankUserIdIsTreatedAsSignedOut() {
+    auth.currentUser.value = UserAccount("", "alice@epfl.ch", "Alice", null)
+
+    assertTrue(createViewModel().uiState.value.isSignedOut)
+  }
+
+  @Test
+  fun failedLogObservationShowsTheLoadError() {
+    val failingLogs =
+        object : StudyLogRepository by logs {
+          override fun observeLogs(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<StudyLog>>> = flowOf(Result.failure(RuntimeException("offline")))
+        }
+
+    val state = createViewModel(studyLogs = failingLogs).uiState.value
+
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+  }
+
+  @Test
+  fun failedDecisionObservationFallsBackToTheDefaultDecisions() {
+    val failingDecisions =
+        object : TrackedSubjectRepository by subjects {
+          override fun observeDecisions(ownerId: String): Flow<Result<SubjectDecisions>> =
+              flowOf(Result.failure(RuntimeException("offline")))
+        }
+
+    val state = createViewModel(decisions = failingDecisions).uiState.value
+
+    assertNull(state.error)
+    assertFalse(state.isLoading)
+  }
+
+  @Test
+  fun unloggedEventsWithoutSubjectOrOfAnUntrackedTypeAreIgnored() {
+    val start = Instant.parse(CURRENT_WEEK_SESSION)
+    val details = EventDetails(EventType.OTHER, null, start, start.plus(SESSION_LENGTH))
+    runBlocking {
+      events.saveEvent(PersonalEvent("none", OWNER, details, start))
+      events.saveEvent(
+          PersonalEvent("lab", OWNER, details.copy(type = EventType.LAB, subject = "Math"), start)
+      )
+    }
+    val trackingStudyOnly =
+        object : PreferencesRepository by FakePreferencesRepository() {
+          override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+              Result.success(
+                  UserPreferences(
+                      userId = userId,
+                      trackedEventTypes = listOf(EventType.STUDY_SESSION),
+                  )
+              )
+        }
+
+    val state = createViewModel(preferences = trackingStudyOnly).uiState.value
+
+    assertTrue(state.sessions.isEmpty())
+    assertNull(state.error)
+  }
+
+  @Test
+  fun failedPreferencesReadFallsBackToTheDefaults() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    val failing =
+        object : PreferencesRepository by FakePreferencesRepository() {
+          override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+              Result.failure(RuntimeException("offline"))
+        }
+
+    val state = createViewModel(preferences = failing).uiState.value
+
+    assertEquals(listOf("math"), state.sessions.map { it.eventId })
+  }
+
   private fun createViewModel(
       subject: String = "Math",
       eventsRepository: EventsRepository = events,
       studyLogs: StudyLogRepository = logs,
       authRepository: AuthRepository = auth,
       preferences: PreferencesRepository = FakePreferencesRepository(),
+      decisions: TrackedSubjectRepository = subjects,
   ) =
       SubjectStatsDetailViewModel(
           subject = subject,
           authRepository = authRepository,
           preferencesRepository = preferences,
-          trackedSubjectRepository = subjects,
+          trackedSubjectRepository = decisions,
           studyLogRepository = studyLogs,
           eventsRepository = eventsRepository,
           clock = clock,
