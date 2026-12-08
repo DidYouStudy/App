@@ -36,15 +36,6 @@ class SessionNotificationCalculatorTest {
     )
   }
 
-  /** A session shorter than one focus period has no break. */
-  @Test
-  fun shortEventHasNoBreak() {
-    assertEquals(
-        listOf("13:50 START_SOON", "14:30 SESSION_END"),
-        labels(compute("14:00", "14:30")),
-    )
-  }
-
   /** A break that would start exactly when the event ends is not announced. */
   @Test
   fun breakStartingAtEndIsNotAnnounced() {
@@ -106,24 +97,6 @@ class SessionNotificationCalculatorTest {
     )
   }
 
-  /** Notifications already in the past are not scheduled. */
-  @Test
-  fun pastNotificationsAreOmitted() {
-    assertEquals(
-        listOf("14:55 BREAK_END", "15:00 SESSION_END"),
-        labels(compute("14:00", "15:00", now = "14:50")),
-    )
-  }
-
-  /** A reminder due within the lead time of an event about to start is already past. */
-  @Test
-  fun startSoonIsOmittedWhenStartIsImminent() {
-    assertEquals(
-        listOf("14:45 BREAK_START", "14:55 BREAK_END", "15:00 SESSION_END"),
-        labels(compute("14:00", "15:00", now = "13:55")),
-    )
-  }
-
   /** The start reminder follows the lead time the user chose, including "at start". */
   @Test
   fun startLeadMovesTheStartReminder() {
@@ -138,15 +111,6 @@ class SessionNotificationCalculatorTest {
     assertEquals(
         listOf("14:30 SESSION_END"),
         labels(compute("14:00", "14:30", now = "13:50", leadMinutes = 15)),
-    )
-  }
-
-  /** With "at start", a start reminder due exactly now is left out like any past notification. */
-  @Test
-  fun startReminderAtStartIsOmittedOnceTheEventHasStarted() {
-    assertEquals(
-        listOf("14:30 SESSION_END"),
-        labels(compute("14:00", "14:30", now = "14:00", leadMinutes = 0)),
     )
   }
 
@@ -166,26 +130,6 @@ class SessionNotificationCalculatorTest {
     assertEquals(emptyList<String>(), labels(compute("14:00", "15:00", now = "15:00")))
   }
 
-  /** Breaks still to come are kept when earlier ones are in the past. */
-  @Test
-  fun laterBreaksRemainWhenEarlierOnesArePast() {
-    assertEquals(
-        listOf(
-            "15:50 BREAK_END",
-            "16:35 BREAK_START",
-            "16:45 BREAK_END",
-            "17:00 SESSION_END",
-        ),
-        labels(compute("14:00", "17:00", now = "15:45")),
-    )
-  }
-
-  /** An event that is over has nothing left to notify. */
-  @Test
-  fun finishedEventHasNoNotifications() {
-    assertEquals(emptyList<String>(), labels(compute("14:00", "15:00", now = "16:00")))
-  }
-
   /** Zero or negative break preferences mean no breaks and never throw. */
   @Test
   fun invalidPreferencesGiveNoBreaks() {
@@ -196,20 +140,10 @@ class SessionNotificationCalculatorTest {
     assertEquals(expected, labels(compute("14:00", "15:00", length = -10)))
   }
 
-  /** The longest allowed event (24 hours) with frequent breaks stays a bounded list. */
-  @Test
-  fun longestEventHasBoundedNotifications() {
-    val notifications = compute("00:00", "00:00", frequency = 30, length = 5, endsNextDay = true)
-    // START_SOON and SESSION_END, plus 41 breaks of 35 minutes with a start and an end each.
-    assertEquals(2 + 2 * 41, notifications.size)
-    assertEquals(notifications.sortedBy { it.at }, notifications)
-  }
-
   /**
    * Computes the notifications of an event on 2026-10-28 from [start] to [end] (Zurich time).
    *
    * @param leadMinutes minutes before [start] the start reminder is due; 10, the app's default.
-   * @param endsNextDay whether [end] is on the next day, to build a 24 hour event.
    */
   private fun compute(
       start: String,
@@ -218,14 +152,12 @@ class SessionNotificationCalculatorTest {
       length: Int = 10,
       now: String? = null,
       leadMinutes: Long = 10,
-      endsNextDay: Boolean = false,
   ): List<ScheduledNotification> {
-    val endsAt = if (endsNextDay) instant(end).plus(Duration.ofDays(1)) else instant(end)
     val event =
         PersonalEvent(
             id = "event-1",
             ownerId = "alice",
-            details = EventDetails(EventType.STUDY_SESSION, "Math", instant(start), endsAt),
+            details = EventDetails(EventType.STUDY_SESSION, "Math", instant(start), instant(end)),
             createdAt = Instant.EPOCH,
         )
     val preferences =

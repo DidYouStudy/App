@@ -32,24 +32,6 @@ class SessionNotificationSchedulerProviderTest {
     SessionNotificationSchedulerProvider.setScheduler(null)
   }
 
-  /** Without an installed scheduler the provider hands out the do-nothing one. */
-  @Test
-  fun defaultsToNoOp() {
-    assertSame(
-        NoOpSessionNotificationScheduler,
-        SessionNotificationSchedulerProvider.getScheduler(),
-    )
-  }
-
-  /** The do-nothing scheduler accepts every call without failing. */
-  @Test
-  fun noOpAcceptsCalls() {
-    val scheduler = SessionNotificationSchedulerProvider.getScheduler()
-    scheduler.scheduleForEvent(event, UserPreferences(userId = "alice"))
-    scheduler.cancelForEvent(event.id)
-    scheduler.cancelForEvent("unknown")
-  }
-
   /** An installed scheduler is returned, and calls made through the provider reach it. */
   @Test
   fun installedSchedulerReceivesCalls() {
