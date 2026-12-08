@@ -43,9 +43,7 @@ class SessionNotificationReceiverTest {
   private val startSoon =
       ScheduledNotification(NotificationKind.START_SOON, startsAt.minusSeconds(600))
   private val breakStart =
-      ScheduledNotification(NotificationKind.BREAK_START, startsAt.plusSeconds(2700), index = 1)
-  private val sessionEnd =
-      ScheduledNotification(NotificationKind.SESSION_END, startsAt.plusSeconds(3600))
+      ScheduledNotification(NotificationKind.BREAK_START, startsAt.plusSeconds(2700))
 
   /** Allows posting notifications, as a user of Android 13 or later does after being asked. */
   @Before
@@ -64,9 +62,9 @@ class SessionNotificationReceiverTest {
     AppSettingsRepositoryProvider.setRepository(InMemoryAppSettingsRepository(settings))
   }
 
-  /** Builds the payload of event [eventId] with the notifications still to show. */
+  /** Builds the payload showing [notification] for event [eventId]. */
   private fun payload(
-      vararg pending: ScheduledNotification,
+      notification: ScheduledNotification,
       eventId: String = "event-1",
   ) =
       SessionNotificationPayload(
@@ -74,12 +72,12 @@ class SessionNotificationReceiverTest {
           "Algebra",
           EventType.EXERCISE_SESSION,
           startsAt,
-          pending.toList(),
+          notification,
       )
 
   /** Fires the alarm carrying [payload] at the receiver, as the alarm service does. */
   private fun fire(payload: SessionNotificationPayload) =
-      fire(payload.writeTo(Intent(context, SessionNotificationReceiver::class.java)))
+      fire(payload.writeTo(Intent(context, SessionNotificationReceiver::class.java), 0))
 
   /** Delivers [intent] to a new receiver. */
   private fun fire(intent: Intent) = SessionNotificationReceiver().onReceive(context, intent)
@@ -89,15 +87,12 @@ class SessionNotificationReceiverTest {
       shadowOf(notificationManager)
           .getNotification(eventId, SessionNotificationAlarms.NOTIFICATION_ID)
 
-  /** Returns the alarms the alarm service holds. */
-  private fun scheduled() = shadowOf(alarmManager).scheduledAlarms
-
   /** The notification is posted in the slot of its event, with the title and text of its kind. */
   @Test
-  fun postsTheNextNotificationInTheSlotOfItsEvent() {
+  fun postsTheNotificationInTheSlotOfItsEvent() {
     useSettings(AppSettings())
 
-    fire(payload(startSoon, breakStart))
+    fire(payload(startSoon))
 
     assertEquals(1, shadowOf(notificationManager).size())
     val notification = shown()!!
@@ -137,29 +132,14 @@ class SessionNotificationReceiverTest {
     }
   }
 
-  /** Once shown, the alarm is set again for the notification after it, with what remains. */
+  /** The later reminders have their own alarms, so showing one sets none. */
   @Test
-  fun setsTheNextAlarmForTheFollowingNotification() {
-    useSettings(AppSettings())
-    val payload = payload(startSoon, breakStart, sessionEnd)
-
-    fire(payload)
-
-    val alarm = scheduled().single()
-    assertEquals(breakStart.at.toEpochMilli(), alarm.triggerAtMs)
-    val carried = SessionNotificationPayload.fromIntent(shadowOf(alarm.operation).savedIntent)
-    assertEquals(payload.afterNext(), carried)
-  }
-
-  /** After the last notification the chain ends: no alarm is left. */
-  @Test
-  fun setsNoAlarmAfterTheLastNotification() {
+  fun setsNoAlarm() {
     useSettings(AppSettings())
 
-    fire(payload(sessionEnd))
+    fire(payload(startSoon))
 
-    assertNotNull(shown())
-    assertTrue(scheduled().isEmpty())
+    assertTrue(shadowOf(alarmManager).scheduledAlarms.isEmpty())
   }
 
   /** Two events show two notifications, each in its own slot. */
@@ -180,8 +160,8 @@ class SessionNotificationReceiverTest {
   fun newNotificationReplacesTheOneOfTheSameEvent() {
     useSettings(AppSettings())
 
-    fire(payload(startSoon, breakStart))
-    fire(payload(breakStart, sessionEnd))
+    fire(payload(startSoon))
+    fire(payload(breakStart))
 
     assertEquals(1, shadowOf(notificationManager).size())
     assertEquals(
@@ -190,40 +170,37 @@ class SessionNotificationReceiverTest {
     )
   }
 
-  /** With the reminders switched off nothing is shown, but the next alarm is still set. */
+  /** With the reminders switched off nothing is shown. */
   @Test
-  fun postsNothingButSetsTheNextAlarmWhenRemindersAreOff() {
+  fun postsNothingWhenRemindersAreOff() {
     useSettings(AppSettings(notificationsEnabled = false))
 
-    fire(payload(startSoon, breakStart))
+    fire(payload(startSoon))
 
     assertNull(shown())
     assertEquals(0, shadowOf(notificationManager).size())
-    assertEquals(breakStart.at.toEpochMilli(), scheduled().single().triggerAtMs)
   }
 
-  /** With notifications off in the system settings, nothing is posted but the next alarm is set. */
+  /** With notifications off in the system settings, nothing is posted. */
   @Test
   fun postsNothingWhenNotificationsAreDisabledInTheSystem() {
     useSettings(AppSettings())
     shadowOf(notificationManager).setNotificationsEnabled(false)
 
-    fire(payload(startSoon, breakStart))
+    fire(payload(startSoon))
 
     assertEquals(0, shadowOf(notificationManager).size())
-    assertEquals(breakStart.at.toEpochMilli(), scheduled().single().triggerAtMs)
   }
 
-  /** Without the permission to post, nothing is posted but the next alarm is set. */
+  /** Without the permission to post, nothing is posted. */
   @Test
   fun postsNothingWithoutThePostNotificationsPermission() {
     useSettings(AppSettings())
     shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-    fire(payload(startSoon, breakStart))
+    fire(payload(startSoon))
 
     assertEquals(0, shadowOf(notificationManager).size())
-    assertEquals(breakStart.at.toEpochMilli(), scheduled().single().triggerAtMs)
   }
 
   /** Before Android 13 there is no notification permission to grant, and reminders still show. */
@@ -246,6 +223,5 @@ class SessionNotificationReceiverTest {
     fire(Intent(context, SessionNotificationReceiver::class.java))
 
     assertEquals(0, shadowOf(notificationManager).size())
-    assertTrue(scheduled().isEmpty())
   }
 }

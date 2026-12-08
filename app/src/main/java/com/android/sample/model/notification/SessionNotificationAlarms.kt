@@ -8,11 +8,12 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Sets and cancels the one alarm of each event, with the Android alarm service.
+ * Sets and cancels the alarms of the events, with the Android alarm service. An event has one alarm
+ * per notification, told apart by their position.
  *
- * The alarm fires an [Intent] at [receiverClass] when [SessionNotificationPayload.next] is due. The
- * receiver is a parameter so that this class, which belongs to the model, does not depend on the
- * screens that show the notification.
+ * An alarm fires an [Intent] at [receiverClass] when its notification is due. The receiver is a
+ * parameter so that this class, which belongs to the model, does not depend on the screens that
+ * show the notification.
  *
  * @param context any context; the application context is kept.
  * @param receiverClass the receiver that shows the notification when the alarm goes off.
@@ -25,8 +26,10 @@ class SessionNotificationAlarms(
   private val alarmManager = this.context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
   /**
-   * Sets the alarm of [payload]'s event for the time of [SessionNotificationPayload.next],
-   * replacing the alarm the event already had.
+   * Sets one alarm, which goes off when [payload]'s notification is due.
+   *
+   * [position] is the notification's place in its event's list, counted from 0. The event ID and
+   * the position together name the alarm: setting the same pair again replaces that alarm.
    *
    * The alarm is exact and also goes off in Doze, the deep sleep of an idle phone. On Android 11
    * and lower, however, Doze lets an app's alarms through at most once every 9 minutes, so a
@@ -36,15 +39,15 @@ class SessionNotificationAlarms(
    * with a [SecurityException]; the alarm is set inexactly instead, since a late reminder is better
    * than none and a save must never crash because of it.
    */
-  fun set(payload: SessionNotificationPayload) {
+  fun set(payload: SessionNotificationPayload, position: Int) {
     val pendingIntent =
         PendingIntent.getBroadcast(
             context,
             REQUEST_CODE,
-            payload.writeTo(Intent(context, receiverClass)),
+            payload.writeTo(Intent(context, receiverClass), position),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    val triggerAtMillis = payload.next.at.toEpochMilli()
+    val triggerAtMillis = payload.notification.at.toEpochMilli()
     try {
       alarmManager.setExactAndAllowWhileIdle(
           AlarmManager.RTC_WAKEUP,
@@ -56,9 +59,13 @@ class SessionNotificationAlarms(
     }
   }
 
-  /** Cancels the alarm of the event with ID [eventId]; does nothing if it has none. */
-  fun cancel(eventId: String) {
-    val intent = SessionNotificationPayload.identify(Intent(context, receiverClass), eventId)
+  /**
+   * Cancels the one alarm that [set] named with [eventId] and [position]; does nothing if there is
+   * none. To cancel all alarms of an event, call this for each of its positions.
+   */
+  fun cancel(eventId: String, position: Int) {
+    val intent =
+        SessionNotificationPayload.identify(Intent(context, receiverClass), eventId, position)
     // FLAG_NO_CREATE returns null when there is no such alarm, so nothing is created to cancel it.
     val pendingIntent =
         PendingIntent.getBroadcast(
@@ -78,7 +85,7 @@ class SessionNotificationAlarms(
      */
     const val NOTIFICATION_ID = 0
 
-    /** The request code of every alarm; events are told apart by the data of their intent. */
+    /** The request code of every alarm; alarms are told apart by the data of their intent. */
     private const val REQUEST_CODE = 0
   }
 }
