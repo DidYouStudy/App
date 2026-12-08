@@ -73,16 +73,20 @@ class SessionNotificationAlarmsTest {
     assertEquals(FakeAlarmReceiver::class.java.name, intent.component!!.className)
   }
 
-  /** A second alarm at the same position of an event replaces the first. */
+  /** A second alarm at the same position of an event replaces the first, time and payload. */
   @Test
   fun secondSetAtTheSamePositionReplacesTheAlarm() {
     alarms.set(payload("event-1", at = startsAt.minusSeconds(600)), 0)
-    val later = payload("event-1", at = startsAt.minusSeconds(300))
+    val later = payload("event-1", at = startsAt.minusSeconds(300)).copy(subject = "Physics")
 
     alarms.set(later, 0)
 
     assertEquals(1, scheduled().size)
-    assertEquals(later.notification.at.toEpochMilli(), scheduled().single().triggerAtMs)
+    val alarm = scheduled().single()
+    assertEquals(later.notification.at.toEpochMilli(), alarm.triggerAtMs)
+    // The intent carries the new payload too, not the one of the replaced alarm.
+    val intent = shadowOf(alarm.operation).savedIntent
+    assertEquals(later, SessionNotificationPayload.fromIntent(intent))
   }
 
   /** Two positions of one event are two alarms. */
