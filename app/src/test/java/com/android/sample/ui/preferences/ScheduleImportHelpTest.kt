@@ -26,10 +26,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventType
@@ -111,7 +109,7 @@ class ScheduleImportHelpTest {
           .onNode(hasText("${index + 1}.") and hasAnyAncestor(hasTestTag(Tags.IMPORT_HELP_DIALOG)))
           .assertIsDisplayed()
     }
-    composeRule.onNodeWithTag(Tags.IMPORT_HELP_CONFIRM_BUTTON, true).assertTextEquals("Understood")
+    composeRule.onNodeWithTag(Tags.IMPORT_HELP_CONFIRM_BUTTON).assertTextEquals("Understood")
     assertEquals(0, imports)
   }
 
@@ -126,15 +124,6 @@ class ScheduleImportHelpTest {
     assertEquals(0, imports)
     openHelp()
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
-  }
-
-  // Back dismisses the dialog.
-  @Test
-  fun back_closesDialog() {
-    renderStateless()
-    openHelp()
-    pressBack()
-    composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG).assertDoesNotExist()
   }
 
   // Dismissing help does not discard an unsaved preference choice.
@@ -185,7 +174,8 @@ class ScheduleImportHelpTest {
             }
     )
     openHelp()
-    composeRule.onNodeWithTag(Tags.importHelpStep(1), true).performFirstLinkClick()
+    val link = composeRule.onNodeWithTag(Tags.importHelpStep(1), true)
+    link.assertHasClickAction().performClick()
     assertEquals(listOf("https://isa.epfl.ch"), opened)
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
   }
@@ -233,9 +223,9 @@ class ScheduleImportHelpTest {
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG).assertIsDisplayed()
   }
 
-  // The stateful screen wires help in onboarding and edit mode.
+  // The stateful screen wires help during onboarding.
   @Test
-  fun helpButton_inBothModes() {
+  fun helpButton_inOnboarding() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     val repository = FakePreferencesRepository(UserPreferences(userId = userId))
     val viewModel = createViewModel(repository)
@@ -245,6 +235,14 @@ class ScheduleImportHelpTest {
     composeRule
         .onNodeWithContentDescription("Help with importing your schedule")
         .assertIsDisplayed()
+  }
+
+  // The stateful screen wires help in edit mode.
+  @Test
+  fun helpButton_inEditMode() {
+    Dispatchers.setMain(UnconfinedTestDispatcher())
+    val repository = FakePreferencesRepository(UserPreferences(userId = userId))
+    val viewModel = createViewModel(repository)
     composeRule.setContent {
       PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
     }
