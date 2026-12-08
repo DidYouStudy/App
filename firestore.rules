@@ -110,7 +110,8 @@ service cloud.firestore {
         && d.startsAt is timestamp && d.endsAt is timestamp
         && d.endsAt > d.startsAt && d.endsAt - d.startsAt <= maxEventDuration()
         && d.createdAt is timestamp && d.updatedAt is timestamp
-        && d.get('tasks', []) is list;
+        && d.get('tasks', []) is list
+        && d.get('tasks', []).size() <= 50;
     }
 
     match /users/{userId}/events/{eventId} {
