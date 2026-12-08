@@ -3,6 +3,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: OpenAI Codex
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.background
@@ -56,7 +57,6 @@ import com.android.sample.ui.theme.Spacing
  * @param modifier Modifier applied to the screen and its content.
  * @param viewModel ViewModel that loads and updates the user's preferences.
  * @param onImportClick Called when the user requests to import a schedule.
- * @param onAddLocationClick Called when the user requests to add study locations.
  * @param onSaved Called after the user saves the edited preferences.
  * @param onBack Called when the user taps the back button. When non-null the screen is in edit mode
  *   (opened from Settings): it shows a back button and the edit title instead of the onboarding
@@ -68,7 +68,6 @@ fun PreferencesScreen(
     modifier: Modifier = Modifier,
     viewModel: PreferencesViewModel = preferencesViewModel(),
     onImportClick: () -> Unit,
-    onAddLocationClick: () -> Unit,
     onSaved: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -94,6 +93,7 @@ fun PreferencesScreen(
         val subjects by viewModel.subjects.collectAsStateWithLifecycle()
         val hasSubjectChanges by viewModel.hasSubjectChanges.collectAsStateWithLifecycle()
         val subjectsSaveFailed by viewModel.subjectsSaveFailed.collectAsStateWithLifecycle()
+        val locationSearchResults by viewModel.locationSearchResults.collectAsStateWithLifecycle()
 
         when (val state = uiState) {
           // if the screen should be loading
@@ -122,6 +122,23 @@ fun PreferencesScreen(
                 rememberSaveable(state.preferences, stateSaver = UserPreferencesSaver) {
                   mutableStateOf(state.preferences)
                 }
+            var showLocations by rememberSaveable { mutableStateOf(false) }
+            if (showLocations) {
+              PreferredLocationsDialog(
+                  initialLocations = draft.preferredLocations,
+                  searchResults = locationSearchResults,
+                  onSearchQueryChange = viewModel::searchLocations,
+                  onDone = {
+                    draft = draft.copy(preferredLocations = it)
+                    showLocations = false
+                    viewModel.clearLocationSearch()
+                  },
+                  onDismiss = {
+                    showLocations = false
+                    viewModel.clearLocationSearch()
+                  },
+              )
+            }
             PreferenceScreenStateless(
                 selectedStudyTimes = draft.preferredStudyTimes.map { StudyTime.from(it) },
                 selectedSessionLength = SessionLength.fromMinutes(draft.sessionLengthMinutes),
@@ -129,7 +146,8 @@ fun PreferencesScreen(
                 selectedBreakFrequency = BreakFrequency.fromMinutes(draft.breakFrequencyMinutes),
                 selectedTrackedEventTypes = draft.trackedEventTypes,
                 onImportClick = onImportClick,
-                onAddLocationClick = onAddLocationClick,
+                preferredLocations = draft.preferredLocations,
+                onAddLocationClick = { showLocations = true },
                 onStudyTimeToggle = { time ->
                   val tod = time.timeOfDay
                   draft =
@@ -186,6 +204,7 @@ fun PreferencesScreen(
  * @param selectedTrackedEventTypes Currently selected event types to track.
  * @param onImportClick Called when the user requests to import a schedule.
  * @param onAddLocationClick Called when the user requests to add study locations.
+ * @param preferredLocations Current draft preferred locations, shown below the Add button.
  * @param onStudyTimeToggle Called when a study-time option is toggled.
  * @param onSessionLengthSelect Called when a session length is selected.
  * @param onBreakDurationSelect Called when a break duration is selected.
@@ -209,6 +228,7 @@ fun PreferenceScreenStateless(
     selectedTrackedEventTypes: List<EventType> = PreferenceDefaults.DEFAULT_TRACKED_EVENT_TYPES,
     onImportClick: () -> Unit,
     onAddLocationClick: () -> Unit,
+    preferredLocations: List<String> = emptyList(),
     onStudyTimeToggle: (StudyTime) -> Unit,
     onSessionLengthSelect: (SessionLength) -> Unit,
     onBreakDurationSelect: (BreakDuration) -> Unit,
@@ -268,6 +288,14 @@ fun PreferenceScreenStateless(
             onAddLocationClick,
             Tags.ADD_STUDY_LOCATION_BUTTON,
         )
+        preferredLocations.forEach { name ->
+          Text(
+              text = name,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.testTag(Tags.preferredLocationSaved(name)),
+          )
+        }
 
         // time_of_day preference section
         SectionLabel(
