@@ -119,6 +119,16 @@
     <string name="preferences_import_schedule_failure">Could not import this schedule. Choose a valid .ics file.</string>
     <string name="preferences_add_study_locations_label">Add your study locations</string>
     <string name="preferences_add_study_locations_button">Add&#8230;</string>
+    <string name="preferred_locations_dialog_title">Add study locations</string>
+    <string name="preferred_locations_favorites">Favorites</string>
+    <string name="preferred_locations_empty">No favorites yet. Search for a location to add it.</string>
+    <string name="preferred_locations_remove">Remove</string>
+    <string name="preferred_locations_remove_description">Remove %1$s</string>
+    <string name="preferred_locations_done">Done</string>
+    <plurals name="preferred_locations_limit_message">
+        <item quantity="one">You can save up to %1$d favorite. Remove one to add another.</item>
+        <item quantity="other">You can save up to %1$d favorites. Remove one to add another.</item>
+    </plurals>
     <string name="preferences_study_time_label">When do you prefer to study?</string>
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
@@ -213,6 +223,10 @@
     <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <plurals name="event_planning_tasks_limit_reached">
+        <item quantity="one">You can add up to %1$d task.</item>
+        <item quantity="other">You can add up to %1$d tasks.</item>
+    </plurals>
     <string name="event_planning_delete_task_content_description">Delete task</string>
     <string name="event_planning_select_subject_title">Select subject</string>
     <string name="location_picker_dialog_title">Select location</string>

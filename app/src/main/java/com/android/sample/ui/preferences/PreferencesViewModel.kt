@@ -12,6 +12,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventTextLimits
+import com.android.sample.model.event.SubjectCatalogFirestoreMapper
+import com.android.sample.model.location.CampusLocation
+import com.android.sample.model.location.CampusLocationFilter
+import com.android.sample.model.location.CampusLocationRepository
+import com.android.sample.model.location.CampusLocationRepositoryProvider
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -23,6 +28,7 @@ import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +62,7 @@ class PreferencesViewModel(
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore = OnboardingStoreProvider.getStore(),
+    private val campusLocationRepository: CampusLocationRepository? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow<PreferencesUiState>(PreferencesUiState.Loading)
@@ -64,6 +71,10 @@ class PreferencesViewModel(
   private val _isSaving = MutableStateFlow(false)
   /** True while a save is in flight; the screen disables Save so it cannot be sent twice. */
   val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+  private val _locationSearchResults = MutableStateFlow<List<CampusLocation>>(emptyList())
+  /** Campus locations currently matching the preferred-location search query. */
+  val locationSearchResults: StateFlow<List<CampusLocation>> = _locationSearchResults.asStateFlow()
+  private var locationSearchJob: Job? = null
   private var userId: String? = null
 
   /** Decisions as last stored; the base the unsaved [edits] are applied to. */
@@ -196,6 +207,30 @@ class PreferencesViewModel(
   }
 
   /**
+   * Searches campus locations for preferred locations, preserving the query exactly as entered.
+   *
+   * Blank queries clear results without calling the repository.
+   */
+  fun searchLocations(query: String) {
+    locationSearchJob?.cancel()
+    if (query.isBlank() || campusLocationRepository == null) {
+      _locationSearchResults.value = emptyList()
+      return
+    }
+    locationSearchJob = viewModelScope.launch {
+      val result = campusLocationRepository.search(CampusLocationFilter(query = query))
+      ensureActive()
+      _locationSearchResults.value = result.getOrDefault(emptyList())
+    }
+  }
+
+  /** Cancels any location search and clears the results visible to the preferences dialog. */
+  fun clearLocationSearch() {
+    locationSearchJob?.cancel()
+    _locationSearchResults.value = emptyList()
+  }
+
+  /**
    * Saves the unsaved subject edits and then [updated], and calls [onSuccess] once both are
    * persisted.
    *
@@ -250,6 +285,7 @@ class PreferencesViewModelFactory(
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore? = null,
+    private val campusLocationRepository: CampusLocationRepository? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == PreferencesViewModel::class.java) {
@@ -261,6 +297,7 @@ class PreferencesViewModelFactory(
         authRepository,
         trackedSubjectRepository,
         onboardingStore ?: OnboardingStoreProvider.getStore(),
+        campusLocationRepository,
     )
         as T
   }
@@ -277,6 +314,7 @@ fun preferencesViewModel(): PreferencesViewModel {
               AuthRepositoryProvider.getRepository(context),
               TrackedSubjectRepositoryProvider.getRepository(),
               OnboardingStoreProvider.getStore(context),
+              CampusLocationRepositoryProvider.getRepository(context),
           ),
   )
 }
