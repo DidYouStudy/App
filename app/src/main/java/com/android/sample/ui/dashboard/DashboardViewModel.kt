@@ -799,6 +799,8 @@ class DashboardViewModel(
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
+      val (effectiveBreakFrequency, effectiveBreakLength) =
+          StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
       val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
       val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
       val canRecord =
@@ -812,8 +814,8 @@ class DashboardViewModel(
                   startsAt,
                   endsAt,
                   ringNow,
-                  breakFrequency,
-                  breakLength,
+                  effectiveBreakFrequency,
+                  effectiveBreakLength,
               ),
           canRecord = canRecord,
           isBlockedByOtherRunning = false,
