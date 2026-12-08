@@ -44,7 +44,7 @@ class EventPlanningViewModelNotificationTest : EventPlanningViewModelTestBase() 
       whenever(eventsRepository.deleteEvent(any(), any())).thenReturn(Result.success(Unit))
       whenever(groupSessionsRepository.saveSession(any(), any())).thenReturn(Result.success(Unit))
       whenever(groupSessionsRepository.deleteSession(any(), any())).thenReturn(Result.success(Unit))
-      whenever(preferencesRepository.getPreferences(any()))
+      whenever(preferencesRepository.getPreferences("user123"))
           .thenReturn(Result.success(storedPreferences))
     }
     currentUserFlow.value = account("user123")
