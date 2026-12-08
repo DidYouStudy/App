@@ -45,7 +45,7 @@ class SessionNotificationAlarmsExactFallbackTest {
   private val context: Context =
       object : ContextWrapper(ApplicationProvider.getApplicationContext<Application>()) {
         override fun getSystemService(name: String): Any? =
-            if (name == Context.ALARM_SERVICE) alarmManager else super.getSystemService(name)
+            if (name == ALARM_SERVICE) alarmManager else super.getSystemService(name)
 
         override fun getApplicationContext(): Context = this
       }
