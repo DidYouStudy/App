@@ -107,7 +107,6 @@ class PreferencesScreenPriorityTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { saved++ },
           onBack = {},
       )
