@@ -1,10 +1,13 @@
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.stats
 
+import androidx.lifecycle.ViewModel
+import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.PreferencesRepository
@@ -12,8 +15,10 @@ import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import java.time.Clock
 import java.time.Duration
@@ -25,6 +30,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -34,6 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +66,9 @@ class SubjectStatsDetailViewModelTest {
 
   @After
   fun tearDown() {
+    EventsRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
     Dispatchers.resetMain()
   }
 
@@ -317,15 +327,125 @@ class SubjectStatsDetailViewModelTest {
     assertEquals(100, session.focusScorePercent)
   }
 
+  @Test
+  fun thrownRepositoryErrorShowsTheLoadError() {
+    val throwing =
+        object : EventsRepository by events {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> = flow { throw IllegalStateException("boom") }
+        }
+
+    val state = createViewModel(eventsRepository = throwing).uiState.value
+
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+    assertFalse(state.isLoading)
+  }
+
+  @Test
+  fun thrownAuthErrorShowsTheLoadError() {
+    val throwingAuth =
+        object : AuthRepository by auth {
+          override val currentUser: Flow<UserAccount?> = flow {
+            throw IllegalStateException("boom")
+          }
+        }
+
+    val state = createViewModel(authRepository = throwingAuth).uiState.value
+
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+    assertFalse(state.isLoading)
+  }
+
+  @Test
+  fun throwingPreferencesFallBackToTheDefaults() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    val throwingPreferences =
+        object : PreferencesRepository {
+          override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+              throw IllegalStateException("boom")
+
+          override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
+              Result.success(Unit)
+        }
+
+    val state = createViewModel(preferences = throwingPreferences).uiState.value
+
+    assertEquals(listOf("math"), state.sessions.map { it.eventId })
+    assertNull(state.error)
+  }
+
+  @Test
+  fun usesTheSharedRepositoriesWhenNoneAreInjected() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    EventsRepositoryProvider.setRepository(events)
+    StudyLogRepositoryProvider.setRepository(logs)
+    TrackedSubjectRepositoryProvider.setRepository(subjects)
+
+    val viewModel =
+        SubjectStatsDetailViewModel(
+            subject = "Math",
+            authRepository = auth,
+            preferencesRepository = FakePreferencesRepository(),
+            clock = clock,
+            minuteTicks = ticks,
+        )
+
+    assertEquals(listOf("math"), viewModel.uiState.value.sessions.map { it.eventId })
+  }
+
+  @Test
+  fun emptyWeekIsOnlyReportedOnceLoadedSignedInAndWithoutError() {
+    val loaded = SubjectStatsDetailUiState("Math", selectedWeek = CURRENT_MONDAY, isLoading = false)
+
+    assertTrue(loaded.isEmptyWeek)
+    assertFalse(loaded.copy(isLoading = true).isEmptyWeek)
+    assertFalse(loaded.copy(isSignedOut = true).isEmptyWeek)
+    assertFalse(loaded.copy(error = SubjectStatsDetailError.LOAD_FAILED).isEmptyWeek)
+  }
+
+  @Test
+  fun factoryCreatesTheViewModelForItsSubject() {
+    val factory =
+        SubjectStatsDetailViewModelFactory(
+            subject = "Physics",
+            authRepository = auth,
+            preferencesRepository = FakePreferencesRepository(),
+            trackedSubjectRepository = subjects,
+            studyLogRepository = logs,
+            eventsRepository = events,
+        )
+
+    val viewModel = factory.create(SubjectStatsDetailViewModel::class.java)
+
+    assertEquals("Physics", viewModel.uiState.value.subject)
+  }
+
+  @Test
+  fun factoryRejectsOtherViewModelClasses() {
+    val factory =
+        SubjectStatsDetailViewModelFactory(
+            subject = "Physics",
+            authRepository = auth,
+            preferencesRepository = FakePreferencesRepository(),
+        )
+
+    assertThrows(IllegalArgumentException::class.java) { factory.create(ViewModel::class.java) }
+  }
+
   private fun createViewModel(
       subject: String = "Math",
       eventsRepository: EventsRepository = events,
       studyLogs: StudyLogRepository = logs,
+      authRepository: AuthRepository = auth,
+      preferences: PreferencesRepository = FakePreferencesRepository(),
   ) =
       SubjectStatsDetailViewModel(
           subject = subject,
-          authRepository = auth,
-          preferencesRepository = FakePreferencesRepository(),
+          authRepository = authRepository,
+          preferencesRepository = preferences,
           trackedSubjectRepository = subjects,
           studyLogRepository = studyLogs,
           eventsRepository = eventsRepository,
