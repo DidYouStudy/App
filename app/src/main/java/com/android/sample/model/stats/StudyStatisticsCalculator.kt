@@ -1,5 +1,6 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.model.stats
 
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
@@ -64,8 +65,14 @@ object StudyStatisticsCalculator {
           }
 
           val planned = Duration.between(details.startsAt, details.endsAt)
+          val (effectiveBreakFrequency, effectiveBreakLength) =
+              StudyRingCalculator.breakSettingsFor(details.type, breakFrequency, breakLength)
           val breakTime =
-              StudyRingCalculator.suggestedBreakTime(planned, breakFrequency, breakLength)
+              StudyRingCalculator.suggestedBreakTime(
+                  planned,
+                  effectiveBreakFrequency,
+                  effectiveBreakLength,
+              )
           val idealFocus = planned.minus(breakTime)
           val intervals = input.logsByEventId[event.id]?.intervals.orEmpty()
           val actualFocus =
