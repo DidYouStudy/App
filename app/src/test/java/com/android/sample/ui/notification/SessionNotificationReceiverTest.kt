@@ -92,13 +92,14 @@ class SessionNotificationReceiverTest {
   fun postsTheNotificationInTheSlotOfItsEvent() {
     useSettings(AppSettings())
 
-    fire(payload(startSoon))
+    // A break reminder: its text has no clock time, so it does not depend on the time zone.
+    fire(payload(breakStart))
 
     assertEquals(1, shadowOf(notificationManager).size())
     val notification = shown()!!
-    assertEquals("Starting soon", notification.extras.getCharSequence(Notification.EXTRA_TITLE))
+    assertEquals("Break time!", notification.extras.getCharSequence(Notification.EXTRA_TITLE))
     assertEquals(
-        "Algebra starts in 10 minutes.",
+        "Take a rest from Algebra.",
         notification.extras.getCharSequence(Notification.EXTRA_TEXT),
     )
   }
