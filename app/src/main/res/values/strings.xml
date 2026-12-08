@@ -74,6 +74,25 @@
     <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
     <string name="dashboard_break_time">Break time!</string>
+    <!-- Subject statistics detail screen -->
+    <!-- %1$s: first day of the week, %2$s: last day of the week (e.g. 26 Oct, 1 Nov) -->
+    <string name="subject_stats_week_range">%1$s – %2$s</string>
+    <!-- %1$s: week range such as "26 Oct – 1 Nov" -->
+    <string name="subject_stats_week_chip_description">Week of %1$s</string>
+    <string name="subject_stats_weeks_label">Weeks</string>
+    <string name="subject_stats_sessions_title">Sessions</string>
+    <string name="subject_stats_empty_week">No study sessions this week.</string>
+    <string name="subject_stats_load_error">Could not load the statistics of this subject.</string>
+    <string name="subject_stats_signed_out">Sign in to see your statistics.</string>
+    <string name="subject_stats_retry_button">Retry</string>
+    <!-- %1$s: actual focus time, %2$s: planned focus time (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_focus_of_planned">%1$s of %2$s</string>
+    <!-- %1$d: focus score percentage, %2$s: day of the session, %3$s: actual and planned focus (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_ring_description">%2$s: focus score %1$d%%, %3$s</string>
+    <string name="subject_stats_difficulty_title">Overall perceived difficulty</string>
+    <string name="subject_stats_difficulty_placeholder">Not available yet.</string>
+    <string name="subject_stats_feedback_title">AI feedback</string>
+    <string name="subject_stats_feedback_placeholder">No feedback has been generated yet.</string>
     <string name="dashboard_time_to_focus">Time to focus!</string>
     <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
     <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
