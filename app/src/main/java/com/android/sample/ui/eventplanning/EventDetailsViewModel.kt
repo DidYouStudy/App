@@ -97,9 +97,8 @@ data class EventDetailsUiState(
  * @param groupSessionsRepository repository storing shared group sessions.
  * @param profileRepository source of member usernames and pictures for group sessions.
  * @param clock provider for current time and time zone.
- * @param notificationScheduler where a deleted event's notifications are cancelled. Null uses the
- *   shared scheduler of [SessionNotificationSchedulerProvider] at the time of the call, so one
- *   installed after this ViewModel was created is still used.
+ * @param notificationScheduler cancels a deleted event's notifications; null uses the one of
+ *   [SessionNotificationSchedulerProvider] at each call.
  */
 class EventDetailsViewModel(
     private val authRepository: AuthRepository,
@@ -250,8 +249,7 @@ class EventDetailsViewModel(
         eventsRepository
             .deleteEvent(ownerId, currentEvent.id)
             .onSuccess {
-              // Only personal events get here (group sessions return early above), and only they
-              // have notifications.
+              // Only personal events get here, and only they have notifications.
               (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler())
                   .cancelForEvent(currentEvent.id)
               _uiState.update {
