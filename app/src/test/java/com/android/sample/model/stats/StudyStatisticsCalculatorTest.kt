@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.model.stats
 
 import com.android.sample.model.event.EventDetails
@@ -54,9 +55,9 @@ class StudyStatisticsCalculatorTest {
           eventType = EventType.COURSE,
           startsAt = at("2026-11-23T09:00"),
           planned = Duration.ofMinutes(60),
-          idealFocus = Duration.ofMinutes(50),
+          idealFocus = Duration.ofMinutes(45),
           actualFocus = Duration.ofMinutes(40),
-          focusScorePercent = 80,
+          focusScorePercent = 88,
       )
   private val analysisStudyStat =
       SessionFocusStat(
@@ -91,7 +92,7 @@ class StudyStatisticsCalculatorTest {
     assertEquals(StatsRange(at("2026-11-23T00:00"), at("2026-11-30T00:00")), range)
   }
 
-  /** S1: a tracked 60 minute course with 40 minutes of focus scores 40 / (60 - 10) = 80%. */
+  /** S1: a tracked 60 minute course with 40 minutes of focus scores 40 / (60 - 15) = 88%. */
   @Test
   fun sessionStatsScoresActualFocusAgainstPlannedMinusBreaks() {
     val input = input(listOf(analysisCourse), exampleLogs.take(1))
@@ -115,8 +116,8 @@ class StudyStatisticsCalculatorTest {
             totalSessions = 3,
             // 95 minutes over 3 sessions = 31 min 40 s.
             averageFocusDuration = Duration.ofSeconds(1_900),
-            // (80 + 0 + 100) / 3.
-            averageFocusScorePercent = 60,
+            // (88 + 0 + 100) / 3 = 62.67 -> 63.
+            averageFocusScorePercent = 63,
             plannedTotal = Duration.ofMinutes(150),
             actualFocusTotal = Duration.ofMinutes(95),
         ),
@@ -136,7 +137,7 @@ class StudyStatisticsCalculatorTest {
             SubjectStatsSummary(
                 subject = "Analysis",
                 averageFocusDuration = Duration.ofMinutes(20),
-                averageFocusScorePercent = 40,
+                averageFocusScorePercent = 44,
                 sessionCount = 2,
                 weeklySessions = listOf(analysisCourseStat, analysisStudyStat),
             ),
@@ -349,10 +350,10 @@ class StudyStatisticsCalculatorTest {
     assertEquals(66, stat.focusScorePercent)
   }
 
-  /** S5: the score is rounded down, so 49 min 59 s of 50 min is 99%, not 100%. */
+  /** S5: the score is rounded down, so 44 min 59 s of 45 min is 99%, not 100%. */
   @Test
   fun sessionStatsRoundsTheScoreDown() {
-    val logs = listOf(log(analysisCourse, "2026-11-23T09:00" to "2026-11-23T09:49:59"))
+    val logs = listOf(log(analysisCourse, "2026-11-23T09:00" to "2026-11-23T09:44:59"))
 
     val stat =
         StudyStatisticsCalculator.sessionStats(
@@ -382,7 +383,7 @@ class StudyStatisticsCalculatorTest {
             .single()
 
     assertEquals(Duration.ofMinutes(10), stat.actualFocus)
-    assertEquals(20, stat.focusScorePercent)
+    assertEquals(22, stat.focusScorePercent)
   }
 
   /** S13: focus before the planned start or after the planned end still counts. */
@@ -406,16 +407,17 @@ class StudyStatisticsCalculatorTest {
             .single()
 
     assertEquals(Duration.ofMinutes(40), stat.actualFocus)
-    assertEquals(80, stat.focusScorePercent)
+    assertEquals(88, stat.focusScorePercent)
   }
 
-  /** S15: break settings of zero mean no breaks, so the ideal is the whole session: 40 / 60. */
+  /** S15: break settings of zero mean no breaks for non-course events: 40 / 60 = 66%. */
   @Test
   fun sessionStatsUsesNoBreaksForZeroBreakSettings() {
+    val logs = listOf(log(physicsLab, "2026-11-26T10:00" to "2026-11-26T10:40"))
     val input =
         input(
-            listOf(analysisCourse),
-            exampleLogs.take(1),
+            listOf(physicsLab),
+            logs,
             prefs = UserPreferences(breakLengthMinutes = 10, breakFrequencyMinutes = 0),
         )
 
@@ -423,6 +425,22 @@ class StudyStatisticsCalculatorTest {
 
     assertEquals(Duration.ofMinutes(60), stat.idealFocus)
     assertEquals(66, stat.focusScorePercent)
+  }
+
+  /** Courses always use 45-minute focus / 15-minute break regardless of user preferences. */
+  @Test
+  fun sessionStatsUsesFixedCourseScheduleRegardlessOfPreferences() {
+    val input =
+        input(
+            listOf(analysisCourse),
+            exampleLogs.take(1),
+            prefs = UserPreferences(breakLengthMinutes = 5, breakFrequencyMinutes = 30),
+        )
+
+    val stat = StudyStatisticsCalculator.sessionStats(input, weekRange(), afterWeek).single()
+
+    assertEquals(Duration.ofMinutes(45), stat.idealFocus)
+    assertEquals(88, stat.focusScorePercent)
   }
 
   /** S16: focus is summed at full precision: 1499.5 s + 1500.5 s is the full 50 minutes. */
