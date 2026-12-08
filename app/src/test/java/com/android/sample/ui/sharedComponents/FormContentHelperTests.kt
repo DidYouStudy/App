@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -367,6 +368,16 @@ class FormContentHelperTests {
     composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(201))
 
     composeTestRule.onNodeWithTag("add_task_tag").assertTextEquals("a".repeat(200))
+  }
+
+  /** When disabled, the add-task field cannot be interacted with. */
+  @Test
+  fun addTaskInputFieldDisabledIsNotEnabled() {
+    composeTestRule.setContent {
+      AddTaskInputField(onAddTask = {}, testTag = "add_task_tag", enabled = false)
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").assertIsDisplayed().assertIsNotEnabled()
   }
 
   @Test
