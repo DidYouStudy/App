@@ -852,11 +852,11 @@ fun LocationPickerDialogContent(
 }
 
 /**
- * Displays saved favorite locations for the location picker when no search query is entered.
+ * Displays the favorites label above saved favorite locations for the location picker.
  *
  * @param preferredLocations favorite location names in the order saved by the user.
  * @param onConfirm called with the selected favorite location name.
- * @param modifier layout modifier for the favorites surface.
+ * @param modifier layout modifier for the favorites content.
  */
 @Composable
 private fun FavoriteLocationPickerContent(
@@ -864,20 +864,20 @@ private fun FavoriteLocationPickerContent(
     onConfirm: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  Surface(
-      shape = RoundedCornerShape(Dimens.cornerLarge),
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      modifier = modifier,
-  ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      Text(
-          text = stringResource(R.string.location_picker_favorites_label),
-          style = MaterialTheme.typography.titleMedium,
-          color = MaterialTheme.colorScheme.onSurface,
-          modifier =
-              Modifier.padding(Spacing.medium)
-                  .testTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL),
-      )
+  Column(modifier = modifier) {
+    Text(
+        text = stringResource(R.string.location_picker_favorites_label),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.testTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL),
+    )
+    Spacer(modifier = Modifier.height(Spacing.small))
+    Surface(
+        shape = RoundedCornerShape(Dimens.cornerLarge),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
       LazyColumn(modifier = Modifier.fillMaxWidth()) {
         pickerListItems(
             items = preferredLocations,
