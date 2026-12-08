@@ -1207,10 +1207,7 @@ class DashboardViewModelCurrentSessionsTest {
     assertTrue(notificationRecorder.scheduled.isEmpty())
   }
 
-  /**
-   * A recording that runs past the planned end keeps its card, and End event does not shorten the
-   * event. Nothing is cancelled, because every notification for it has already been shown.
-   */
+  /** In overtime End event does not shorten the event, so nothing is cancelled. */
   @Test
   fun endEventInOvertimeLeavesEventAndNotificationsAlone() = runTest {
     signIn()

@@ -197,10 +197,8 @@ data class EventPlanningUiState(
  *   [EventPlanningUiState.isOffline], blocks saving and deleting group sessions while offline, and
  *   makes a group session write fail with a clear error if the connection drops while it runs. Null
  *   when connectivity is not tracked: the form then never reports offline.
- * @param notificationScheduler where personal events are scheduled for notifications when saved and
- *   cancelled when deleted. Null uses the shared scheduler of
- *   [SessionNotificationSchedulerProvider] at the time of each call, so one installed after this
- *   ViewModel was created is still used.
+ * @param notificationScheduler schedules saved personal events and cancels deleted ones; null uses
+ *   the one of [SessionNotificationSchedulerProvider] at each call.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModel(
@@ -600,7 +598,7 @@ class EventPlanningViewModel(
             }
         result
             .onSuccess {
-              // Group sessions never get notifications, so only personal events are cancelled.
+              // Group sessions have no notifications.
               if (kind == EventKind.PERSONAL) scheduler().cancelForEvent(eventId)
               pendingEventId = null
               editingEvent = null
@@ -908,9 +906,8 @@ class EventPlanningViewModel(
   }
 
   /**
-   * Schedules the notifications of the saved [event], replacing any scheduled before for the same
-   * event. Preferences that cannot be read fall back to the defaults, so a failed read never turns
-   * a successful save into an error.
+   * Schedules the notifications of the saved [event]. Unreadable preferences fall back to the
+   * defaults, so they never fail the save.
    */
   private suspend fun scheduleNotifications(userId: String, event: PersonalEvent) {
     val preferences =
@@ -918,7 +915,7 @@ class EventPlanningViewModel(
     scheduler().scheduleForEvent(event, preferences)
   }
 
-  /** The scheduler to use now: the injected one, or the shared one if none was injected. */
+  /** The injected scheduler, or else the shared one. */
   private fun scheduler(): SessionNotificationScheduler =
       notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()
 

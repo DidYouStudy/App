@@ -23,10 +23,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
-/**
- * Tests that saving and deleting personal events keep the notification scheduler up to date. What
- * the scheduler then does with the events is covered by its own tests.
- */
+/** Tests that saving and deleting personal events update the notification scheduler. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModelNotificationTest : EventPlanningViewModelTestBase() {
   private val scheduler = FakeSessionNotificationScheduler()

@@ -4,11 +4,7 @@ package com.android.sample.model.notification
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.UserPreferences
 
-/**
- * A [SessionNotificationScheduler] for tests that records its calls instead of scheduling anything.
- *
- * Shared by the ViewModel tests that check when notifications are scheduled or cancelled.
- */
+/** A [SessionNotificationScheduler] for tests that records its calls. */
 class FakeSessionNotificationScheduler : SessionNotificationScheduler {
   /** One [scheduleForEvent] call. */
   data class Scheduled(val event: PersonalEvent, val preferences: UserPreferences)

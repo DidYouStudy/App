@@ -175,9 +175,8 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
- * @property notificationScheduler where an event's notifications are cancelled once End event has
- *   ended it. Null uses the shared scheduler of [SessionNotificationSchedulerProvider] at the time
- *   of each call, so one installed after this ViewModel was created is still used.
+ * @property notificationScheduler cancels an ended event's notifications; null uses the one of
+ *   [SessionNotificationSchedulerProvider] at each call.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -345,7 +344,7 @@ class DashboardViewModel(
             event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
         )
     if (saveResult.isSuccess) {
-      // The event now ended at or before now, so every notification left for it is moot.
+      // The event is over, so its notifications are no longer needed.
       (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()).cancelForEvent(
           event.id
       )
