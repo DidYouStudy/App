@@ -126,7 +126,7 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
 
 /**
  * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the focus
- * rings of the selected week, and the perceived difficulty and AI feedback sections.
+ * rings of the selected week, and the perceived difficulty and text feedback sections.
  *
  * @param uiState what to show.
  * @param onBackClick called when the user taps the back button.
