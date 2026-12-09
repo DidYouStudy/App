@@ -278,22 +278,25 @@ class DashboardContentTest {
         .assertTextEquals(context.getString(R.string.dashboard_your_stats))
   }
 
-  /** Tapping the stats card invokes its callback while tapping the day card does not. */
+  /** Tapping "View more options" invokes its callback while tapping the day card does not. */
   @Test
-  fun tappingStatsCardInvokesOnStatsCardClick() {
-    var statsClicks = 0
+  fun tappingMoreOptionsInvokesOnMoreStatsClick() {
+    var moreStatsClicks = 0
     composeTestRule.setContent {
       DashboardContent(
           sessions = emptyList(),
-          onStatsCardClick = { statsClicks++ },
+          onMoreStatsClick = { moreStatsClicks++ },
       )
     }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
-    assertEquals(0, statsClicks)
+    assertEquals(0, moreStatsClicks)
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_CARD).performClick()
-    assertEquals(1, statsClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS)
+        .performScrollTo()
+        .performClick()
+    assertEquals(1, moreStatsClicks)
   }
 
   @Test
@@ -782,6 +785,9 @@ class DashboardContentTest {
             averageDailyStudyTime = "1h 20m",
             totalSessions = "12",
             averageFocusDuration = "35m",
+            // The focus ring shows an em dash too, so it needs a value for none to remain.
+            focusScorePercent = "80%",
+            focusScoreProgress = 0.8f,
         )
     val tileValues =
         listOf(

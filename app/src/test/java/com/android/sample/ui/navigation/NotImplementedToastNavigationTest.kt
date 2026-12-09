@@ -4,6 +4,7 @@ package com.android.sample.ui.navigation
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -96,19 +97,20 @@ class NotImplementedToastNavigationTest {
     StudyLogRepositoryProvider.setRepository(null)
   }
 
-  /** Dashboard stats card shows the toast (Your day card is no longer a placeholder). */
+  /** The stats card's "View more options" shows the toast (Your day is not a placeholder). */
   @Test
   fun dashboardCardsShowNotImplementedToast() {
     composeRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
     composeRule.waitForIdle()
     assertEquals(0, ShadowToast.shownToastCount())
 
-    tapAndExpectToast(DashboardContentTestTags.STATS_CARD, expectedCount = 1)
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performScrollTo()
+    tapAndExpectToast(DashboardContentTestTags.STATS_MORE_OPTIONS, expectedCount = 1)
   }
 
-  /** Adding study locations in Preferences (opened from Settings) shows the toast. */
+  /** Adding study locations in Preferences (opened from Settings) opens the dialog. */
   @Test
-  fun preferencesAddLocationShowsNotImplementedToast() {
+  fun preferencesAddLocationOpensDialogWithoutToast() {
     openSettings()
     composeRule.onNodeWithTag(SettingsScreenTestTags.PREFERENCES_BUTTON).performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -117,7 +119,13 @@ class NotImplementedToastNavigationTest {
 
     // Preferences is a long form, so bring the button on screen first.
     composeRule.onNodeWithTag(PreferencesScreenTestTags.ADD_STUDY_LOCATION_BUTTON).performScrollTo()
-    tapAndExpectToast(PreferencesScreenTestTags.ADD_STUDY_LOCATION_BUTTON, expectedCount = 1)
+    val toastCount = ShadowToast.shownToastCount()
+    composeRule.onNodeWithTag(PreferencesScreenTestTags.ADD_STUDY_LOCATION_BUTTON).performClick()
+    composeRule.waitForIdle()
+    assertEquals(toastCount, ShadowToast.shownToastCount())
+    composeRule
+        .onNodeWithTag(PreferencesScreenTestTags.PREFERRED_LOCATIONS_DIALOG)
+        .assertIsDisplayed()
   }
 
   /** Opens Settings from the Dashboard profile button. */

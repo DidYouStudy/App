@@ -68,6 +68,8 @@ import kotlinx.coroutines.launch
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
+ *   implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -78,6 +80,7 @@ fun DashboardScreen(
     onEventCardClick: (String, EventKind) -> Unit = { eventId, kind ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId, kind))
     },
+    onMoreStatsClick: (() -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val isOffline = rememberIsOffline()
@@ -112,13 +115,16 @@ fun DashboardScreen(
       onParticipantsClick = viewModel::openParticipants,
       onDismissParticipants = viewModel::dismissParticipants,
       isOffline = isOffline,
+      onMoreStatsClick = onMoreStatsClick,
   )
 }
 
 /**
- * Stateless dashboard screen. Displays study sessions with loading, error, and empty states.
+ * Stateless dashboard screen. Displays study sessions and weekly statistics with loading, error,
+ * and empty states.
  *
- * @param uiState current dashboard state including sessions, loading flag, and any error.
+ * @param uiState current dashboard state including sessions, statistics, loading flag, and any
+ *   error.
  * @param onRetry invoked when the retry button is pressed in the error state.
  * @param navigationActions optional navigation controller to handle route changes.
  * @param onEventClick invoked when selecting the Event option in the floating add menu.
@@ -132,6 +138,8 @@ fun DashboardScreen(
  * @param onActionErrorShown invoked after an action error snackbar has finished displaying.
  * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
+ *   implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -152,6 +160,7 @@ fun DashboardScreen(
     onDismissParticipants: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
+    onMoreStatsClick: (() -> Unit)? = null,
 ) {
   var pendingEndEventId by remember { mutableStateOf<String?>(null) }
   val actionErrorMessage = uiState.actionError?.let { stringResource(it.toMessageRes()) }
@@ -236,7 +245,9 @@ fun DashboardScreen(
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
                 onParticipantsClick = onParticipantsClick,
-                onStatsCardClick = notImplemented,
+                stats = uiState.stats.toDisplayStats(),
+                onMoreStatsClick = onMoreStatsClick ?: notImplemented,
+                subjectStats = uiState.subjectStats,
                 onStartTracking = onStartTracking,
                 onPauseTracking = onPauseTracking,
                 onEndEvent = { eventId -> pendingEndEventId = eventId },
@@ -290,18 +301,20 @@ private fun DashboardActionError.toMessageRes(): Int =
       DashboardActionError.SAVE_TASKS_FAILED -> R.string.dashboard_error_save_tasks
     }
 
-@Preview(showBackground = true)
+/** Previews the dashboard screen with sessions, weekly statistics and a tracked subject. */
+@Preview(showBackground = true, heightDp = 900)
 @Composable
 fun DashBoardScreenPreview() {
   DashboardScreen(
       uiState =
           DashboardUiState(
-              sessions =
-                  listOf(
-                      DashboardSession("09:00", "10:30", "Mathematics"),
-                      DashboardSession("14:00", "15:30", "Physics"),
-                  ),
+              sessions = DashboardPreviewData.sessions,
               isLoading = false,
-          )
+              stats = DashboardPreviewData.weekStats,
+              subjectStats = DashboardPreviewData.subjects,
+          ),
+      onEventClick = {},
+      onGroupSessionClick = {},
+      onEventCardClick = { _, _ -> },
   )
 }

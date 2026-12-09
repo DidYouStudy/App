@@ -60,7 +60,6 @@ import com.android.sample.ui.preferences.rememberScheduleImportLauncher
 import com.android.sample.ui.profile.LocalProfileButtonState
 import com.android.sample.ui.profile.profileButtonViewModel
 import com.android.sample.ui.settings.SettingsScreen
-import com.android.sample.ui.sharedComponents.rememberNotImplementedToast
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.isDark
 
@@ -182,8 +181,6 @@ fun DidYouStudyApp(
           val isEditing = remember { navController.previousBackStackEntry != null }
           PreferencesScreen(
               onImportClick = rememberScheduleImportLauncher(),
-              // Study-location import is not built yet.
-              onAddLocationClick = rememberNotImplementedToast(),
               onSaved = {
                 if (isEditing) {
                   // Only handle the save while its Preferences entry is current. goBack()

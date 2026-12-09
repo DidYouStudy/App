@@ -16,6 +16,7 @@ import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.GroupSession
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.location.CampusLocation
@@ -24,8 +25,12 @@ import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.StudyLogLimits
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.SubjectDecision
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.TrackedSubjectError
+import com.android.sample.model.subject.TrackedSubjectException
 import com.android.sample.model.subject.TrackedSubjectRepository
 import java.time.Clock
 import java.time.Instant
@@ -35,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -603,6 +609,51 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
 
     assertTrue(viewModel.uiState.value.tasks.isEmpty())
     assertNotNull(viewModel.uiState.value.error) // untouched: nothing was edited
+  }
+
+  /** Adding past [StudyLogLimits.MAX_TASKS] is ignored and leaves unrelated UI feedback intact. */
+  @Test
+  fun addTask_atMaxTasksLimit_isIgnored() = runTest {
+    val viewModel = createViewModel()
+    val fullTasks = List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") }
+    viewModel.setTasks(fullTasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+    viewModel.addEvent() // puts an error on screen
+    assertNotNull(viewModel.uiState.value.error)
+
+    viewModel.addTask("One too many")
+
+    assertEquals(fullTasks, viewModel.uiState.value.tasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+    assertNotNull(viewModel.uiState.value.error)
+  }
+
+  /** Removing a task from a full checklist allows adding a new task again. */
+  @Test
+  fun addTask_afterRemovingTaskFromLimit_acceptsNewTask() = runTest {
+    val viewModel = createViewModel()
+    viewModel.setTasks(List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") })
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+
+    viewModel.removeTask(0)
+    assertFalse(viewModel.uiState.value.isTaskLimitReached)
+
+    viewModel.addTask("Replacement task")
+    assertEquals(StudyLogLimits.MAX_TASKS, viewModel.uiState.value.tasks.size)
+    assertEquals("Replacement task", viewModel.uiState.value.tasks.last().text)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+  }
+
+  /** Setting more than [StudyLogLimits.MAX_TASKS] tasks caps the checklist at the limit. */
+  @Test
+  fun setTasks_capsAtMaxTasks() = runTest {
+    val viewModel = createViewModel()
+    val oversized = List(StudyLogLimits.MAX_TASKS + 5) { EventTask("Task $it") }
+
+    viewModel.setTasks(oversized)
+
+    assertEquals(oversized.take(StudyLogLimits.MAX_TASKS), viewModel.uiState.value.tasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
   }
 
   /** Removing a valid task index leaves the other tasks in order. */
@@ -1574,6 +1625,8 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
             EventPlanningError.STORAGE_FAILURE to R.string.event_planning_error_storage_failure,
             EventPlanningError.OFFLINE to R.string.event_planning_error_offline,
             EventPlanningError.CONNECTION_LOST to R.string.event_planning_error_connection_lost,
+            EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION to
+                R.string.event_planning_error_failed_to_save_tracking_decision,
         )
 
     assertEquals(EventPlanningError.entries.toSet(), expectedMappings.keys)
@@ -1586,5 +1639,387 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
           error.stringResource,
       )
     }
+  }
+
+  /** Adding a personal event with an undecided subject opens the prompt and defers navigation. */
+  @Test
+  fun addEvent_unseenPersonalSubject_opensTrackingPromptAndDefersNavigation() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("  Quantum Physics  ")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isEventAdded)
+    assertFalse(state.isSaving)
+    assertEquals(
+        SubjectTrackingPromptState(subject = "Quantum Physics", isEditing = false),
+        state.subjectTrackingPrompt,
+    )
+    assertEquals(1, savedEvents().size)
+  }
+
+  /** Editing a personal event with an undecided subject opens the prompt and defers navigation. */
+  @Test
+  fun editEvent_unseenPersonalSubject_opensTrackingPromptAndDefersNavigation() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val existing =
+        PersonalEvent(
+            id = "event-edit-1",
+            ownerId = "user123",
+            details =
+                EventDetails(
+                    type = EventType.COURSE,
+                    subject = "Topology",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            createdAt = now,
+            updatedAt = now,
+        )
+    `when`(eventsRepository.getEvent("user123", existing.id)).thenReturn(Result.success(existing))
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+
+    viewModel.loadEvent(existing.id)
+    viewModel.editEvent()
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isEventEdited)
+    assertEquals(
+        SubjectTrackingPromptState(subject = "Topology", isEditing = true),
+        state.subjectTrackingPrompt,
+    )
+    assertEquals(1, savedEvents().size)
+  }
+
+  /**
+   * Saving a personal event whose subject is already decided skips the prompt (case-insensitive).
+   */
+  @Test
+  fun addEvent_alreadyDecidedSubject_skipsPromptAndSignalsAdded() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    repo.saveDecisions("user123", mapOf("Algebra" to true))
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("  algebra  ")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+  }
+
+  /** Saving a personal OTHER event with a blank subject skips the tracking prompt. */
+  @Test
+  fun addEvent_blankOptionalSubject_skipsPromptAndSignalsAdded() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setType(EventType.OTHER)
+    viewModel.setSubject("   ")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+  }
+
+  /** Saving a group session with an unseen subject skips the tracking prompt. */
+  @Test
+  fun addEvent_groupSessionWithUnseenSubject_skipsPromptAndSignalsAdded() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.setEventKind(EventKind.GROUP_SESSION)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Brand New Group Subject")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+    assertEquals(1, savedSessions().size)
+  }
+
+  /** Confirming tracking saves tracked=true with default priority 3 and completes navigation. */
+  @Test
+  fun confirmTrackSubject_savesTrueAndDefaultPriorityAndCompletesNavigation() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+
+    viewModel.addEvent()
+    viewModel.confirmTrackSubject()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+    val decisions = repo.observeDecisions("user123").first().getOrThrow()
+    assertTrue(decisions.isTracked("Linear Algebra"))
+    assertEquals(
+        DEFAULT_TRACKED_SUBJECT_PRIORITY,
+        decisions.priorityOf("Linear Algebra")?.value,
+    )
+  }
+
+  /** Declining tracking saves tracked=false without setting a priority and completes navigation. */
+  @Test
+  fun declineTrackSubject_savesFalseWithoutPriorityAndCompletesNavigation() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+
+    viewModel.addEvent()
+    viewModel.declineTrackSubject()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+    val decisions = repo.observeDecisions("user123").first().getOrThrow()
+    assertTrue(decisions.isDecided("Linear Algebra"))
+    assertFalse(decisions.isTracked("Linear Algebra"))
+    assertNull(decisions.priorityOf("Linear Algebra"))
+  }
+
+  /** Dismissing the prompt leaves the subject undecided and completes navigation back. */
+  @Test
+  fun dismissTrackSubjectPrompt_leavesSubjectUndecidedAndCompletesNavigation() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+
+    viewModel.addEvent()
+    viewModel.dismissTrackSubjectPrompt()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
+    val decisions = repo.observeDecisions("user123").first().getOrThrow()
+    assertFalse(decisions.isDecided("Linear Algebra"))
+  }
+
+  /**
+   * A saveDecisions failure shows an error inside the prompt and allows retrying without re-saving
+   * the event.
+   */
+  @Test
+  fun confirmTrackSubject_whenSaveFails_showsErrorAndAllowsRetryOrDismiss() = runTest {
+    val failingRepo = mock(TrackedSubjectRepository::class.java)
+    `when`(failingRepo.observeDecisions(any()))
+        .thenReturn(flowOf(Result.success(SubjectDecisions())))
+    `when`(failingRepo.saveDecisions(any(), any()))
+        .thenReturn(Result.failure(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE)))
+        .thenReturn(Result.success(Unit))
+    `when`(failingRepo.savePriority(any(), any(), any())).thenReturn(Result.success(Unit))
+
+    val viewModel = createViewModel(trackedSubjectRepo = failingRepo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+    viewModel.addEvent()
+
+    // First attempt fails: dialog stays open with error, event is not lost or re-saved.
+    viewModel.confirmTrackSubject()
+    val errorPrompt = viewModel.uiState.value.subjectTrackingPrompt
+    assertNotNull(errorPrompt)
+    assertFalse(errorPrompt!!.isSaving)
+    assertEquals(EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION, errorPrompt.error)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+
+    // Retry succeeds: saves decision + priority and completes navigation.
+    viewModel.confirmTrackSubject()
+    assertNull(viewModel.uiState.value.subjectTrackingPrompt)
+    assertTrue(viewModel.uiState.value.isEventAdded)
+    assertEquals(1, savedEvents().size)
+  }
+
+  /** Prompt actions do nothing when no tracking prompt is currently open. */
+  @Test
+  fun trackSubjectPromptActions_whenNoPromptOpen_areNoOps() = runTest {
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+
+    viewModel.confirmTrackSubject()
+    viewModel.declineTrackSubject()
+    viewModel.dismissTrackSubjectPrompt()
+
+    assertNull(viewModel.uiState.value.subjectTrackingPrompt)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+    verify(repo, never()).saveDecisions(any(), any())
+    verify(repo, never()).savePriority(any(), any(), any())
+  }
+
+  /**
+   * Duplicate confirm, decline, and dismiss calls are ignored while a tracking write is in flight.
+   */
+  @Test
+  fun trackSubjectPromptActions_whileSaving_ignoreDuplicateAndDismissCalls() = runTest {
+    val deferred = CompletableDeferred<Result<Unit>>()
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+    `when`(repo.saveDecisions(any(), any())).doSuspendableAnswer { deferred.await() }
+    `when`(repo.savePriority(any(), any(), any())).thenReturn(Result.success(Unit))
+
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+    viewModel.addEvent()
+
+    viewModel.confirmTrackSubject()
+    assertTrue(viewModel.uiState.value.subjectTrackingPrompt!!.isSaving)
+
+    // Duplicate confirm, decline, and dismiss are ignored while the write is in flight.
+    viewModel.confirmTrackSubject()
+    viewModel.declineTrackSubject()
+    viewModel.dismissTrackSubjectPrompt()
+    assertNotNull(viewModel.uiState.value.subjectTrackingPrompt)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+
+    deferred.complete(Result.success(Unit))
+    advanceUntilIdle()
+
+    verify(repo, times(1)).saveDecisions(eq("user123"), eq(mapOf("Linear Algebra" to true)))
+    verify(repo, times(1))
+        .savePriority(eq("user123"), eq("Linear Algebra"), eq(DEFAULT_TRACKED_SUBJECT_PRIORITY))
+    assertNull(viewModel.uiState.value.subjectTrackingPrompt)
+    assertTrue(viewModel.uiState.value.isEventAdded)
+  }
+
+  /** Confirming tracking after sign-out shows a NO_SIGNED_IN_USER error in the prompt. */
+  @Test
+  fun confirmTrackSubject_whenUserSignedOut_setsNoSignedInUserError() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+    viewModel.addEvent()
+
+    currentUserFlow.value = null
+    viewModel.confirmTrackSubject()
+
+    val prompt = viewModel.uiState.value.subjectTrackingPrompt
+    assertNotNull(prompt)
+    assertFalse(prompt!!.isSaving)
+    assertEquals(EventPlanningError.NO_SIGNED_IN_USER, prompt.error)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+  }
+
+  /** A savePriority failure keeps the prompt open with an error and succeeds on retry. */
+  @Test
+  fun confirmTrackSubject_whenSavePriorityFails_showsErrorAndAllowsRetry() = runTest {
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+    `when`(repo.saveDecisions(any(), any())).thenReturn(Result.success(Unit))
+    `when`(repo.savePriority(any(), any(), any()))
+        .thenReturn(Result.failure(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE)))
+        .thenReturn(Result.success(Unit))
+
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+    viewModel.addEvent()
+
+    // First attempt fails on savePriority: prompt stays open with error.
+    viewModel.confirmTrackSubject()
+    val errorPrompt = viewModel.uiState.value.subjectTrackingPrompt
+    assertNotNull(errorPrompt)
+    assertFalse(errorPrompt!!.isSaving)
+    assertEquals(EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION, errorPrompt.error)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+
+    // Retry succeeds and completes navigation.
+    viewModel.confirmTrackSubject()
+    assertNull(viewModel.uiState.value.subjectTrackingPrompt)
+    assertTrue(viewModel.uiState.value.isEventAdded)
+  }
+
+  /** An unexpected exception during tracking save is surfaced as a prompt error. */
+  @Test
+  fun confirmTrackSubject_whenRepositoryThrowsUnexpectedException_showsError() = runTest {
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+    `when`(repo.saveDecisions(any(), any())).thenThrow(RuntimeException("unexpected"))
+
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Linear Algebra")
+    viewModel.addEvent()
+
+    viewModel.confirmTrackSubject()
+
+    val prompt = viewModel.uiState.value.subjectTrackingPrompt
+    assertNotNull(prompt)
+    assertFalse(prompt!!.isSaving)
+    assertEquals(EventPlanningError.FAILED_TO_SAVE_TRACKING_DECISION, prompt.error)
+    assertFalse(viewModel.uiState.value.isEventAdded)
+  }
+
+  /** Coroutine cancellation during tracking save is rethrown rather than shown as an error. */
+  @Test
+  fun confirmTrackSubject_whenRepositoryThrowsCancellation_propagatesWithoutSettingError() =
+      runTest {
+        val repo = mock(TrackedSubjectRepository::class.java)
+        `when`(repo.observeDecisions(any())).thenReturn(flowOf(Result.success(SubjectDecisions())))
+        `when`(repo.saveDecisions(any(), any())).doSuspendableAnswer {
+          throw CancellationException("cancelled")
+        }
+
+        val viewModel = createViewModel(trackedSubjectRepo = repo)
+        viewModel.fillValidForm()
+        viewModel.setSubject("Linear Algebra")
+        viewModel.addEvent()
+
+        viewModel.confirmTrackSubject()
+
+        val prompt = viewModel.uiState.value.subjectTrackingPrompt
+        assertNotNull(prompt)
+        assertNull(prompt!!.error)
+        assertFalse(viewModel.uiState.value.isEventAdded)
+      }
+
+  /** An active tracking prompt is preserved when setEventKind or loadEvent runs on rotation. */
+  @Test
+  fun subjectTrackingPrompt_survivesSetEventKindAndLoadEvent() = runTest {
+    val repo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Topology")
+    viewModel.addEvent()
+
+    val originalPrompt = viewModel.uiState.value.subjectTrackingPrompt
+    assertNotNull(originalPrompt)
+
+    // Rotation re-triggers setEventKind / loadEvent; active prompt must not be wiped.
+    viewModel.setEventKind(EventKind.GROUP_SESSION)
+    viewModel.loadEvent("any-event-id")
+
+    assertEquals(originalPrompt, viewModel.uiState.value.subjectTrackingPrompt)
+    verify(eventsRepository, never()).getEvent(any(), any())
+  }
+
+  /** A failed decisions read suppresses the prompt so earlier decisions are never overwritten. */
+  @Test
+  fun addEvent_whenDecisionsFailedToLoad_skipsPromptAndSignalsAdded() = runTest {
+    val repo = mock(TrackedSubjectRepository::class.java)
+    `when`(repo.observeDecisions(any()))
+        .thenReturn(
+            flowOf(Result.failure(TrackedSubjectException(TrackedSubjectError.STORAGE_FAILURE)))
+        )
+    val viewModel = createViewModel(trackedSubjectRepo = repo)
+    viewModel.fillValidForm()
+    viewModel.setSubject("Quantum Physics")
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.subjectTrackingPrompt)
+    assertTrue(state.isEventAdded)
   }
 }

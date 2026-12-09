@@ -16,7 +16,13 @@ object DashboardContentTestTags {
   const val STAT_AVERAGE_DAILY = "dashboard_statAverageDaily"
   const val STAT_TOTAL_SESSIONS = "dashboard_statTotalSessions"
   const val STAT_AVERAGE_FOCUS = "dashboard_statAverageFocus"
+  const val STAT_FOCUS_SCORE = "dashboard_statFocusScore"
   const val STATS_HINT = "dashboard_statsHint"
+  const val STATS_SELECTOR = "dashboard_statsSelector"
+  const val STATS_OPTION_WEEK = "dashboard_statsOptionWeek"
+  const val STATS_MORE_OPTIONS = "dashboard_statsMoreOptions"
+  const val SUBJECT_STATS = "dashboard_subjectStats"
+  const val SUBJECT_PRIORITY = "dashboard_subjectPriority"
   const val LOADING_INDICATOR = "dashboard_loadingIndicator"
   const val ERROR_CONTAINER = "dashboard_errorContainer"
   const val ERROR_TEXT = "dashboard_errorText"
@@ -69,6 +75,9 @@ object DashboardContentTestTags {
 
   /** Tag for the event type label within the session row at [index]. */
   fun sessionType(index: Int) = "dashboard_sessionType_$index"
+
+  /** Tag of the dropdown option of the tracked subject at [index]. */
+  fun statsSubjectOption(index: Int) = "dashboard_statsSubjectOption_$index"
 
   /** Tag for task item at [index]. */
   fun taskItem(index: Int) = "dashboard_taskItem_$index"

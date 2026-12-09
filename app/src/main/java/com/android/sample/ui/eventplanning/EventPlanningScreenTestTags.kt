@@ -27,6 +27,7 @@ object EventPlanningScreenTestTags {
 
   // Tasks
   const val ADD_TASK_BUTTON = FormContentTestTags.ADD_TASK_BUTTON
+  const val TASKS_LIMIT_MESSAGE = FormContentTestTags.TASKS_LIMIT_MESSAGE
 
   // Actions & Feedback
   const val SAVE_BUTTON = "event_planning_save_button"

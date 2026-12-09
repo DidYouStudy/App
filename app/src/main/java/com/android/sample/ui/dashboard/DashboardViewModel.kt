@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.dashboard
 
 import androidx.compose.runtime.Composable
@@ -12,25 +13,30 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.Event
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
-import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.session.RingState
 import com.android.sample.model.session.StudyRingCalculator
 import com.android.sample.model.session.minuteTicks
+import com.android.sample.model.stats.StatsInput
+import com.android.sample.model.stats.StudyStatisticsCalculator
+import com.android.sample.model.stats.WeeklyStats
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventKind
@@ -65,9 +71,41 @@ enum class DashboardViewModelError {
 }
 
 /**
- * State holding today's study sessions, loading indicator, and any load error.
+ * Statistics of the current week, not yet formatted; the UI turns them into localized text.
+ *
+ * Every value is null when the week has no counted session.
+ *
+ * @property averageDailyStudyTime average study time per elapsed day of the week.
+ * @property totalSessions number of counted sessions.
+ * @property averageFocusDuration average focus time per counted session.
+ * @property focusScorePercent average focus score, from 0 to 100.
+ */
+data class DashboardStatsValues(
+    val averageDailyStudyTime: JavaDuration? = null,
+    val totalSessions: Int? = null,
+    val averageFocusDuration: JavaDuration? = null,
+    val focusScorePercent: Int? = null,
+)
+
+/**
+ * Weekly data of one tracked subject, shown when it is selected in the dashboard stats card.
+ *
+ * @property subject the subject as spelled in the student's tracking decision.
+ * @property stats the week's statistics over this subject's sessions only.
+ * @property priority the student's saved priority for this subject, or null if none was saved.
+ */
+data class DashboardSubjectStat(
+    val subject: String,
+    val stats: DashboardStatsValues = DashboardStatsValues(),
+    val priority: SubjectPriority? = null,
+)
+
+/**
+ * State holding today's study sessions, weekly statistics, loading indicator, and any load error.
  *
  * @property currentSessions sessions covering the current minute with their ring states.
+ * @property stats statistics of the current Monday to Sunday week.
+ * @property subjectStats one entry per tracked subject, in alphabetical order.
  */
 data class DashboardUiState(
     val sessions: List<DashboardSession> = emptyList(),
@@ -77,6 +115,17 @@ data class DashboardUiState(
     val error: DashboardViewModelError? = null,
     val actionError: DashboardActionError? = null,
     val midnightDelay: Duration = 0.toDuration(DurationUnit.SECONDS),
+    val stats: DashboardStatsValues = DashboardStatsValues(),
+    val subjectStats: List<DashboardSubjectStat> = emptyList(),
+)
+
+/**
+ * What decides which events can count in the statistics: the tracked subjects and event types. When
+ * it changes, the study logs that must be observed change too.
+ */
+private data class StatsEligibility(
+    val trackedSubjects: List<String> = emptyList(),
+    val trackedEventTypes: List<EventType> = emptyList(),
 )
 
 /** Specific user action errors that can occur during time-tracking or task operations. */
@@ -115,10 +164,12 @@ data class CurrentSession(
 )
 
 /**
- * Owns dashboard data loading and observes the signed-in user's study sessions for today.
+ * Owns dashboard data loading and observes the signed-in user's study sessions for today and
+ * statistics for the current week.
  *
  * Combines personal events and joined group sessions through [GetUserScheduleUseCase] for the
- * currently signed-in student and today's date.
+ * currently signed-in student and today's date. Weekly and per-subject statistics are computed by
+ * [StudyStatisticsCalculator] from personal events and their study logs.
  *
  * @property authRepository source for the current authenticated user.
  * @property getUserSchedule use case combining personal events and joined group sessions.
@@ -154,8 +205,16 @@ class DashboardViewModel(
   private var latestEvents: List<Event> = emptyList()
   private var latestSubjectDecisions: SubjectDecisions = SubjectDecisions()
   private var latestStudyLogs: Map<String, StudyLog> = emptyMap()
-  private var breakFrequency = defaultBreakSettings().first
-  private var breakLength = defaultBreakSettings().second
+  private var latestPreferences = UserPreferences()
+  private val statsEligibility = MutableStateFlow(StatsEligibility())
+  private val breakFrequency: JavaDuration
+    get() = JavaDuration.ofMinutes(latestPreferences.breakFrequencyMinutes.toLong())
+
+  private val breakLength: JavaDuration
+    get() = JavaDuration.ofMinutes(latestPreferences.breakLengthMinutes.toLong())
+
+  private var latestWeekEvents: List<PersonalEvent> = emptyList()
+  private var latestWeekLogs: Map<String, StudyLog> = emptyMap()
   private var observedStudentId: String? = null
 
   private val _uiState =
@@ -399,6 +458,8 @@ class DashboardViewModel(
         val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
         autoCloseOvershoots(now)
         updateCurrentSessions()
+        // A session only counts in the statistics once it has ended.
+        updateStats()
       }
     }
   }
@@ -408,6 +469,7 @@ class DashboardViewModel(
   private var decisionsJob: Job? = null
   private var scheduleJob: Job? = null
   private var logsJob: Job? = null
+  private var statsJob: Job? = null
 
   /** Resets state or preserves error state during retry, then observes today's sessions. */
   private fun observeDate(
@@ -444,7 +506,8 @@ class DashboardViewModel(
     if (studentId != observedStudentId) {
       clearEvents()
       observedStudentId = studentId
-      resetBreakSettings()
+      latestPreferences = UserPreferences()
+      updateStatsEligibility()
       participantsController.resetForAuthChange()
     }
     if (isRetry) {
@@ -461,11 +524,15 @@ class DashboardViewModel(
     }
   }
 
-  /** Launches background observation jobs for user preferences, decisions, logs, and schedule. */
+  /**
+   * Launches background observation jobs for user preferences, decisions, logs, weekly statistics,
+   * and schedule.
+   */
   private fun launchObservationJobs(studentId: String, date: LocalDate) {
     launchPreferencesJob(studentId)
     launchDecisionsJob(studentId)
     launchLogsJob(studentId, date)
+    launchStatsJob(studentId, date)
     launchScheduleJob(studentId, date)
   }
 
@@ -474,7 +541,9 @@ class DashboardViewModel(
     preferencesJob?.cancel()
     preferencesJob = viewModelScope.launch {
       loadPreferences(studentId)
+      updateStatsEligibility()
       updateCurrentSessions()
+      updateStats()
     }
   }
 
@@ -485,7 +554,9 @@ class DashboardViewModel(
       try {
         trackedSubjectRepository.observeDecisions(studentId).collect { result ->
           latestSubjectDecisions = result.getOrDefault(SubjectDecisions())
+          updateStatsEligibility()
           updateCurrentSessions()
+          updateStats()
         }
       } catch (e: CancellationException) {
         throw e
@@ -525,6 +596,124 @@ class DashboardViewModel(
     }
   }
 
+  /**
+   * Launches job to observe the personal events and study logs of the week containing [date].
+   *
+   * Failures keep the last values received and never put the dashboard in its error state.
+   */
+  private fun launchStatsJob(studentId: String, date: LocalDate) {
+    statsJob?.cancel()
+    statsJob = viewModelScope.launch {
+      try {
+        val week = StudyStatisticsCalculator.weekRange(date, clock.zone)
+        // The eligibility is a key: when it changes, the logs to observe are chosen again.
+        combine(
+                eventsRepository.observeEvents(studentId, week.start, week.end),
+                studyLogRepository.observeLogs(studentId, week.start, week.end),
+                statsEligibility,
+            ) { events, logs, _ ->
+              events to logs
+            }
+            .collectLatest { (eventsResult, logsResult) ->
+              val events = eventsResult.getOrNull() ?: return@collectLatest
+              val logs = logsResult.getOrNull() ?: return@collectLatest
+              collectWeekLogs(studentId, events, logs.associateBy { it.eventId })
+            }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Statistics are secondary: keep the rest of the dashboard usable.
+      }
+    }
+  }
+
+  /**
+   * Refreshes the statistics from [weekLogs] right away, then again as the logs that it lacks
+   * arrive.
+   *
+   * The week query filters logs on their saved planned start, so the log of an event moved from
+   * another week has to be observed on its own. Only events that can count in the statistics (see
+   * [canAffectStats]) are observed, so no listener is opened for the others, and a log that is slow
+   * to arrive never delays the statistics.
+   */
+  private suspend fun collectWeekLogs(
+      studentId: String,
+      events: List<PersonalEvent>,
+      weekLogs: Map<String, StudyLog>,
+  ) {
+    applyWeekData(events, weekLogs)
+    val missingLogs =
+        events
+            .filter { it.id !in weekLogs && it.canAffectStats() }
+            .map { studyLogRepository.observeLog(studentId, it.id) }
+    if (missingLogs.isEmpty()) return
+    combine(missingLogs) { results -> results.mapNotNull { it.getOrNull() } }
+        .collect { movedLogs ->
+          applyWeekData(events, weekLogs + movedLogs.associateBy { it.eventId })
+        }
+  }
+
+  /** Whether the event's subject and type are tracked, which is needed to count in statistics. */
+  private fun PersonalEvent.canAffectStats(): Boolean {
+    val subject = details.subject ?: return false
+    return details.type in latestPreferences.trackedEventTypes &&
+        latestSubjectDecisions.isTracked(subject)
+  }
+
+  /** Publishes the tracked subjects and event types that decide which logs are observed. */
+  private fun updateStatsEligibility() {
+    statsEligibility.value =
+        StatsEligibility(
+            trackedSubjects = latestSubjectDecisions.trackedSubjects,
+            trackedEventTypes = latestPreferences.trackedEventTypes,
+        )
+  }
+
+  /** Retains the week's data and recomputes the statistics from it. */
+  private fun applyWeekData(events: List<PersonalEvent>, logs: Map<String, StudyLog>) {
+    latestWeekEvents = events
+    latestWeekLogs = logs
+    updateStats()
+  }
+
+  /** Recomputes the weekly and per-subject statistics from the retained data. */
+  private fun updateStats() {
+    if (observedStudentId == null) return
+    val input =
+        StatsInput(
+            events = latestWeekEvents,
+            logsByEventId = latestWeekLogs,
+            subjectDecisions = latestSubjectDecisions,
+            preferences = latestPreferences,
+            trackedEventTypes = latestPreferences.trackedEventTypes,
+        )
+    val date = currentDate.value
+    val now = clock.instant()
+    val weekly = StudyStatisticsCalculator.weeklyStats(input, date, now, clock.zone)
+    val subjects = StudyStatisticsCalculator.subjectSummaries(input, date, now, clock.zone)
+    val subjectStats = subjects.map { summary ->
+      // The weekly calculation over this subject's sessions also gives its daily study time.
+      val eventIds = summary.weeklySessions.map { it.eventId }.toSet()
+      val subjectInput = input.copy(events = input.events.filter { it.id in eventIds })
+      val subjectWeek = StudyStatisticsCalculator.weeklyStats(subjectInput, date, now, clock.zone)
+      DashboardSubjectStat(
+          subject = summary.subject,
+          stats = subjectWeek.toDashboardValues(),
+          priority = latestSubjectDecisions.priorityOf(summary.subject),
+      )
+    }
+    _uiState.update { it.copy(stats = weekly.toDashboardValues(), subjectStats = subjectStats) }
+  }
+
+  /** Maps calculator results to dashboard values, where a week without sessions is all null. */
+  private fun WeeklyStats.toDashboardValues(): DashboardStatsValues =
+      DashboardStatsValues(
+          averageDailyStudyTime = averageDailyStudyTime,
+          totalSessions = totalSessions.takeIf { it > 0 },
+          averageFocusDuration = averageFocusDuration,
+          focusScorePercent = averageFocusScorePercent,
+      )
+
   /** Launches job to observe today's schedule from GetUserScheduleUseCase. */
   private fun launchScheduleJob(studentId: String, date: LocalDate) {
     scheduleJob?.cancel()
@@ -539,19 +728,7 @@ class DashboardViewModel(
     }
   }
 
-  /** Returns the default break settings used before preferences are available. */
-  private fun defaultBreakSettings(): Pair<JavaDuration, JavaDuration> =
-      JavaDuration.ofMinutes(PreferenceDefaults.DEFAULT_FREQUENCY_MINUTES.toLong()) to
-          JavaDuration.ofMinutes(PreferenceDefaults.DEFAULT_BREAK_MINUTES.toLong())
-
-  /** Resets break settings when observing a different user. */
-  private fun resetBreakSettings() {
-    val (frequency, length) = defaultBreakSettings()
-    breakFrequency = frequency
-    breakLength = length
-  }
-
-  /** Loads break settings, falling back silently to the documented defaults. */
+  /** Loads the preferences, falling back silently to the documented defaults. */
   private suspend fun loadPreferences(studentId: String) {
     val preferences =
         try {
@@ -561,15 +738,7 @@ class DashboardViewModel(
         } catch (_: Exception) {
           null
         }
-    breakFrequency =
-        JavaDuration.ofMinutes(
-            (preferences?.breakFrequencyMinutes ?: PreferenceDefaults.DEFAULT_FREQUENCY_MINUTES)
-                .toLong()
-        )
-    breakLength =
-        JavaDuration.ofMinutes(
-            (preferences?.breakLengthMinutes ?: PreferenceDefaults.DEFAULT_BREAK_MINUTES).toLong()
-        )
+    latestPreferences = preferences ?: UserPreferences(userId = studentId)
   }
 
   /** Converts incoming domain [Event] items to display-ready [DashboardSession] models. */
@@ -635,27 +804,29 @@ class DashboardViewModel(
     }
   }
 
-  /** Maps events covering the current minute to sessions with their ring state. */
+  /** Maps events active at the current instant to sessions with their ring state. */
   private fun currentSessions(events: List<Event>): List<CurrentSession> {
-    val now = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+    val exactNow = clock.instant()
+    val minuteNow = exactNow.truncatedTo(ChronoUnit.MINUTES)
     val studentId = observedStudentId ?: return emptyList()
 
-    // Filter covering or active overtime sessions
+    // Filter covering or active overtime sessions using exactNow so events ended within their
+    // first minute (whose truncated endsAt is sub-minute) disappear immediately.
     val activeEvents = events.filter { event ->
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
       val isRunningOvertime =
           log?.isRunning == true &&
-              !now.isBefore(endsAt) &&
-              now.isBefore(
+              !exactNow.isBefore(endsAt) &&
+              exactNow.isBefore(
                   endsAt.plus(
                       JavaDuration.ofHours(
                           DashboardViewModelConstants.RUNNING_SESSION_OVERSHOOT_HOURS
                       )
                   )
               )
-      val isNormalCurrent = !now.isBefore(startsAt) && now.isBefore(endsAt)
+      val isNormalCurrent = !exactNow.isBefore(startsAt) && exactNow.isBefore(endsAt)
       isNormalCurrent || isRunningOvertime
     }
 
@@ -663,6 +834,10 @@ class DashboardViewModel(
       val startsAt = event.details.startsAt
       val endsAt = event.details.endsAt
       val log = latestStudyLogs[event.id]
+      val (effectiveBreakFrequency, effectiveBreakLength) =
+          StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
+      val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
+      val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
       val canRecord =
           event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
@@ -673,9 +848,9 @@ class DashboardViewModel(
               StudyRingCalculator.compute(
                   startsAt,
                   endsAt,
-                  now,
-                  breakFrequency,
-                  breakLength,
+                  ringNow,
+                  effectiveBreakFrequency,
+                  effectiveBreakLength,
               ),
           canRecord = canRecord,
           isBlockedByOtherRunning = false,
@@ -713,9 +888,14 @@ class DashboardViewModel(
     scheduleJob = null
     logsJob?.cancel()
     logsJob = null
+    statsJob?.cancel()
+    statsJob = null
+    latestWeekEvents = emptyList()
+    latestWeekLogs = emptyMap()
     latestEvents = emptyList()
     latestSubjectDecisions = SubjectDecisions()
     latestStudyLogs = emptyMap()
+    updateStatsEligibility()
   }
 
   /** Clears stale sessions and sets the error state. */
@@ -725,6 +905,8 @@ class DashboardViewModel(
       it.copy(
           sessions = emptyList(),
           currentSessions = emptyList(),
+          stats = DashboardStatsValues(),
+          subjectStats = emptyList(),
           isLoading = false,
           error = DashboardViewModelError.LOAD_SESSIONS_FAILED,
       )
