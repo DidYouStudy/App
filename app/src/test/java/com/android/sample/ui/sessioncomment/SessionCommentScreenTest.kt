@@ -20,6 +20,8 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.ui.eventplanning.SAMPLE_END
 import com.android.sample.ui.eventplanning.SAMPLE_EVENT_ID
 import com.android.sample.ui.eventplanning.SAMPLE_OWNER_ID
@@ -28,6 +30,7 @@ import com.android.sample.ui.eventplanning.samplePersonalEvent
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,6 +66,9 @@ class SessionCommentScreenTest {
   private lateinit var eventsRepository: EventsRepository
   private lateinit var studyLogRepository: InMemoryStudyLogRepository
 
+  /** Repository used by the stateful screen; tests may swap it before [setStatefulContent]. */
+  private lateinit var screenRepository: StudyLogRepository
+
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
@@ -75,6 +81,7 @@ class SessionCommentScreenTest {
           .thenReturn(Result.success(samplePersonalEvent()))
     }
     studyLogRepository = InMemoryStudyLogRepository()
+    screenRepository = studyLogRepository
   }
 
   @After
@@ -103,7 +110,7 @@ class SessionCommentScreenTest {
       events: MutableList<String> = mutableListOf(),
       restorationTester: StateRestorationTester? = null,
   ) {
-    val viewModel = SessionCommentViewModel(authRepository, eventsRepository, studyLogRepository)
+    val viewModel = SessionCommentViewModel(authRepository, eventsRepository, screenRepository)
     val content: @androidx.compose.runtime.Composable () -> Unit = {
       SessionCommentScreen(
           eventId = SAMPLE_EVENT_ID,
@@ -315,6 +322,26 @@ class SessionCommentScreenTest {
     assertEquals(emptyList<String>(), events)
   }
 
+  // Leaving while a save runs is ignored: no dialog, no navigation, Cancel disabled
+  @Test
+  fun leaveWhileSaving_isIgnored() {
+    screenRepository = NeverSavingStudyLogRepository(studyLogRepository)
+    val events = mutableListOf<String>()
+    setStatefulContent(events)
+    typeAndSettle("New")
+
+    click(SessionCommentScreenTestTags.SAVE_BUTTON)
+    node(SessionCommentScreenTestTags.CANCEL_BUTTON).assertIsNotEnabled()
+    click(SessionCommentScreenTestTags.BACK_BUTTON)
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+    settle()
+
+    node(SessionCommentScreenTestTags.DISCARD_DIALOG).assertDoesNotExist()
+    assertEquals(emptyList<String>(), events)
+  }
+
   // A31
   @Test
   fun cancelWithoutChanges_leavesDirectly() {
@@ -394,4 +421,14 @@ class SessionCommentScreenTest {
     node(SessionCommentScreenTestTags.COUNTER).performScrollTo().assertIsDisplayed()
     node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
   }
+}
+
+/** Delegates to [delegate] but never finishes [saveComment], so the screen stays in "saving". */
+private class NeverSavingStudyLogRepository(delegate: StudyLogRepository) :
+    StudyLogRepository by delegate {
+  override suspend fun saveComment(
+      ownerId: String,
+      target: StudyLogTarget,
+      comment: String?,
+  ): Result<Unit> = awaitCancellation()
 }

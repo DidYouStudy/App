@@ -98,7 +98,14 @@ fun SessionCommentScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
-  val leave = { if (state.hasUnsavedChanges) showDiscardDialog = true else onNavigateBack() }
+  // While a save runs, leaving is ignored: the write may still land, so "Discard" would be wrong.
+  val leave: () -> Unit = {
+    when {
+      state.isSaving -> Unit
+      state.hasUnsavedChanges -> showDiscardDialog = true
+      else -> onNavigateBack()
+    }
+  }
   BackHandler(onBack = leave)
 
   LaunchedEffect(eventId) { viewModel.load(eventId) }
@@ -399,7 +406,7 @@ private fun SessionCommentActions(
     )
     PillActionButton(
         onClick = onBack,
-        enabled = true,
+        enabled = !state.isSaving,
         isInProgress = false,
         label = stringResource(R.string.session_comment_cancel),
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
