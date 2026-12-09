@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.groupsession
 
 import android.content.res.Configuration
@@ -132,7 +133,7 @@ fun GroupSessionFilterSheetContent(
   val sessionTypeChoices =
       listOf(
           EventType.STUDY_SESSION to R.string.group_session_filter_type_study,
-          EventType.COURSE to R.string.group_session_filter_type_course,
+          EventType.COURSE to R.string.group_session_filter_type_lecture,
           EventType.EXERCISE_SESSION to R.string.group_session_filter_type_exercise,
           EventType.LAB to R.string.group_session_filter_type_lab,
           EventType.PROJECT to R.string.group_session_filter_type_project,

@@ -1,5 +1,6 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.calendar
 
 // import androidx.compose.ui.test.assertDoesNotExist
@@ -536,7 +537,7 @@ class CalendarWeeklyViewTest {
       }
     }
 
-    composeTestRule.onNodeWithText("Course").assertExists()
+    composeTestRule.onNodeWithText("Lecture").assertExists()
     composeTestRule.onNodeWithTag(CalendarTestTags.eventCard(event.id, 1)).assertIsDisplayed()
   }
 

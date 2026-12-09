@@ -140,7 +140,7 @@ enum class TrackedEventType(
   ),
   COURSE(
       EventType.COURSE,
-      R.string.group_session_filter_type_course,
+      R.string.group_session_filter_type_lecture,
       Tags.TRACKED_EVENT_TYPE_COURSE,
   ),
   EXERCISE_SESSION(

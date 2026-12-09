@@ -134,7 +134,8 @@ class PreferencesTrackedEventTypesTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.preferences_tracked_event_types_label))
 
-    val expectedLabels = listOf("Study", "Course", "Exercise", "Lab", "Project", "Exam", "Other")
+    val expectedLabels =
+        listOf("Study session", "Lecture", "Exercise", "Lab", "Project", "Exam", "Other")
     val defaultSelected =
         setOf(
             EventType.STUDY_SESSION,

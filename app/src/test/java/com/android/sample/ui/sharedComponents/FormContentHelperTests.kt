@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -391,7 +392,7 @@ class FormContentHelperTests {
       )
     }
 
-    composeTestRule.onNodeWithText("Course").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("Lecture").assertIsDisplayed().performClick()
     assertEquals(EventType.COURSE, selectedType)
   }
 

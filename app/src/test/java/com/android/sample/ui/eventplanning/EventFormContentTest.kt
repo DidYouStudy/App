@@ -2,6 +2,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
@@ -147,7 +148,7 @@ class EventFormContentTest {
         .onNodeWithTag(FormContentTestTags.TYPE_LABEL, useUnmergedTree = true)
         .assertTextEquals(context.getString(R.string.event_planning_type_label))
     composeTestRule.onNodeWithTag(Tags.TYPE_SELECTOR).performClick()
-    composeTestRule.onNodeWithText("Course").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Lecture").assertIsDisplayed()
     assertTrue(typeClicked)
 
     composeTestRule
@@ -311,7 +312,7 @@ class EventFormContentTest {
     }
 
     composeTestRule.onNodeWithTag(Tags.TYPE_SELECTOR).performClick()
-    composeTestRule.onNodeWithText("Course").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("Lecture").assertIsDisplayed().performClick()
     assertEquals(EventType.COURSE, typeChanged)
   }
 

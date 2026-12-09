@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.groupsession
 
 import android.Manifest
@@ -125,8 +126,8 @@ class GroupSessionFilterSheetTest {
       composeTestRule.onNodeWithText(it).assertIsDisplayed()
     }
     listOf(
-            EventType.STUDY_SESSION to "Study",
-            EventType.COURSE to "Course",
+            EventType.STUDY_SESSION to "Study session",
+            EventType.COURSE to "Lecture",
             EventType.EXERCISE_SESSION to "Exercise",
             EventType.LAB to "Lab",
             EventType.PROJECT to "Project",
