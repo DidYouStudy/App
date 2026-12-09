@@ -51,6 +51,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -773,7 +774,10 @@ class EventPlanningViewModel(
       fail(EventPlanningError.INVALID_TIME_RANGE)
       return null
     }
-    if (!isEditing && startsAt.isBefore(clock.instant())) {
+    // Compare at minute precision because the time picker selects hours and minutes (seconds = 0),
+    // so an event starting during the current minute is allowed while earlier minutes are rejected.
+    val currentMinute = clock.instant().truncatedTo(ChronoUnit.MINUTES)
+    if (!isEditing && startsAt.isBefore(currentMinute)) {
       fail(EventPlanningError.EVENT_IN_PAST)
       return null
     }
