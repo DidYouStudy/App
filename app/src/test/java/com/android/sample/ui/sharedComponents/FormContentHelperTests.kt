@@ -796,6 +796,7 @@ class FormContentHelperTests {
   /** Empty location searches show favorite rooms in their saved order. */
   @Test
   fun locationPickerDialogContentShowsFavoritesBeforeAnySearch() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
     var searchResults by mutableStateOf(emptyList<CampusLocation>())
     val favorites = listOf("CO 01", "BC 03")
 
@@ -822,7 +823,9 @@ class FormContentHelperTests {
     assertTrue(
         first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top
     )
-    composeTestRule.onNodeWithText("Start typing for suggestions").assertDoesNotExist()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertDoesNotExist()
   }
 
   /** Selecting a favorite reports its exact room name once. */
@@ -855,6 +858,7 @@ class FormContentHelperTests {
   /** Empty favorites retain the existing empty-search prompt and no favorites label. */
   @Test
   fun locationPickerDialogContentWithoutFavoritesShowsExistingPrompt() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
     composeTestRule.setContent {
       LocationPickerDialogContent(
           searchResults = emptyList(),
@@ -865,7 +869,9 @@ class FormContentHelperTests {
       )
     }
 
-    composeTestRule.onNodeWithText("Start typing for suggestions").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertIsDisplayed()
     composeTestRule
         .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
         .assertDoesNotExist()
@@ -877,6 +883,7 @@ class FormContentHelperTests {
    */
   @Test
   fun locationPickerDialogContentFiltersResultsAndRestoresFavoritesWhenCleared() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
     val favorites = listOf("CO 01", "BC 03")
     val matchingResults = listOf(sampleLocation("CO 10"))
     var searchResults by mutableStateOf(emptyList<CampusLocation>())
@@ -909,7 +916,9 @@ class FormContentHelperTests {
         .assertIsDisplayed()
 
     searchField.performTextInput("ZZZ")
-    composeTestRule.onNodeWithText("No locations found").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_empty_results))
+        .assertIsDisplayed()
     composeTestRule
         .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
         .assertDoesNotExist()
@@ -931,7 +940,8 @@ class FormContentHelperTests {
       )
     }
 
-    composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.onNodeWithText(context.getString(R.string.cancel)).assertIsDisplayed()
     composeTestRule
         .onNode(hasScrollToNodeAction())
         .performScrollToNode(

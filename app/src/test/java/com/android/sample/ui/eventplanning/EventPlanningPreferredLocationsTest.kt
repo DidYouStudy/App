@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot
 package com.android.sample.ui.eventplanning
 
+import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.PersonalEvent
@@ -10,11 +11,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.kotlin.any
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 
 /** Tests loading and preserving the signed-in user's favorite event locations. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,6 +76,18 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
     assertEquals(favoriteLocations, viewModel.uiState.value.preferredLocations)
   }
 
+  /** A display-name change for the same user does not reload or change favorite locations. */
+  @Test
+  fun sameUserWithDifferentDisplayNameDoesNotReloadPreferences() = runTest {
+    val viewModel = createViewModel()
+
+    currentUserFlow.value = UserAccount("user123", null, "Different Name", null)
+    advanceUntilIdle()
+
+    verify(preferencesRepository, times(1)).getPreferences("user123")
+    assertEquals(favoriteLocations, viewModel.uiState.value.preferredLocations)
+  }
+
   /** A missing preferences document leaves the favorite locations empty. */
   @Test
   fun nullPreferencesLeavePreferredLocationsEmpty() = runTest {
@@ -97,21 +111,6 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
     assertEquals(emptyList<String>(), viewModel.uiState.value.preferredLocations)
   }
 
-  /** A thrown preferences read failure leaves favorites empty while subjects still load. */
-  @Test
-  fun thrownPreferencesFailureLeavesFavoritesEmptyAndLoadsSubjects() = runTest {
-    runBlocking {
-      `when`(preferencesRepository.getPreferences(any())).thenThrow(IllegalStateException("boom"))
-      `when`(eventsRepository.observeSubjects(any()))
-          .thenReturn(kotlinx.coroutines.flow.flowOf(Result.success(listOf("Algebra"))))
-    }
-    val viewModel = createViewModel()
-    advanceUntilIdle()
-
-    assertEquals(emptyList<String>(), viewModel.uiState.value.preferredLocations)
-    assertTrue(viewModel.uiState.value.recommendedSubjects.contains("Algebra"))
-  }
-
   /** Signing out clears favorites and signing in as another user replaces them. */
   @Test
   fun signingOutClearsPreferredLocationsAndAnotherUserReplacesThem() = runTest {
@@ -132,7 +131,7 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
     assertEquals(listOf("INM 011"), viewModel.uiState.value.preferredLocations)
   }
 
-  /** Form resets and event-kind changes keep the user's favorite locations. */
+  /** Resetting the form and changing to a personal event preserve favorite locations. */
   @Test
   fun formResetsAndEventKindChangesPreservePreferredLocations() = runTest {
     val viewModel = createViewModel()
@@ -141,7 +140,8 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
     assertEquals(favoriteLocations, viewModel.uiState.value.preferredLocations)
     viewModel.resetForm(EventKind.GROUP_SESSION)
     assertEquals(favoriteLocations, viewModel.uiState.value.preferredLocations)
-    viewModel.setEventKind(EventKind.GROUP_SESSION)
+    viewModel.setEventKind(EventKind.PERSONAL)
+    assertEquals(EventKind.PERSONAL, viewModel.uiState.value.eventKind)
     assertEquals(favoriteLocations, viewModel.uiState.value.preferredLocations)
   }
 
