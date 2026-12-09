@@ -28,12 +28,4 @@ class InMemoryAppSettingsRepository(initial: AppSettings = AppSettings()) : AppS
   override fun setReminderLeadMinutes(minutes: Int) = _settings.update {
     it.copy(reminderLeadMinutes = minutes.coerceAtLeast(0))
   }
-
-  override fun setTimerSoundEnabled(enabled: Boolean) = _settings.update {
-    it.copy(timerSoundEnabled = enabled)
-  }
-
-  override fun setTimerVibrationEnabled(enabled: Boolean) = _settings.update {
-    it.copy(timerVibrationEnabled = enabled)
-  }
 }

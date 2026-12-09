@@ -80,8 +80,6 @@ class SettingsViewModelAppSettingsTest {
             themeMode = ThemeMode.DARK,
             notificationsEnabled = false,
             reminderLeadMinutes = 15,
-            timerSoundEnabled = false,
-            timerVibrationEnabled = false,
         )
 
     val viewModel = createViewModel(InMemoryAppSettingsRepository(stored))
@@ -145,26 +143,6 @@ class SettingsViewModelAppSettingsTest {
 
     assertEquals(5, repository.settings.value.reminderLeadMinutes)
     assertEquals(5, viewModel.uiState.value.appSettings.reminderLeadMinutes)
-  }
-
-  @Test
-  fun onTimerSoundEnabledChangeSavesTheSwitchAndUpdatesTheState() {
-    val viewModel = createViewModel()
-
-    viewModel.onTimerSoundEnabledChange(false)
-
-    assertFalse(repository.settings.value.timerSoundEnabled)
-    assertFalse(viewModel.uiState.value.appSettings.timerSoundEnabled)
-  }
-
-  @Test
-  fun onTimerVibrationEnabledChangeSavesTheSwitchAndUpdatesTheState() {
-    val viewModel = createViewModel()
-
-    viewModel.onTimerVibrationEnabledChange(false)
-
-    assertFalse(repository.settings.value.timerVibrationEnabled)
-    assertFalse(viewModel.uiState.value.appSettings.timerVibrationEnabled)
   }
 
   @Test
@@ -266,12 +244,12 @@ class SettingsViewModelAppSettingsTest {
     currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
     val viewModel = createViewModel()
     viewModel.onThemeModeChange(ThemeMode.DARK)
-    viewModel.onTimerSoundEnabledChange(false)
+    viewModel.onReminderLeadMinutesChange(15)
 
     currentUser.value = null
 
     assertEquals(
-        AppSettings(themeMode = ThemeMode.DARK, timerSoundEnabled = false),
+        AppSettings(themeMode = ThemeMode.DARK, reminderLeadMinutes = 15),
         viewModel.uiState.value.appSettings,
     )
   }
@@ -292,9 +270,9 @@ class SettingsViewModelAppSettingsTest {
         )
 
     val viewModel = factory.create(SettingsViewModel::class.java)
-    viewModel.onTimerSoundEnabledChange(false)
+    viewModel.onReminderLeadMinutesChange(15)
 
-    assertFalse(repository.settings.value.timerSoundEnabled)
+    assertEquals(15, repository.settings.value.reminderLeadMinutes)
   }
 
   private companion object {

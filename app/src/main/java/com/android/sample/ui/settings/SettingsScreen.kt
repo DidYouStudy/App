@@ -51,9 +51,8 @@ import com.android.sample.ui.theme.Spacing
  * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
  * "Change profile picture" opens the system photo picker, restricted to images, and hands the
  * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
- * ViewModel removes it. Changes to the theme, reminders and timer feedback are handed to the
- * ViewModel, which saves them on the device, and the "App permissions" button opens Android's
- * details screen for this app.
+ * ViewModel removes it. Changes to the theme and reminders are handed to the ViewModel, which saves
+ * them on the device, and the "App permissions" button opens Android's details screen for this app.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out, picture and app settings
  *   actions.
@@ -118,8 +117,6 @@ fun SettingsScreen(
       onThemeModeChange = viewModel::onThemeModeChange,
       onNotificationsEnabledChange = viewModel::onNotificationsEnabledChange,
       onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
-      onTimerSoundEnabledChange = viewModel::onTimerSoundEnabledChange,
-      onTimerVibrationEnabledChange = viewModel::onTimerVibrationEnabledChange,
       onAppPermissionsClick = { openAppPermissionsSettings(context) },
   )
 
@@ -168,15 +165,13 @@ fun SettingsScreen(
  * @param isOffline Whether to show the "You're offline" banner under the header.
  * @param email Google email of the signed-in user, or null when signed out; a placeholder is shown
  *   in its place.
- * @param appSettings Current device-local app settings shown by the Appearance, Notifications &
- *   reminders and Timer feedback sections.
+ * @param appSettings Current device-local app settings shown by the Appearance and Notifications &
+ *   reminders sections.
  * @param appVersionName Version name shown in the footer.
  * @param onThemeModeChange Called with the theme mode the user picks.
  * @param onNotificationsEnabledChange Called with the new state of the session reminders switch.
  * @param onReminderLeadMinutesChange Called with the reminder lead time, in minutes, the user
  *   picks.
- * @param onTimerSoundEnabledChange Called with the new state of the timer sound switch.
- * @param onTimerVibrationEnabledChange Called with the new state of the timer vibration switch.
  * @param onAppPermissionsClick Called when the user opens the app permissions.
  */
 @Composable
@@ -200,8 +195,6 @@ fun SettingsScreenStateless(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onNotificationsEnabledChange: (Boolean) -> Unit = {},
     onReminderLeadMinutesChange: (Int) -> Unit = {},
-    onTimerSoundEnabledChange: (Boolean) -> Unit = {},
-    onTimerVibrationEnabledChange: (Boolean) -> Unit = {},
     onAppPermissionsClick: () -> Unit = {},
 ) {
   Scaffold(
@@ -273,27 +266,6 @@ fun SettingsScreenStateless(
             selectedMinutes = appSettings.reminderLeadMinutes,
             enabled = appSettings.notificationsEnabled,
             onSelect = onReminderLeadMinutesChange,
-        )
-      }
-
-      Spacer(Modifier.height(Spacing.large))
-
-      // Chooses how the study timer signals that it has ended.
-      SettingsSection(
-          title = stringResource(R.string.settings_timer_feedback_title),
-          titleTestTag = SettingsScreenTestTags.TIMER_FEEDBACK_TITLE,
-      ) {
-        SettingsSwitchRow(
-            text = stringResource(R.string.settings_timer_sound),
-            checked = appSettings.timerSoundEnabled,
-            onCheckedChange = onTimerSoundEnabledChange,
-            testTag = SettingsScreenTestTags.TIMER_SOUND_SWITCH,
-        )
-        SettingsSwitchRow(
-            text = stringResource(R.string.settings_timer_vibration),
-            checked = appSettings.timerVibrationEnabled,
-            onCheckedChange = onTimerVibrationEnabledChange,
-            testTag = SettingsScreenTestTags.TIMER_VIBRATION_SWITCH,
         )
       }
 

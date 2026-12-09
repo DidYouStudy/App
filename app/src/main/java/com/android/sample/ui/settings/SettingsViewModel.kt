@@ -194,14 +194,6 @@ class SettingsViewModel(
   fun onReminderLeadMinutesChange(minutes: Int) =
       appSettingsRepository.setReminderLeadMinutes(minutes)
 
-  /** Saves whether the study timer plays a sound when it ends. */
-  fun onTimerSoundEnabledChange(enabled: Boolean) =
-      appSettingsRepository.setTimerSoundEnabled(enabled)
-
-  /** Saves whether the device vibrates when the study timer ends. */
-  fun onTimerVibrationEnabledChange(enabled: Boolean) =
-      appSettingsRepository.setTimerVibrationEnabled(enabled)
-
   /**
    * Tracks whether the device is offline, only while the UI state has an active observer.
    *

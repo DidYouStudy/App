@@ -57,7 +57,7 @@ import org.robolectric.annotation.Config
 
 /**
  * UI tests for the app settings sections of the Settings screen: Appearance, Notifications &
- * reminders, Timer feedback, Account and System & info, plus the version footer.
+ * reminders, Account and System & info, plus the version footer.
  *
  * The first group drives the stateless screen with explicit state, the second group wires the real
  * [SettingsScreen] to a real [SettingsViewModel] backed by an in-memory settings repository. The
@@ -98,8 +98,6 @@ class SettingsScreenAppSettingsTest {
       onThemeModeChange: (ThemeMode) -> Unit = {},
       onNotificationsEnabledChange: (Boolean) -> Unit = {},
       onReminderLeadMinutesChange: (Int) -> Unit = {},
-      onTimerSoundEnabledChange: (Boolean) -> Unit = {},
-      onTimerVibrationEnabledChange: (Boolean) -> Unit = {},
       onAppPermissionsClick: () -> Unit = {},
   ) {
     composeTestRule.setContent {
@@ -111,8 +109,6 @@ class SettingsScreenAppSettingsTest {
           onThemeModeChange = onThemeModeChange,
           onNotificationsEnabledChange = onNotificationsEnabledChange,
           onReminderLeadMinutesChange = onReminderLeadMinutesChange,
-          onTimerSoundEnabledChange = onTimerSoundEnabledChange,
-          onTimerVibrationEnabledChange = onTimerVibrationEnabledChange,
           onAppPermissionsClick = onAppPermissionsClick,
       )
     }
@@ -170,7 +166,6 @@ class SettingsScreenAppSettingsTest {
     mapOf(
             SettingsScreenTestTags.APPEARANCE_TITLE to R.string.settings_appearance_title,
             SettingsScreenTestTags.NOTIFICATIONS_TITLE to R.string.settings_notifications_title,
-            SettingsScreenTestTags.TIMER_FEEDBACK_TITLE to R.string.settings_timer_feedback_title,
             SettingsScreenTestTags.ACCOUNT_TITLE to R.string.settings_account_title,
             SettingsScreenTestTags.SYSTEM_INFO_TITLE to R.string.settings_system_info_title,
         )
@@ -389,54 +384,6 @@ class SettingsScreenAppSettingsTest {
       )
 
   // ---------------------------------------------------------------------------
-  // Timer feedback
-  // ---------------------------------------------------------------------------
-
-  @Test
-  fun timerSwitchesAreLabelledAndOnByDefault() {
-    setStatelessContent()
-
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH)
-        .assertIsDisplayed()
-        .assertTextEquals(str(R.string.settings_timer_sound))
-        .assertIsOn()
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH)
-        .assertIsDisplayed()
-        .assertTextEquals(str(R.string.settings_timer_vibration))
-        .assertIsOn()
-  }
-
-  @Test
-  fun timerSwitchesShowTheirOffState() {
-    setStatelessContent(
-        settings = AppSettings(timerSoundEnabled = false, timerVibrationEnabled = false)
-    )
-
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).assertIsOff()
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).assertIsOff()
-  }
-
-  @Test
-  fun togglingTheTimerSoundReportsTheNewValue() {
-    val values = mutableListOf<Boolean>()
-    setStatelessContent(onTimerSoundEnabledChange = { values += it })
-
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).performClick()
-
-    assertEquals(listOf(false), values)
-  }
-
-  @Test
-  fun togglingTheTimerVibrationReportsTheNewValue() {
-    val values = mutableListOf<Boolean>()
-    setStatelessContent(onTimerVibrationEnabledChange = { values += it })
-
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).performClick()
-
-    assertEquals(listOf(false), values)
-  }
-
-  // ---------------------------------------------------------------------------
   // Account
   // ---------------------------------------------------------------------------
 
@@ -528,8 +475,6 @@ class SettingsScreenAppSettingsTest {
                 themeMode = ThemeMode.DARK,
                 notificationsEnabled = false,
                 reminderLeadMinutes = 15,
-                timerSoundEnabled = false,
-                timerVibrationEnabled = false,
             )
         )
     )
@@ -537,8 +482,6 @@ class SettingsScreenAppSettingsTest {
     scrolledTo(SettingsScreenTestTags.THEME_DARK).assertIsSelected()
     scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_15_MIN).assertIsSelected()
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).assertIsOff()
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).assertIsOff()
   }
 
   /** Verifies the stateful screen passes the generated app version to its footer. */
@@ -598,21 +541,6 @@ class SettingsScreenAppSettingsTest {
     assertEquals(true, repository.settings.value.notificationsEnabled)
     assertEquals(5, repository.settings.value.reminderLeadMinutes)
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_5_MIN).assertIsSelected()
-  }
-
-  @Test
-  fun timerSwitchesUpdateTheScreenAndTheRepository() {
-    val repository = InMemoryAppSettingsRepository()
-    setStatefulContent(repository)
-
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).performClick()
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals(false, repository.settings.value.timerSoundEnabled)
-    assertEquals(false, repository.settings.value.timerVibrationEnabled)
-    scrolledTo(SettingsScreenTestTags.TIMER_SOUND_SWITCH).assertIsOff()
-    scrolledTo(SettingsScreenTestTags.TIMER_VIBRATION_SWITCH).assertIsOff()
   }
 
   @Test

@@ -15,8 +15,6 @@ class AppSettingsTest {
     assertEquals(ThemeMode.SYSTEM, settings.themeMode)
     assertEquals(true, settings.notificationsEnabled)
     assertEquals(10, settings.reminderLeadMinutes)
-    assertEquals(true, settings.timerSoundEnabled)
-    assertEquals(true, settings.timerVibrationEnabled)
   }
 
   @Test

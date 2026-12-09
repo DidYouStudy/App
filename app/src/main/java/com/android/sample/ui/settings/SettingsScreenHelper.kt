@@ -123,11 +123,6 @@ object SettingsScreenTestTags {
   const val REMINDER_LEAD_10_MIN = "settings_reminder_lead_10_min"
   const val REMINDER_LEAD_15_MIN = "settings_reminder_lead_15_min"
 
-  // Timer feedback section
-  const val TIMER_FEEDBACK_TITLE = "settings_timer_feedback_title"
-  const val TIMER_SOUND_SWITCH = "settings_timer_sound_switch"
-  const val TIMER_VIBRATION_SWITCH = "settings_timer_vibration_switch"
-
   // Account section
   const val ACCOUNT_TITLE = "settings_account_title"
   const val ACCOUNT_EMAIL = "settings_account_email"

@@ -24,10 +24,4 @@ interface AppSettingsRepository {
    * @param minutes Lead time in minutes; 0 means at the start.
    */
   fun setReminderLeadMinutes(minutes: Int)
-
-  /** Saves whether the study timer plays a sound when it ends. */
-  fun setTimerSoundEnabled(enabled: Boolean)
-
-  /** Saves whether the device vibrates when the study timer ends. */
-  fun setTimerVibrationEnabled(enabled: Boolean)
 }

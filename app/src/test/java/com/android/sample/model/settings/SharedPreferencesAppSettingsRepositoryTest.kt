@@ -65,20 +65,6 @@ class SharedPreferencesAppSettingsRepositoryTest {
   }
 
   @Test
-  fun setTimerSoundEnabledUpdatesTheFlow() {
-    repository.setTimerSoundEnabled(false)
-
-    assertEquals(AppSettings(timerSoundEnabled = false), repository.settings.value)
-  }
-
-  @Test
-  fun setTimerVibrationEnabledUpdatesTheFlow() {
-    repository.setTimerVibrationEnabled(false)
-
-    assertEquals(AppSettings(timerVibrationEnabled = false), repository.settings.value)
-  }
-
-  @Test
   fun settingsFlowEmitsAfterEveryChange() = runTest {
     val emitted = mutableListOf<AppSettings>()
     val job =
@@ -109,15 +95,11 @@ class SharedPreferencesAppSettingsRepositoryTest {
             themeMode = ThemeMode.DARK,
             notificationsEnabled = false,
             reminderLeadMinutes = 15,
-            timerSoundEnabled = false,
-            timerVibrationEnabled = false,
         )
 
     repository.setThemeMode(expected.themeMode)
     repository.setNotificationsEnabled(expected.notificationsEnabled)
     repository.setReminderLeadMinutes(expected.reminderLeadMinutes)
-    repository.setTimerSoundEnabled(expected.timerSoundEnabled)
-    repository.setTimerVibrationEnabled(expected.timerVibrationEnabled)
 
     val restarted = SharedPreferencesAppSettingsRepository(context, prefsName = PREFS_NAME)
     assertEquals(expected, restarted.settings.value)

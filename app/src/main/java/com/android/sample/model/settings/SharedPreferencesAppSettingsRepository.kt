@@ -42,16 +42,6 @@ class SharedPreferencesAppSettingsRepository(
     _settings.update { it.copy(reminderLeadMinutes = safeMinutes) }
   }
 
-  override fun setTimerSoundEnabled(enabled: Boolean) {
-    sharedPreferences.edit { putBoolean(KEY_TIMER_SOUND_ENABLED, enabled) }
-    _settings.update { it.copy(timerSoundEnabled = enabled) }
-  }
-
-  override fun setTimerVibrationEnabled(enabled: Boolean) {
-    sharedPreferences.edit { putBoolean(KEY_TIMER_VIBRATION_ENABLED, enabled) }
-    _settings.update { it.copy(timerVibrationEnabled = enabled) }
-  }
-
   /** Reads every setting from the preferences file, using the defaults for missing values. */
   private fun readSettings(): AppSettings {
     val defaults = AppSettings()
@@ -63,13 +53,6 @@ class SharedPreferencesAppSettingsRepository(
             sharedPreferences
                 .getInt(KEY_REMINDER_LEAD_MINUTES, defaults.reminderLeadMinutes)
                 .coerceAtLeast(0),
-        timerSoundEnabled =
-            sharedPreferences.getBoolean(KEY_TIMER_SOUND_ENABLED, defaults.timerSoundEnabled),
-        timerVibrationEnabled =
-            sharedPreferences.getBoolean(
-                KEY_TIMER_VIBRATION_ENABLED,
-                defaults.timerVibrationEnabled,
-            ),
     )
   }
 
@@ -86,7 +69,5 @@ class SharedPreferencesAppSettingsRepository(
     const val KEY_THEME_MODE = "theme_mode"
     const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
     const val KEY_REMINDER_LEAD_MINUTES = "reminder_lead_minutes"
-    const val KEY_TIMER_SOUND_ENABLED = "timer_sound_enabled"
-    const val KEY_TIMER_VIBRATION_ENABLED = "timer_vibration_enabled"
   }
 }

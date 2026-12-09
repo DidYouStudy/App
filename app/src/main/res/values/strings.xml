@@ -202,9 +202,6 @@
     <string name="settings_reminder_lead_5_min">5 min</string>
     <string name="settings_reminder_lead_10_min">10 min</string>
     <string name="settings_reminder_lead_15_min">15 min</string>
-    <string name="settings_timer_feedback_title">Timer feedback</string>
-    <string name="settings_timer_sound">Timer sound</string>
-    <string name="settings_timer_vibration">Timer vibration</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->
