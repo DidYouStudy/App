@@ -1,15 +1,15 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.preferences
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
@@ -61,7 +62,7 @@ class ScheduleImportHelpTest {
     Dispatchers.resetMain()
   }
 
-  // Right of Import, same top, same height, and square.
+  // The help button is right of Import, aligned at the top, square, and 56 dp high.
   @Test
   fun helpButton_isRightOfImportAtSameHeight() {
     renderStateless()
@@ -74,6 +75,8 @@ class ScheduleImportHelpTest {
     assertEquals(importBounds.top, helpBounds.top)
     assertEquals(importBounds.bottom - importBounds.top, helpBounds.bottom - helpBounds.top)
     assertEquals(helpBounds.right - helpBounds.left, helpBounds.bottom - helpBounds.top)
+    val height = helpBounds.bottom - helpBounds.top
+    assertEquals(56f, height.value, 0.5f)
   }
 
   // The existing import action still invokes its callback and opens no help dialog.
@@ -127,17 +130,21 @@ class ScheduleImportHelpTest {
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
   }
 
-  // Dismissing help does not discard an unsaved preference choice.
+  // The stateful screen keeps the selected two-hour session and performs no save after help closes.
   @Test
   fun closingDialog_keepsUnsavedChoices() {
-    var saves = 0
-    renderStateless(onSaveClick = { saves++ })
-    composeRule.onNodeWithTag(Tags.SESSION_LENGTH_2_HOURS).performClick()
+    Dispatchers.setMain(UnconfinedTestDispatcher())
+    val repository = FakePreferencesRepository(UserPreferences(userId = userId))
+    val viewModel = createViewModel(repository)
+    composeRule.setContent {
+      PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
+    }
+    composeRule.onNodeWithTag(Tags.SESSION_LENGTH_2_HOURS).performScrollTo().performClick()
     composeRule.onNodeWithTag(Tags.SESSION_LENGTH_2_HOURS).assertIsSelected()
     openHelp()
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_CONFIRM_BUTTON, true).performClick()
     composeRule.onNodeWithTag(Tags.SESSION_LENGTH_2_HOURS).assertIsSelected()
-    assertEquals(0, saves)
+    assertEquals(0, repository.saveCalls)
   }
 
   // An open help dialog survives saved-instance-state restoration.
@@ -181,10 +188,31 @@ class ScheduleImportHelpTest {
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
   }
 
-  // Large accessibility text makes the steps scroll while keeping confirmation visible.
+  // The first step styles isa.epfl.ch as an underlined primary-color link with its label.
+  @Test
+  fun isaLink_hasPrimaryUnderlineAndAccessibilityLabel() {
+    var primary = Color.Unspecified
+    composeRule.setContent {
+      MaterialTheme {
+        primary = MaterialTheme.colorScheme.primary
+        RenderStateless()
+      }
+    }
+    openHelp()
+    val config = composeRule.onNodeWithTag(Tags.importHelpStep(1), true).fetchSemanticsNode().config
+    val text = config[SemanticsProperties.Text].first()
+    val linkStyle = text.spanStyles.single { it.start == 5 && it.end == 16 }
+    assertEquals(primary, linkStyle.item.color)
+    assertEquals(TextDecoration.Underline, linkStyle.item.textDecoration)
+    assertEquals("Open isa.epfl.ch", config[SemanticsActions.OnClick].label)
+  }
+
+  // The steps column is scrollable, step 5 can be scrolled to, and "Understood" stays displayed.
+  // Real overflow at large fonts is not reproducible under Robolectric and is checked on the
+  // emulator.
   @Test
   @Config(qualifiers = "w320dp-h480dp")
-  fun largestFont_stepsScrollAndUnderstoodStaysVisible() {
+  fun largestFont_stepsAreScrollableAndUnderstoodStaysVisible() {
     composeRule.setContent {
       CompositionLocalProvider(
           LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)
@@ -258,35 +286,30 @@ class ScheduleImportHelpTest {
 
   private fun renderStateless(
       onImportClick: () -> Unit = {},
-      onSaveClick: () -> Unit = {},
       uriHandler: UriHandler? = null,
   ) {
     composeRule.setContent {
-      val content: @Composable () -> Unit = { RenderStateless(onImportClick, onSaveClick) }
+      val content: @Composable () -> Unit = { RenderStateless(onImportClick) }
       if (uriHandler == null) content()
       else CompositionLocalProvider(LocalUriHandler provides uriHandler) { content() }
     }
   }
 
   @Composable
-  private fun RenderStateless(
-      onImportClick: () -> Unit = {},
-      onSaveClick: () -> Unit = {},
-  ) {
-    var sessionLength by remember { mutableStateOf(SessionLength.ONE_HOUR) }
+  private fun RenderStateless(onImportClick: () -> Unit = {}) {
     PreferenceScreenStateless(
         selectedStudyTimes = listOf(StudyTime.MORNING),
-        selectedSessionLength = sessionLength,
+        selectedSessionLength = SessionLength.ONE_HOUR,
         selectedBreakDuration = BreakDuration.TEN_MIN,
         selectedBreakFrequency = BreakFrequency.EVERY_45_MIN,
         selectedTrackedEventTypes = listOf(EventType.STUDY_SESSION),
         onImportClick = onImportClick,
         onAddLocationClick = {},
         onStudyTimeToggle = {},
-        onSessionLengthSelect = { sessionLength = it },
+        onSessionLengthSelect = {},
         onBreakDurationSelect = {},
         onBreakFrequencySelect = {},
-        onSaveClick = onSaveClick,
+        onSaveClick = {},
     )
   }
 
@@ -298,11 +321,15 @@ class ScheduleImportHelpTest {
 
   private class FakePreferencesRepository(private val initial: UserPreferences) :
       PreferencesRepository {
+    var saveCalls = 0
+
     override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
         Result.success(initial)
 
-    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
-        Result.success(Unit)
+    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> {
+      saveCalls++
+      return Result.success(Unit)
+    }
   }
 
   private companion object {
