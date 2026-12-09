@@ -3,9 +3,11 @@ package com.android.sample.ui.notification
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.android.sample.model.notification.SessionNotificationChannel
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +39,13 @@ class NotificationPermissionTest {
   /** Blocks the notifications of the app in the device's settings. */
   private fun blockInSettings() {
     shadowOf(notificationManager).setNotificationsEnabled(false)
+  }
+
+  /** Creates the session reminders channel with [importance], as the user may later change it. */
+  private fun createChannel(importance: Int) {
+    notificationManager.createNotificationChannel(
+        NotificationChannel(SessionNotificationChannel.ID, "Session reminders", importance)
+    )
   }
 
   // ---------------------------------------------------------------------------
@@ -100,6 +109,49 @@ class NotificationPermissionTest {
     blockInSettings()
 
     assertFalse(permission.isAllowed())
+  }
+
+  // ---------------------------------------------------------------------------
+  // The reminders channel, which the user can turn off on its own
+  // ---------------------------------------------------------------------------
+
+  /** A channel turned off drops the reminders, although the app's notifications are allowed. */
+  @Test
+  @Config(sdk = [33])
+  fun isNotAllowedWhenTheChannelIsTurnedOff() {
+    setPermissionGranted(true)
+    createChannel(NotificationManager.IMPORTANCE_NONE)
+
+    assertTrue(permission.isChannelBlocked())
+    assertTrue(permission.isAppAllowed())
+    assertFalse(permission.isAllowed())
+  }
+
+  /** The channel rule does not depend on the permission: it holds before Android 13 too. */
+  @Test
+  @Config(sdk = [32])
+  fun isNotAllowedOnAndroid12WhenTheChannelIsTurnedOff() {
+    createChannel(NotificationManager.IMPORTANCE_NONE)
+
+    assertFalse(permission.isAllowed())
+  }
+
+  /** A channel the user made silent, or left as it was created, still shows the reminders. */
+  @Test
+  @Config(sdk = [33])
+  fun isAllowedWhenTheChannelIsOnEvenIfSilent() {
+    setPermissionGranted(true)
+    createChannel(NotificationManager.IMPORTANCE_LOW)
+
+    assertFalse(permission.isChannelBlocked())
+    assertTrue(permission.isAllowed())
+  }
+
+  /** The channel is created on the first start; until then it cannot be a reason to block. */
+  @Test
+  @Config(sdk = [33])
+  fun isChannelNotBlockedWhenItDoesNotExistYet() {
+    assertFalse(permission.isChannelBlocked())
   }
 
   /** The dialog can be shown when the permission is missing and the app has never asked. */
