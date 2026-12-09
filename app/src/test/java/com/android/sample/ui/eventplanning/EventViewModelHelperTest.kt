@@ -8,6 +8,7 @@ import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
+import com.android.sample.model.studylog.StudyLogLimits
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -116,6 +117,19 @@ class EventViewModelHelperTest {
   fun addTaskItem_ignoresBlankText() {
     val tasks = listOf(EventTask("Task 1"))
     assertEquals(tasks, addTaskItem(tasks, "   "))
+  }
+
+  /** Adding a task succeeds when below [StudyLogLimits.MAX_TASKS] and stops once reached. */
+  @Test
+  fun addTaskItem_enforcesMaxTasksCap() {
+    val almostFull = List(StudyLogLimits.MAX_TASKS - 1) { EventTask("Task $it") }
+
+    val full = addTaskItem(almostFull, "Last task")
+    assertEquals(StudyLogLimits.MAX_TASKS, full.size)
+    assertEquals("Last task", full.last().text)
+
+    val unchanged = addTaskItem(full, "Overflow task")
+    assertEquals(full, unchanged)
   }
 
   @Test

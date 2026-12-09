@@ -1,7 +1,7 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
 package com.android.sample.model.subject
 
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
@@ -55,7 +55,7 @@ class TrackedSubjectRepositoryFirestore(
     val seenKeys = mutableSetOf<String>()
     for (spelling in decisions.keys) {
       requireArgument(spelling.isNotBlank())
-      val key = SubjectCatalogFirestoreMapper.key(spelling)
+      val key = SubjectKey.of(spelling)
       requireArgument(seenKeys.add(key))
     }
 

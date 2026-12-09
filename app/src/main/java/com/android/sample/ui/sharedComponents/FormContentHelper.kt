@@ -1,6 +1,7 @@
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.sharedComponents
 
 import android.content.res.Configuration
@@ -268,12 +269,20 @@ fun TaskRowItem(
   }
 }
 
-/** Pill button that triggers adding a checklist item. */
+/**
+ * Pill text field that triggers adding a checklist item.
+ *
+ * @param onAddTask Called with non-blank text submitted via the keyboard action.
+ * @param testTag Test tag applied to the input field.
+ * @param modifier Optional modifier for the input field.
+ * @param enabled Whether the user can type and submit new tasks.
+ */
 @Composable
 fun AddTaskInputField(
     onAddTask: (String) -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
   var text by rememberSaveable { mutableStateOf("") }
   var isFocused by remember { mutableStateOf(false) }
@@ -286,12 +295,13 @@ fun AddTaskInputField(
       onValueChange = {
         text = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
       },
+      enabled = enabled,
       placeholder = {
         Text(
             text = stringResource(R.string.event_planning_add_task_placeholder),
             color =
                 MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                    alpha = AlphaTokens.PLACEHOLDER
+                    alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
                 ),
         )
       },
@@ -299,7 +309,12 @@ fun AddTaskInputField(
         Icon(
             imageVector = Icons.Default.Add,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint =
+                if (enabled) {
+                  MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                  MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = AlphaTokens.DISABLED)
+                },
         )
       },
       singleLine = true,
@@ -307,7 +322,7 @@ fun AddTaskInputField(
       keyboardActions =
           KeyboardActions(
               onDone = {
-                if (text.isNotBlank()) {
+                if (enabled && text.isNotBlank()) {
                   onAddTask(text)
                   text = ""
                 }
@@ -326,7 +341,7 @@ fun AddTaskInputField(
                 }
               }
               .then(
-                  if (isFocused) {
+                  if (isFocused && enabled) {
                     Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
                   } else {
                     Modifier
@@ -863,12 +878,16 @@ private fun formTextFieldColors(): TextFieldColors =
     TextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        disabledContainerColor =
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = AlphaTokens.DISABLED),
         focusedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
         unfocusedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        disabledTextColor =
+            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = AlphaTokens.DISABLED),
         cursorColor = MaterialTheme.colorScheme.primary,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
     )
 
 /** Test tags for reusable form components. */
@@ -897,6 +916,7 @@ object FormContentTestTags {
 
   // Tasks
   const val ADD_TASK_BUTTON = "form_content_add_task_button"
+  const val TASKS_LIMIT_MESSAGE = "form_content_tasks_limit_message"
   const val TASK_ITEM_PREFIX = "form_content_task_item_"
   const val TASK_CHECKBOX_PREFIX = "form_content_task_checkbox_"
   const val TASK_DELETE_PREFIX = "form_content_task_delete_"
@@ -904,4 +924,12 @@ object FormContentTestTags {
   // Actions & Feedback
   const val ENDS_NEXT_DAY_WARNING = "form_content_ends_next_day_warning"
   const val LANDSCAPE_DATE_PICKER_SCROLL = "form_content_landscape_date_picker_scroll"
+
+  // Track-subject prompt dialog
+  const val TRACK_SUBJECT_DIALOG = "form_content_track_subject_dialog"
+  const val TRACK_SUBJECT_TITLE = "form_content_track_subject_title"
+  const val TRACK_SUBJECT_MESSAGE = "form_content_track_subject_message"
+  const val TRACK_SUBJECT_ERROR = "form_content_track_subject_error"
+  const val TRACK_SUBJECT_CONFIRM_BUTTON = "form_content_track_subject_confirm_button"
+  const val TRACK_SUBJECT_DECLINE_BUTTON = "form_content_track_subject_decline_button"
 }
