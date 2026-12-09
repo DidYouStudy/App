@@ -42,9 +42,9 @@ class NotificationPermission(context: Context) {
   /**
    * Returns whether the user switched the session reminders channel off entirely in the device's
    * settings (its notification page, reached from the app's "Notification sound & vibration" row).
-   * Android then drops every reminder.
-   * A channel set to silent still shows its notifications, so it is not blocked. Neither is a channel that does not exist yet, or a device before Android
-   * 8, which has no channels.
+   * Android then drops every reminder. A channel set to silent still shows its notifications, so it
+   * is not blocked. Neither is a channel that does not exist yet, or a device before Android 8,
+   * which has no channels.
    */
   fun isChannelBlocked(): Boolean =
       NotificationManagerCompat.from(context)
