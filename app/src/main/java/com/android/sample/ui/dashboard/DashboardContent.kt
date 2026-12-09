@@ -49,6 +49,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -193,6 +196,7 @@ fun DashboardContent(
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
+    onStartEventNow: (String) -> Unit = {},
     sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   Column(
@@ -221,6 +225,7 @@ fun DashboardContent(
         sessions = sessions,
         onEventCardClick = onEventCardClick,
         onParticipantsClick = onParticipantsClick,
+        onStartEventNow = onStartEventNow,
         sessionTrailingContent = sessionTrailingContent,
     )
     DashboardStatsCard(
@@ -655,6 +660,7 @@ internal fun DashboardDayCard(
     modifier: Modifier = Modifier,
     onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
     onParticipantsClick: (String) -> Unit = {},
+    onStartEventNow: (String) -> Unit = {},
     sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   DashboardCard(testTag = DashboardContentTestTags.YOUR_DAY_CARD, modifier = modifier) {
@@ -686,6 +692,15 @@ internal fun DashboardDayCard(
                               ),
                       )
                     })
+                session.canStartNow -> ({
+                      StartNowPillButton(
+                          onClick = { onStartEventNow(session.id) },
+                          modifier =
+                              Modifier.testTag(
+                                  DashboardContentTestTags.sessionStartNowButton(index)
+                              ),
+                      )
+                    })
                 else -> null
               }
           DashboardSessionRow(
@@ -700,6 +715,34 @@ internal fun DashboardDayCard(
           )
         }
       }
+    }
+  }
+}
+
+/** Compact primary pill button shown on upcoming personal events to start them immediately. */
+@Composable
+private fun StartNowPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Surface(
+      onClick = onClick,
+      shape = CircleShape,
+      color = MaterialTheme.colorScheme.primary,
+      contentColor = MaterialTheme.colorScheme.onPrimary,
+      modifier = modifier.heightIn(min = Dimens.cornerPill).semantics { role = Role.Button },
+  ) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.extraSmall),
+    ) {
+      Text(
+          text = stringResource(R.string.dashboard_start_now),
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          maxLines = 1,
+          softWrap = false,
+      )
     }
   }
 }

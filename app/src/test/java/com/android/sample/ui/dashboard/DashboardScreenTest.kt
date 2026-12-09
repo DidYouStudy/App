@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -628,6 +629,82 @@ class DashboardScreenTest {
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
   }
 
+  /** Start now button opens warning dialog; confirming invokes onStartEventNow and dismisses. */
+  @Test
+  fun startNowDialog_opensOnButtonTapAndConfirmInvokesOnStartEventNow() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            location = "CM5",
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_start_now_dialog_title))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_start_now_dialog_message))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_start_now_dialog_confirm))
+        .performClick()
+
+    assertEquals("evt-upcoming", startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /** Start now dialog Cancel button dismisses without invoking onStartEventNow. */
+  @Test
+  fun startNowDialog_cancelButtonDismissesWithoutStartingEvent() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_start_now_dialog_cancel))
+        .performClick()
+
+    assertNull(startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
   /** Every DashboardActionError displays its localized message in the snackbar and clears it. */
   @Test
   fun actionError_displaysLocalizedSnackbarMessageAndClearsOnDismiss() {
@@ -638,6 +715,7 @@ class DashboardScreenTest {
             DashboardActionError.PAUSE_RECORDING_FAILED to R.string.dashboard_error_pause_recording,
             DashboardActionError.END_EVENT_FAILED to R.string.dashboard_error_end_event,
             DashboardActionError.SAVE_TASKS_FAILED to R.string.dashboard_error_save_tasks,
+            DashboardActionError.START_EVENT_NOW_FAILED to R.string.dashboard_error_start_event_now,
         )
 
     var actionError by mutableStateOf<DashboardActionError?>(null)
