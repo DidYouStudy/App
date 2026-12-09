@@ -1,0 +1,113 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+package com.android.sample.ui.settings
+
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import androidx.test.core.app.ApplicationProvider
+import com.android.sample.ui.notification.NotificationPermission
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Tests what the "Session reminders" switch does when it is tapped, without any screen. */
+@RunWith(RobolectricTestRunner::class)
+class NotificationRemindersTest {
+  private val context = ApplicationProvider.getApplicationContext<Application>()
+  private val notificationManager =
+      context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+  private val permission = NotificationPermission(context)
+
+  private var systemDialogsShown = 0
+  private var settingsOpened = 0
+
+  private val reminders =
+      NotificationReminders(
+          permission = permission,
+          allowedState = mutableStateOf(false),
+          dialogState = mutableStateOf<ReminderDialog?>(null),
+          requestPermission = { systemDialogsShown++ },
+          openNotificationSettings = { settingsOpened++ },
+      )
+
+  /** While the system can still ask, turning on shows its dialog and no dialog of the app. */
+  @Test
+  @Config(sdk = [33])
+  fun turningOnAsksTheSystemWhenItCanStillAsk() {
+    shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    reminders.onSwitchChange(true)
+
+    assertEquals(1, systemDialogsShown)
+    assertNull(reminders.dialog)
+    assertFalse(permission.canAskSystem())
+  }
+
+  /** After the system dialog was shown without a grant, turning on leads to Android's settings. */
+  @Test
+  @Config(sdk = [33])
+  fun turningOnOpensTheSettingsDialogWhenTheSystemCannotAsk() {
+    shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    permission.markAsked()
+
+    reminders.onSwitchChange(true)
+
+    assertEquals(ReminderDialog.OPEN_SETTINGS, reminders.dialog)
+    assertEquals(0, systemDialogsShown)
+  }
+
+  /** Before Android 13 there is no system dialog: a blocked app is unblocked in the settings. */
+  @Test
+  @Config(sdk = [32])
+  fun turningOnOpensTheSettingsDialogOnAndroid12() {
+    shadowOf(notificationManager).setNotificationsEnabled(false)
+
+    reminders.onSwitchChange(true)
+
+    assertEquals(ReminderDialog.OPEN_SETTINGS, reminders.dialog)
+    assertEquals(0, systemDialogsShown)
+  }
+
+  /** The app cannot revoke the permission, so turning off leads to Android's settings. */
+  @Test
+  @Config(sdk = [33])
+  fun turningOffOpensTheTurnOffDialog() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    reminders.onSwitchChange(false)
+
+    assertEquals(ReminderDialog.TURN_OFF, reminders.dialog)
+    assertEquals(0, systemDialogsShown)
+  }
+
+  /** Confirming a dialog opens the app's notification page and closes the dialog. */
+  @Test
+  @Config(sdk = [33])
+  fun confirmingClosesTheDialogAndOpensTheSettings() {
+    reminders.onSwitchChange(false)
+
+    reminders.confirmDialog()
+
+    assertNull(reminders.dialog)
+    assertEquals(1, settingsOpened)
+  }
+
+  /** Dismissing a dialog closes it and leaves Android's settings alone. */
+  @Test
+  @Config(sdk = [33])
+  fun dismissingClosesTheDialogWithoutOpeningTheSettings() {
+    reminders.onSwitchChange(false)
+
+    reminders.dismissDialog()
+
+    assertNull(reminders.dialog)
+    assertEquals(0, settingsOpened)
+  }
+}

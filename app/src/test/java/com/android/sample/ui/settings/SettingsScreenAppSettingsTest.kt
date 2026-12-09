@@ -1,10 +1,13 @@
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.settings
 
+import android.Manifest
+import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -28,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.BuildConfig
@@ -42,6 +46,7 @@ import com.android.sample.model.settings.AppSettings
 import com.android.sample.model.settings.AppSettingsRepository
 import com.android.sample.model.settings.InMemoryAppSettingsRepository
 import com.android.sample.model.settings.ThemeMode
+import com.android.sample.ui.notification.NotificationPermissionStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -87,6 +92,16 @@ class SettingsScreenAppSettingsTest {
 
   private fun str(id: Int): String = context.getString(id)
 
+  /** Sets whether the device allows the app's notifications, as the user does in the system. */
+  private fun setNotificationsAllowed(allowed: Boolean) {
+    val application = shadowOf(ApplicationProvider.getApplicationContext<Application>())
+    if (allowed) {
+      application.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      application.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
+  }
+
   /** Scrolls the node with [tag] into view and returns it. */
   private fun scrolledTo(tag: String): SemanticsNodeInteraction =
       composeTestRule.onNodeWithTag(tag).performScrollTo()
@@ -97,7 +112,8 @@ class SettingsScreenAppSettingsTest {
       email: String? = null,
       appVersionName: String = VERSION_NAME,
       onThemeModeChange: (ThemeMode) -> Unit = {},
-      onNotificationsEnabledChange: (Boolean) -> Unit = {},
+      remindersAllowed: Boolean = true,
+      onRemindersSwitchChange: (Boolean) -> Unit = {},
       onReminderLeadMinutesChange: (Int) -> Unit = {},
       onChannelSettingsClick: () -> Unit = {},
       onAppPermissionsClick: () -> Unit = {},
@@ -109,7 +125,8 @@ class SettingsScreenAppSettingsTest {
           appSettings = settings,
           appVersionName = appVersionName,
           onThemeModeChange = onThemeModeChange,
-          onNotificationsEnabledChange = onNotificationsEnabledChange,
+          remindersAllowed = remindersAllowed,
+          onRemindersSwitchChange = onRemindersSwitchChange,
           onReminderLeadMinutesChange = onReminderLeadMinutesChange,
           onChannelSettingsClick = onChannelSettingsClick,
           onAppPermissionsClick = onAppPermissionsClick,
@@ -285,7 +302,7 @@ class SettingsScreenAppSettingsTest {
 
   @Test
   fun sessionRemindersSwitchShowsAnOffState() {
-    setStatelessContent(settings = AppSettings(notificationsEnabled = false))
+    setStatelessContent(remindersAllowed = false)
 
     scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
   }
@@ -293,7 +310,7 @@ class SettingsScreenAppSettingsTest {
   @Test
   fun togglingSessionRemindersReportsTheNewValue() {
     val values = mutableListOf<Boolean>()
-    setStatelessContent(onNotificationsEnabledChange = { values += it })
+    setStatelessContent(onRemindersSwitchChange = { values += it })
 
     scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
 
@@ -303,10 +320,7 @@ class SettingsScreenAppSettingsTest {
   @Test
   fun turningRemindersOnReportsTrue() {
     val values = mutableListOf<Boolean>()
-    setStatelessContent(
-        settings = AppSettings(notificationsEnabled = false),
-        onNotificationsEnabledChange = { values += it },
-    )
+    setStatelessContent(remindersAllowed = false, onRemindersSwitchChange = { values += it })
 
     scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
 
@@ -369,7 +383,7 @@ class SettingsScreenAppSettingsTest {
   fun leadTimeSelectorIsDisabledAndIgnoresTapsWhileRemindersAreOff() {
     val minutes = mutableListOf<Int>()
     setStatelessContent(
-        settings = AppSettings(notificationsEnabled = false),
+        remindersAllowed = false,
         onReminderLeadMinutesChange = { minutes += it },
     )
 
@@ -430,10 +444,7 @@ class SettingsScreenAppSettingsTest {
   @Test
   fun channelSettingsButtonIsLockedWhileRemindersAreOff() {
     var clicks = 0
-    setStatelessContent(
-        settings = AppSettings(notificationsEnabled = false),
-        onChannelSettingsClick = { clicks++ },
-    )
+    setStatelessContent(remindersAllowed = false, onChannelSettingsClick = { clicks++ })
 
     scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsNotEnabled().performClick()
 
@@ -548,14 +559,12 @@ class SettingsScreenAppSettingsTest {
         InMemoryAppSettingsRepository(
             AppSettings(
                 themeMode = ThemeMode.DARK,
-                notificationsEnabled = false,
                 reminderLeadMinutes = 15,
             )
         )
     )
 
     scrolledTo(SettingsScreenTestTags.THEME_DARK).assertIsSelected()
-    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_15_MIN).assertIsSelected()
   }
 
@@ -586,34 +595,16 @@ class SettingsScreenAppSettingsTest {
     scrolledTo(SettingsScreenTestTags.THEME_LIGHT).assertIsSelected()
   }
 
+  /** Picking a lead time on the real screen saves it and shows it as selected. */
   @Test
-  fun turningRemindersOffLocksTheLeadTimeAndKeepsItsValue() {
+  fun choosingALeadTimeUpdatesTheScreenAndTheRepository() {
+    setNotificationsAllowed(true)
     val repository = InMemoryAppSettingsRepository()
     setStatefulContent(repository)
 
-    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals(false, repository.settings.value.notificationsEnabled)
-    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
-    leadTimeTags().forEach { scrolledTo(it).assertIsNotEnabled() }
-
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_5_MIN).performClick()
     composeTestRule.waitForIdle()
-    assertEquals(10, repository.settings.value.reminderLeadMinutes)
-  }
 
-  @Test
-  fun turningRemindersBackOnUnlocksTheLeadTime() {
-    val repository = InMemoryAppSettingsRepository(AppSettings(notificationsEnabled = false))
-    setStatefulContent(repository)
-
-    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
-    composeTestRule.waitForIdle()
-    scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_5_MIN).assertIsEnabled().performClick()
-    composeTestRule.waitForIdle()
-
-    assertEquals(true, repository.settings.value.notificationsEnabled)
     assertEquals(5, repository.settings.value.reminderLeadMinutes)
     scrolledTo(SettingsScreenTestTags.REMINDER_LEAD_5_MIN).assertIsSelected()
   }
@@ -652,6 +643,7 @@ class SettingsScreenAppSettingsTest {
   /** On the real screen, the button opens the channel page of the session reminders. */
   @Test
   fun statefulChannelSettingsButtonOpensTheChannelPage() {
+    setNotificationsAllowed(true)
     setStatefulContent()
 
     scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).performClick()
@@ -660,6 +652,138 @@ class SettingsScreenAppSettingsTest {
     assertNotNull(intent)
     assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
     assertEquals(SessionNotificationChannel.ID, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stateful screen: the reminders follow the device's notification setting
+  // ---------------------------------------------------------------------------
+
+  /** Without the device's permission the switch is off and the controls that need it are locked. */
+  @Test
+  fun statefulRemindersAreOffAndLockedWhenTheDeviceBlocksNotifications() {
+    setNotificationsAllowed(false)
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
+    leadTimeTags().forEach { scrolledTo(it).assertIsNotEnabled() }
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsNotEnabled()
+  }
+
+  /** While the system can still ask, tapping the switch shows its dialog and none of the app. */
+  @Test
+  fun tappingTheSwitchAsksTheSystemForThePermission() {
+    setNotificationsAllowed(false)
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+
+    val request = shadowOf(composeTestRule.activity).lastRequestedPermission
+    assertNotNull(request)
+    assertEquals(
+        listOf(Manifest.permission.POST_NOTIFICATIONS),
+        request.requestedPermissions.toList(),
+    )
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertDoesNotExist()
+  }
+
+  /** When the user taps Allow in the system dialog, the switch turns on. */
+  @Test
+  fun answeringAllowTurnsTheSwitchOn() {
+    setNotificationsAllowed(false)
+    setStatefulContent()
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+    val request = shadowOf(composeTestRule.activity).lastRequestedPermission
+
+    // The user taps Allow: the device now allows the notifications and the answer is delivered.
+    setNotificationsAllowed(true)
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onRequestPermissionsResult(
+          request.requestCode,
+          request.requestedPermissions,
+          intArrayOf(PackageManager.PERMISSION_GRANTED),
+      )
+    }
+    composeTestRule.waitForIdle()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOn()
+  }
+
+  /** Once the system dialog was shown without a grant, tapping the switch explains the settings. */
+  @Test
+  fun tappingTheSwitchAfterTheSystemAskedOpensTheSettingsDialog() {
+    setNotificationsAllowed(false)
+    NotificationPermissionStore(context).markAsked()
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertIsDisplayed()
+    composeTestRule.onNodeWithText(str(R.string.settings_reminders_open_title)).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(str(R.string.settings_reminders_open_confirm))
+        .assertIsDisplayed()
+  }
+
+  /** Turning the reminders off explains that Android's settings do it. */
+  @Test
+  fun tappingTheSwitchWhileOnOpensTheTurnOffDialog() {
+    setNotificationsAllowed(true)
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertIsDisplayed()
+    composeTestRule.onNodeWithText(str(R.string.settings_reminders_off_title)).assertIsDisplayed()
+    composeTestRule.onNodeWithText(str(R.string.settings_reminders_off_confirm)).assertIsDisplayed()
+  }
+
+  /** Confirming a dialog closes it and opens this app's notification page in Android's settings. */
+  @Test
+  fun confirmingTheDialogOpensTheAppNotificationPage() {
+    setNotificationsAllowed(true)
+    setStatefulContent()
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG_CONFIRM_BUTTON)
+        .performClick()
+
+    val intent = shadowOf(composeTestRule.activity).nextStartedActivity
+    assertNotNull(intent)
+    assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
+    assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertDoesNotExist()
+  }
+
+  /** Cancelling a dialog closes it and opens nothing. */
+  @Test
+  fun cancellingTheDialogOpensNothing() {
+    setNotificationsAllowed(true)
+    setStatefulContent()
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG_CANCEL_BUTTON)
+        .performClick()
+
+    composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertDoesNotExist()
+    assertNull(shadowOf(composeTestRule.activity).nextStartedActivity)
+  }
+
+  /** A change made in Android's settings shows when the user comes back to the app. */
+  @Test
+  fun theSwitchFollowsTheDeviceWhenTheUserComesBack() {
+    setNotificationsAllowed(false)
+    setStatefulContent()
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
+
+    val scenario = composeTestRule.activityRule.scenario
+    scenario.moveToState(Lifecycle.State.STARTED)
+    setNotificationsAllowed(true)
+    scenario.moveToState(Lifecycle.State.RESUMED)
+    composeTestRule.waitForIdle()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOn()
   }
 
   private companion object {

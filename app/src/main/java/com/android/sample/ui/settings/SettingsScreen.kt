@@ -51,9 +51,11 @@ import com.android.sample.ui.theme.Spacing
  * Displays errors from the ViewModel in a snackbar and clears them after they are shown. Choosing
  * "Change profile picture" opens the system photo picker, restricted to images, and hands the
  * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
- * ViewModel removes it. Changes to the theme and reminders are handed to the ViewModel, which saves
- * them on the device. The "Notification sound & vibration" button opens Android's page for the
- * reminders channel, and the "App permissions" button opens Android's details screen for this app.
+ * ViewModel removes it. Changes to the theme and the reminder lead time are handed to the
+ * ViewModel, which saves them on the device. The reminders switch shows what the device allows and
+ * leads to the system permission dialog or Android's settings (see [NotificationReminders]). The
+ * "Notification sound & vibration" button opens Android's page for the reminders channel, and the
+ * "App permissions" button opens Android's details screen for this app.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out, picture and app settings
  *   actions.
@@ -71,6 +73,8 @@ fun SettingsScreen(
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val context = LocalContext.current
+  // The reminders switch follows what the device allows, not a value saved by the app.
+  val reminders = rememberNotificationReminders()
 
   // Whether the removal awaits confirmation. It survives rotation, and is reset when the picture
   // changes, so a confirmation never applies to a picture the user was not asked about.
@@ -116,7 +120,8 @@ fun SettingsScreen(
       appSettings = uiState.appSettings,
       appVersionName = BuildConfig.VERSION_NAME,
       onThemeModeChange = viewModel::onThemeModeChange,
-      onNotificationsEnabledChange = viewModel::onNotificationsEnabledChange,
+      remindersAllowed = reminders.allowed,
+      onRemindersSwitchChange = reminders::onSwitchChange,
       onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
       onChannelSettingsClick = { openChannelNotificationSettings(context) },
       onAppPermissionsClick = { openAppPermissionsSettings(context) },
@@ -130,6 +135,15 @@ fun SettingsScreen(
           viewModel.onRemovePicture()
         },
         onDismiss = { isConfirmingRemoval = false },
+    )
+  }
+
+  // The reminders are turned on or off in Android's settings; the dialog leads the user there.
+  reminders.dialog?.let { dialog ->
+    ReminderSettingsDialog(
+        dialog = dialog,
+        onConfirm = reminders::confirmDialog,
+        onDismiss = reminders::dismissDialog,
     )
   }
 
@@ -171,7 +185,10 @@ fun SettingsScreen(
  *   reminders sections.
  * @param appVersionName Version name shown in the footer.
  * @param onThemeModeChange Called with the theme mode the user picks.
- * @param onNotificationsEnabledChange Called with the new state of the session reminders switch.
+ * @param remindersAllowed Whether the device allows this app's notifications; the session reminders
+ *   switch shows it, and the lead time and the sound settings are locked while it is false.
+ * @param onRemindersSwitchChange Called with the state the user wants for the session reminders
+ *   switch. The switch itself keeps showing [remindersAllowed] until the device changes.
  * @param onReminderLeadMinutesChange Called with the reminder lead time, in minutes, the user
  *   picks.
  * @param onChannelSettingsClick Called when the user opens the sound and vibration settings of the
@@ -197,7 +214,8 @@ fun SettingsScreenStateless(
     appSettings: AppSettings = AppSettings(),
     appVersionName: String = "",
     onThemeModeChange: (ThemeMode) -> Unit = {},
-    onNotificationsEnabledChange: (Boolean) -> Unit = {},
+    remindersAllowed: Boolean = true,
+    onRemindersSwitchChange: (Boolean) -> Unit = {},
     onReminderLeadMinutesChange: (Int) -> Unit = {},
     onChannelSettingsClick: () -> Unit = {},
     onAppPermissionsClick: () -> Unit = {},
@@ -263,17 +281,17 @@ fun SettingsScreenStateless(
       ) {
         SettingsSwitchRow(
             text = stringResource(R.string.settings_session_reminders),
-            checked = appSettings.notificationsEnabled,
-            onCheckedChange = onNotificationsEnabledChange,
+            checked = remindersAllowed,
+            onCheckedChange = onRemindersSwitchChange,
             testTag = SettingsScreenTestTags.REMINDERS_SWITCH,
         )
         ReminderLeadSelector(
             selectedMinutes = appSettings.reminderLeadMinutes,
-            enabled = appSettings.notificationsEnabled,
+            enabled = remindersAllowed,
             onSelect = onReminderLeadMinutesChange,
         )
         NotificationChannelButton(
-            enabled = appSettings.notificationsEnabled,
+            enabled = remindersAllowed,
             onClick = onChannelSettingsClick,
         )
       }

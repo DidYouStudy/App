@@ -125,6 +125,9 @@ object SettingsScreenTestTags {
   const val REMINDER_LEAD_10_MIN = "settings_reminder_lead_10_min"
   const val REMINDER_LEAD_15_MIN = "settings_reminder_lead_15_min"
   const val CHANNEL_SETTINGS_BUTTON = "settings_channel_settings_button"
+  const val REMINDERS_DIALOG = "settings_reminders_dialog"
+  const val REMINDERS_DIALOG_CONFIRM_BUTTON = "settings_reminders_dialog_confirm_button"
+  const val REMINDERS_DIALOG_CANCEL_BUTTON = "settings_reminders_dialog_cancel_button"
 
   // Account section
   const val ACCOUNT_TITLE = "settings_account_title"
@@ -367,6 +370,62 @@ internal fun RemovePictureDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             modifier = Modifier.testTag(SettingsScreenTestTags.REMOVE_PICTURE_CANCEL_BUTTON),
         ) {
           Text(stringResource(R.string.settings_remove_picture_cancel))
+        }
+      },
+  )
+}
+
+/**
+ * Explains that the "Session reminders" switch is changed in Android's settings, and offers to open
+ * them.
+ *
+ * The dialog only reports the answer; showing and hiding it is up to the caller.
+ *
+ * @param dialog Which explanation to show.
+ * @param onConfirm Called when the user taps the button that leads to Android's settings.
+ * @param onDismiss Called when the user taps "Cancel", outside the dialog, or goes back.
+ */
+@Composable
+internal fun ReminderSettingsDialog(
+    dialog: ReminderDialog,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+  val (titleRes, messageRes, confirmRes) =
+      when (dialog) {
+        ReminderDialog.OPEN_SETTINGS ->
+            Triple(
+                R.string.settings_reminders_open_title,
+                R.string.settings_reminders_open_message,
+                R.string.settings_reminders_open_confirm,
+            )
+        ReminderDialog.TURN_OFF ->
+            Triple(
+                R.string.settings_reminders_off_title,
+                R.string.settings_reminders_off_message,
+                R.string.settings_reminders_off_confirm,
+            )
+      }
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG),
+      shape = RoundedCornerShape(Dimens.cornerMedium),
+      title = { Text(stringResource(titleRes)) },
+      text = { Text(stringResource(messageRes)) },
+      confirmButton = {
+        TextButton(
+            onClick = onConfirm,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG_CONFIRM_BUTTON),
+        ) {
+          Text(stringResource(confirmRes))
+        }
+      },
+      dismissButton = {
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG_CANCEL_BUTTON),
+        ) {
+          Text(stringResource(R.string.settings_reminders_dialog_cancel))
         }
       },
   )
@@ -776,6 +835,18 @@ internal fun openAppPermissionsSettings(context: Context) {
  */
 internal fun openChannelNotificationSettings(context: Context) {
   startSettingsScreen(context, NotificationSettingsIntents.channelSettings(context))
+}
+
+/**
+ * Opens Android's notification settings page of this app, where the user turns its notifications on
+ * or off.
+ *
+ * Does nothing when the device has no screen that handles the request.
+ *
+ * @param context Context used to start the screen.
+ */
+internal fun openAppNotificationSettings(context: Context) {
+  startSettingsScreen(context, NotificationSettingsIntents.appNotificationSettings(context))
 }
 
 /** Starts the Android settings screen of [intent]; does nothing if the device has none. */
