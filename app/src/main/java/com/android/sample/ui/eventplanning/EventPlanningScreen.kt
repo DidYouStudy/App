@@ -209,6 +209,7 @@ internal fun EventPlanningScreen(
   if (showLocationPicker) {
     LocationPickerDialog(
         searchResults = uiState.locationSearchResults,
+        preferredLocations = uiState.preferredLocations,
         onDismiss = {
           showLocationPicker = false
           onLocationSearchQueryChange("")
