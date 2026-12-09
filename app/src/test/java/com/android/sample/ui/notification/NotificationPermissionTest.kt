@@ -177,4 +177,36 @@ class NotificationPermissionTest {
 
     assertFalse(permission.canAskSystem())
   }
+
+  // ---------------------------------------------------------------------------
+  // The offer after a save
+  // ---------------------------------------------------------------------------
+
+  /** The offer is made when the system can ask and it has not been made before. */
+  @Test
+  @Config(sdk = [33])
+  fun shouldOfferWhenTheSystemCanAskAndNotOfferedYet() {
+    setPermissionGranted(false)
+
+    assertTrue(permission.shouldOffer())
+  }
+
+  /** After the offer, "Not now" included, it is not made again, yet the system can still ask. */
+  @Test
+  @Config(sdk = [33])
+  fun shouldNotOfferAgainButCanStillAskTheSystem() {
+    setPermissionGranted(false)
+
+    permission.markOffered()
+
+    assertFalse(NotificationPermission(context).shouldOffer())
+    assertTrue(permission.canAskSystem())
+  }
+
+  /** Where the system cannot ask (Android 12 here), there is nothing to offer. */
+  @Test
+  @Config(sdk = [32])
+  fun shouldNotOfferOnAndroid12() {
+    assertFalse(permission.shouldOffer())
+  }
 }
