@@ -44,18 +44,13 @@ class SessionNotificationReceiver : BroadcastReceiver() {
     }
 
     // Created before every post, as the receiver can run before the app has ever been opened.
-    SessionNotificationChannel.createAll(context)
-    val channel =
-        SessionNotificationChannel.forFeedback(
-            settings.timerSoundEnabled,
-            settings.timerVibrationEnabled,
-        )
+    SessionNotificationChannel.create(context)
     // One slot per event: the event ID as tag replaces the notification the event already shows.
     NotificationManagerCompat.from(context)
         .notify(
             payload.eventId,
             SessionNotificationAlarms.NOTIFICATION_ID,
-            SessionNotificationContent.build(context, payload, channel),
+            SessionNotificationContent.build(context, payload),
         )
   }
 }

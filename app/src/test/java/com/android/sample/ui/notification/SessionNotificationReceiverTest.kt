@@ -104,33 +104,24 @@ class SessionNotificationReceiverTest {
     )
   }
 
-  /** Each combination of sound and vibration settings posts on its own channel. */
+  /** The notification is posted on the session reminders channel. */
   @Test
-  fun postsOnTheChannelOfEachSettingsCombination() {
-    for ((sound, vibration) in listOf(true to true, true to false, false to true, false to false)) {
-      notificationManager.cancelAll()
-      useSettings(AppSettings(timerSoundEnabled = sound, timerVibrationEnabled = vibration))
-
-      fire(payload(startSoon))
-
-      assertEquals(
-          "sound=$sound vibration=$vibration",
-          SessionNotificationChannel.forFeedback(sound, vibration).id,
-          shown()!!.channelId,
-      )
-    }
-  }
-
-  /** The channels exist when the notification is posted, even if the app never created them. */
-  @Test
-  fun createsTheChannelsBeforePosting() {
+  fun postsOnTheSessionRemindersChannel() {
     useSettings(AppSettings())
 
     fire(payload(startSoon))
 
-    for (channel in SessionNotificationChannel.entries) {
-      assertNotNull(channel.id, notificationManager.getNotificationChannel(channel.id))
-    }
+    assertEquals(SessionNotificationChannel.ID, shown()!!.channelId)
+  }
+
+  /** The channel exists when the notification is posted, even if the app never created it. */
+  @Test
+  fun createsTheChannelBeforePosting() {
+    useSettings(AppSettings())
+
+    fire(payload(startSoon))
+
+    assertNotNull(notificationManager.getNotificationChannel(SessionNotificationChannel.ID))
   }
 
   /** The later reminders have their own alarms, so showing one sets none. */

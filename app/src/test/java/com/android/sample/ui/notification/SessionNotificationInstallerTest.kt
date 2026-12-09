@@ -49,15 +49,13 @@ class SessionNotificationInstallerTest {
     )
   }
 
-  /** The channels exist once the app has started, before any notification is posted. */
+  /** The channel exists once the app has started, before any notification is posted. */
   @Test
-  fun createsTheChannels() {
+  fun createsTheChannel() {
     SessionNotificationInstaller.install(context)
 
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    for (channel in SessionNotificationChannel.entries) {
-      assertNotNull(channel.id, manager.getNotificationChannel(channel.id))
-    }
+    assertNotNull(manager.getNotificationChannel(SessionNotificationChannel.ID))
   }
 
   /** Installing twice keeps the scheduler of the first call. */
