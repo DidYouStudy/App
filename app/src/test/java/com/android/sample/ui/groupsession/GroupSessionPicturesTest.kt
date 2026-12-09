@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -66,11 +67,10 @@ class GroupSessionPicturesTest {
     composeTestRule.setContent {
       GroupSessionParticipantsSheet(
           state =
-              GroupSessionParticipantsSheet(
+              GroupSessionParticipantsSheetState(
                   sessionSubject = "Physics",
                   participantCount = rows.size,
                   rows = rows,
-                  isLoading = false,
               ),
           onDismiss = {},
       )
@@ -86,6 +86,25 @@ class GroupSessionPicturesTest {
     repeat(3) {
       avatars[it].assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
     }
+  }
+
+  /** The caller's modifier reaches the participants sheet. */
+  @Test
+  fun participantsSheet_appliesTheCallerModifier() {
+    composeTestRule.setContent {
+      GroupSessionParticipantsSheet(
+          state =
+              GroupSessionParticipantsSheetState(
+                  sessionSubject = "Physics",
+                  participantCount = 0,
+                  rows = emptyList(),
+              ),
+          onDismiss = {},
+          modifier = Modifier.testTag(CALLER_TAG),
+      )
+    }
+
+    composeTestRule.onNodeWithTag(CALLER_TAG).assertExists()
   }
 
   /** A session card shows the host's picture, else their initial, also when it fails to load. */
@@ -235,6 +254,7 @@ class GroupSessionPicturesTest {
     val NOW: Instant = Instant.parse("2026-01-05T12:00:00Z")
     const val PICTURE_URL = "https://example.com/picture.jpg"
     const val BROKEN_URL = "https://example.com/broken.jpg"
+    const val CALLER_TAG = "callerTag"
     /** The width of a card on a 320 dp phone, inside the list's padding. */
     val NARROW_CARD_WIDTH = 288.dp
   }
