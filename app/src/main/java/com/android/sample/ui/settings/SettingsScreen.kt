@@ -52,7 +52,8 @@ import com.android.sample.ui.theme.Spacing
  * "Change profile picture" opens the system photo picker, restricted to images, and hands the
  * chosen image to the ViewModel. Choosing "Remove profile picture" asks for confirmation before the
  * ViewModel removes it. Changes to the theme and reminders are handed to the ViewModel, which saves
- * them on the device, and the "App permissions" button opens Android's details screen for this app.
+ * them on the device. The "Notification sound & vibration" button opens Android's page for the
+ * reminders channel, and the "App permissions" button opens Android's details screen for this app.
  *
  * @param viewModel ViewModel supplying settings state and the sign-out, picture and app settings
  *   actions.
@@ -117,6 +118,7 @@ fun SettingsScreen(
       onThemeModeChange = viewModel::onThemeModeChange,
       onNotificationsEnabledChange = viewModel::onNotificationsEnabledChange,
       onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
+      onChannelSettingsClick = { openChannelNotificationSettings(context) },
       onAppPermissionsClick = { openAppPermissionsSettings(context) },
   )
 
@@ -172,6 +174,8 @@ fun SettingsScreen(
  * @param onNotificationsEnabledChange Called with the new state of the session reminders switch.
  * @param onReminderLeadMinutesChange Called with the reminder lead time, in minutes, the user
  *   picks.
+ * @param onChannelSettingsClick Called when the user opens the sound and vibration settings of the
+ *   reminders.
  * @param onAppPermissionsClick Called when the user opens the app permissions.
  */
 @Composable
@@ -195,6 +199,7 @@ fun SettingsScreenStateless(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onNotificationsEnabledChange: (Boolean) -> Unit = {},
     onReminderLeadMinutesChange: (Int) -> Unit = {},
+    onChannelSettingsClick: () -> Unit = {},
     onAppPermissionsClick: () -> Unit = {},
 ) {
   Scaffold(
@@ -250,8 +255,8 @@ fun SettingsScreenStateless(
 
       Spacer(Modifier.height(Spacing.large))
 
-      // Turns session reminders on or off and picks how early they are due; the lead time is
-      // locked while the reminders are off.
+      // Turns session reminders on or off, picks how early they are due, and opens the system
+      // page for their sound and vibration; the last two are locked while the reminders are off.
       SettingsSection(
           title = stringResource(R.string.settings_notifications_title),
           titleTestTag = SettingsScreenTestTags.NOTIFICATIONS_TITLE,
@@ -266,6 +271,10 @@ fun SettingsScreenStateless(
             selectedMinutes = appSettings.reminderLeadMinutes,
             enabled = appSettings.notificationsEnabled,
             onSelect = onReminderLeadMinutesChange,
+        )
+        NotificationChannelButton(
+            enabled = appSettings.notificationsEnabled,
+            onClick = onChannelSettingsClick,
         )
       }
 

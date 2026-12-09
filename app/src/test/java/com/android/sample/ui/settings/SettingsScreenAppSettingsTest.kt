@@ -34,6 +34,7 @@ import com.android.sample.BuildConfig
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfilePictureRepository
 import com.android.sample.model.profile.ProfileRepository
@@ -98,6 +99,7 @@ class SettingsScreenAppSettingsTest {
       onThemeModeChange: (ThemeMode) -> Unit = {},
       onNotificationsEnabledChange: (Boolean) -> Unit = {},
       onReminderLeadMinutesChange: (Int) -> Unit = {},
+      onChannelSettingsClick: () -> Unit = {},
       onAppPermissionsClick: () -> Unit = {},
   ) {
     composeTestRule.setContent {
@@ -109,6 +111,7 @@ class SettingsScreenAppSettingsTest {
           onThemeModeChange = onThemeModeChange,
           onNotificationsEnabledChange = onNotificationsEnabledChange,
           onReminderLeadMinutesChange = onReminderLeadMinutesChange,
+          onChannelSettingsClick = onChannelSettingsClick,
           onAppPermissionsClick = onAppPermissionsClick,
       )
     }
@@ -405,6 +408,39 @@ class SettingsScreenAppSettingsTest {
   }
 
   // ---------------------------------------------------------------------------
+  // Notification sound & vibration
+  // ---------------------------------------------------------------------------
+
+  /** While the reminders are on, the button is labelled and reports each tap. */
+  @Test
+  fun channelSettingsButtonShowsItsLabelAndReportsTaps() {
+    var clicks = 0
+    setStatelessContent(onChannelSettingsClick = { clicks++ })
+
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON)
+        .assertIsDisplayed()
+        .assertIsEnabled()
+        .assertTextEquals(str(R.string.settings_notification_channel))
+        .performClick()
+
+    assertEquals(1, clicks)
+  }
+
+  /** While the reminders are off, the button is locked and a tap does nothing. */
+  @Test
+  fun channelSettingsButtonIsLockedWhileRemindersAreOff() {
+    var clicks = 0
+    setStatelessContent(
+        settings = AppSettings(notificationsEnabled = false),
+        onChannelSettingsClick = { clicks++ },
+    )
+
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsNotEnabled().performClick()
+
+    assertEquals(0, clicks)
+  }
+
+  // ---------------------------------------------------------------------------
   // System & info
   // ---------------------------------------------------------------------------
 
@@ -461,6 +497,45 @@ class SettingsScreenAppSettingsTest {
         }
 
     openAppPermissionsSettings(refusing)
+  }
+
+  // ---------------------------------------------------------------------------
+  // openChannelNotificationSettings
+  // ---------------------------------------------------------------------------
+
+  /** The page opened is the one of the session reminders channel of this app. */
+  @Test
+  fun openChannelNotificationSettingsStartsThePageOfTheSessionRemindersChannel() {
+    val started = mutableListOf<Intent>()
+    val recording =
+        object : ContextWrapper(context) {
+          override fun startActivity(intent: Intent) {
+            started += intent
+          }
+        }
+
+    openChannelNotificationSettings(recording)
+
+    assertEquals(1, started.size)
+    assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, started.single().action)
+    assertEquals(context.packageName, started.single().getStringExtra(Settings.EXTRA_APP_PACKAGE))
+    assertEquals(
+        SessionNotificationChannel.ID,
+        started.single().getStringExtra(Settings.EXTRA_CHANNEL_ID),
+    )
+  }
+
+  /** A device with no such settings screen does not crash the app. */
+  @Test
+  fun openChannelNotificationSettingsDoesNothingWhenNoScreenHandlesIt() {
+    val refusing =
+        object : ContextWrapper(context) {
+          override fun startActivity(intent: Intent) {
+            throw ActivityNotFoundException()
+          }
+        }
+
+    openChannelNotificationSettings(refusing)
   }
 
   // ---------------------------------------------------------------------------
@@ -572,6 +647,19 @@ class SettingsScreenAppSettingsTest {
     assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.action)
     assertEquals(Uri.fromParts("package", composeTestRule.activity.packageName, null), intent.data)
     assertNull(shadowOf(composeTestRule.activity).nextStartedActivity)
+  }
+
+  /** On the real screen, the button opens the channel page of the session reminders. */
+  @Test
+  fun statefulChannelSettingsButtonOpensTheChannelPage() {
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).performClick()
+
+    val intent = shadowOf(composeTestRule.activity).nextStartedActivity
+    assertNotNull(intent)
+    assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
+    assertEquals(SessionNotificationChannel.ID, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
   }
 
   private companion object {
