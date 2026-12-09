@@ -266,13 +266,7 @@ class EventPlanningViewModel(
             .onEach { user ->
               currentUserId = user?.uid
               val preferences = user?.let {
-                try {
-                  preferencesRepository.getPreferences(it.uid).getOrNull()
-                } catch (exception: CancellationException) {
-                  throw exception
-                } catch (_: Exception) {
-                  null
-                }
+                preferencesRepository.getPreferences(it.uid).getOrNull()
               }
               sessionLengthMinutes =
                   preferences?.sessionLengthMinutes ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES

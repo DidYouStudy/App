@@ -866,7 +866,7 @@ private fun FavoriteLocationPickerContent(
 ) {
   Column(modifier = modifier) {
     Text(
-        text = stringResource(R.string.location_picker_favorites_label),
+        text = stringResource(R.string.preferred_locations_favorites),
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
