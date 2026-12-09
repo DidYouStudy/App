@@ -13,6 +13,7 @@ import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.ImportSummary
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -52,6 +53,8 @@ sealed interface ScheduleImportState {
  * @param preferencesRepository read once per import to schedule the imported events' notifications.
  * @param notificationScheduler schedules the imported events and cancels the pruned ones; null uses
  *   the one of [SessionNotificationSchedulerProvider] at each call.
+ * @param savedSignal created after an import that saved events, so the UI can offer to turn the
+ *   reminders on.
  */
 class ScheduleImportViewModel(
     private val importer: ScheduleImporter,
@@ -59,6 +62,7 @@ class ScheduleImportViewModel(
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val preferencesRepository: PreferencesRepository,
     private val notificationScheduler: SessionNotificationScheduler? = null,
+    private val savedSignal: EventSavedSignal = EventSavedSignal.shared,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow<ScheduleImportState>(ScheduleImportState.Idle)
@@ -107,6 +111,10 @@ class ScheduleImportViewModel(
         preferencesRepository.getPreferences(ownerId).getOrNull()
             ?: UserPreferences(userId = ownerId)
     summary.savedEvents.forEach { scheduler.scheduleForEvent(it, preferences) }
+    // Scheduled before the user is asked for the permission, as for a single event (see
+    // EventPlanningViewModel.savePersonalEvent); the alarm window of PR 3 of #392 bounds their
+    // number.
+    savedSignal.create()
   }
 
   /**

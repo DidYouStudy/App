@@ -4,6 +4,7 @@ package com.android.sample.ui.preferences
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.notification.FakeSessionNotificationScheduler
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
@@ -43,6 +44,7 @@ class ScheduleImportViewModelTest {
   // Shared by the importer and the assertions: a second import must see the first one's events.
   private val eventsRepository = InMemoryEventsRepository()
   private val scheduler = FakeSessionNotificationScheduler()
+  private val savedSignal = EventSavedSignal()
 
   private val validIcs =
       """
@@ -364,6 +366,24 @@ class ScheduleImportViewModelTest {
     assertEquals(preferences, call.preferences)
   }
 
+  /** An import that saved events creates the signal that lets the UI offer the reminders. */
+  @Test
+  fun importSchedule_createsTheSavedSignal() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertTrue(savedSignal.pending.value)
+  }
+
+  /** An import that fails saved nothing, so it creates no signal. */
+  @Test
+  fun importSchedule_failedImport_createsNoSavedSignal() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream("nope".toByteArray()) }
+
+    awaitSettled()
+    assertFalse(savedSignal.pending.value)
+  }
+
   /** A re-import that drops an event cancels that event's notifications. */
   @Test
   fun importSchedule_cancelsTheNotificationsOfPrunedEvents() = runTest {
@@ -412,6 +432,7 @@ class ScheduleImportViewModelTest {
           subjects,
           preferences,
           scheduler,
+          savedSignal,
       )
 
   private fun factoryWith(subjects: TrackedSubjectRepository) =
