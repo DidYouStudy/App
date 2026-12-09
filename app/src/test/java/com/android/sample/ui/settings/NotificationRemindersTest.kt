@@ -3,10 +3,12 @@ package com.android.sample.ui.settings
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
+import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.ui.notification.NotificationPermission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,7 @@ class NotificationRemindersTest {
 
   private var systemDialogsShown = 0
   private var settingsOpened = 0
+  private var channelSettingsOpened = 0
 
   private val reminders =
       NotificationReminders(
@@ -35,7 +38,19 @@ class NotificationRemindersTest {
           dialogState = mutableStateOf<ReminderDialog?>(null),
           requestPermission = { systemDialogsShown++ },
           openNotificationSettings = { settingsOpened++ },
+          openChannelSettings = { channelSettingsOpened++ },
       )
+
+  /** Switches the "Session reminders" category off in Android's settings. */
+  private fun switchChannelOff() {
+    notificationManager.createNotificationChannel(
+        NotificationChannel(
+            SessionNotificationChannel.ID,
+            "Session reminders",
+            NotificationManager.IMPORTANCE_NONE,
+        )
+    )
+  }
 
   /** While the system can still ask, turning on shows its dialog and no dialog of the app. */
   @Test
@@ -75,6 +90,34 @@ class NotificationRemindersTest {
     assertEquals(0, systemDialogsShown)
   }
 
+  /** Notifications are allowed but the category is off: the dialog leads to its own page. */
+  @Test
+  @Config(sdk = [33])
+  fun turningOnOpensTheCategoryDialogWhenOnlyTheCategoryIsOff() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    switchChannelOff()
+
+    reminders.onSwitchChange(true)
+
+    assertEquals(ReminderDialog.CHANNEL_OFF, reminders.dialog)
+    assertEquals(0, systemDialogsShown)
+  }
+
+  /** Confirming the category dialog opens the category page, not the app's page. */
+  @Test
+  @Config(sdk = [33])
+  fun confirmingTheCategoryDialogOpensTheCategoryPage() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    switchChannelOff()
+    reminders.onSwitchChange(true)
+
+    reminders.confirmDialog()
+
+    assertNull(reminders.dialog)
+    assertEquals(1, channelSettingsOpened)
+    assertEquals(0, settingsOpened)
+  }
+
   /** The app cannot revoke the permission, so turning off leads to Android's settings. */
   @Test
   @Config(sdk = [33])
@@ -97,6 +140,7 @@ class NotificationRemindersTest {
 
     assertNull(reminders.dialog)
     assertEquals(1, settingsOpened)
+    assertEquals(0, channelSettingsOpened)
   }
 
   /** Dismissing a dialog closes it and leaves Android's settings alone. */

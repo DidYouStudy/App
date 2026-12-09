@@ -3,6 +3,8 @@ package com.android.sample.ui.settings
 
 import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
@@ -753,6 +755,37 @@ class SettingsScreenAppSettingsTest {
     assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
     assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertDoesNotExist()
+  }
+
+  /**
+   * With only the "Session reminders" category off, the dialog leads to the page of the category.
+   */
+  @Test
+  fun tappingTheSwitchWhileTheCategoryIsOffOpensTheCategoryPage() {
+    setNotificationsAllowed(true)
+    val notificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    notificationManager.createNotificationChannel(
+        NotificationChannel(
+            SessionNotificationChannel.ID,
+            "Session reminders",
+            NotificationManager.IMPORTANCE_NONE,
+        )
+    )
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).performClick()
+    composeTestRule
+        .onNodeWithText(str(R.string.settings_reminders_channel_title))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG_CONFIRM_BUTTON)
+        .performClick()
+
+    val intent = shadowOf(composeTestRule.activity).nextStartedActivity
+    assertNotNull(intent)
+    assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
+    assertEquals(SessionNotificationChannel.ID, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
   }
 
   /** Cancelling a dialog closes it and opens nothing. */

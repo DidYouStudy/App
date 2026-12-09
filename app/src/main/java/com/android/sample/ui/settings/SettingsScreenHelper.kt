@@ -399,6 +399,12 @@ internal fun ReminderSettingsDialog(
                 R.string.settings_reminders_open_message,
                 R.string.settings_reminders_open_confirm,
             )
+        ReminderDialog.CHANNEL_OFF ->
+            Triple(
+                R.string.settings_reminders_channel_title,
+                R.string.settings_reminders_channel_message,
+                R.string.settings_reminders_channel_confirm,
+            )
         ReminderDialog.TURN_OFF ->
             Triple(
                 R.string.settings_reminders_off_title,

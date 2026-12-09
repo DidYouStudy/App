@@ -207,6 +207,9 @@
     <string name="settings_reminders_open_title">Notifications are off</string>
     <string name="settings_reminders_open_message">To get session reminders, allow notifications for this app in Android settings.</string>
     <string name="settings_reminders_open_confirm">Open notification settings</string>
+    <string name="settings_reminders_channel_title">Session reminders are off</string>
+    <string name="settings_reminders_channel_message">Switch on “Session reminders” in Android settings to get them. You can also choose their sound and vibration there.</string>
+    <string name="settings_reminders_channel_confirm">Open Session reminders settings</string>
     <string name="settings_reminders_off_title">Turn off reminders</string>
     <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
     <string name="settings_reminders_off_confirm">Turn off in Android settings</string>

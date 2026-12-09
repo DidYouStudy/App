@@ -22,6 +22,11 @@ enum class ReminderDialog {
   OPEN_SETTINGS,
   /** Only Android's settings can turn the notifications off. */
   TURN_OFF,
+  /**
+   * Notifications are allowed for the app, but the user switched off the "Session reminders"
+   * category in Android's settings: send the user to the page of that category.
+   */
+  CHANNEL_OFF,
 }
 
 /**
@@ -37,6 +42,8 @@ enum class ReminderDialog {
  * @param dialogState Holds [dialog].
  * @param requestPermission Shows the system's permission dialog.
  * @param openNotificationSettings Opens the notification page of this app in Android's settings.
+ * @param openChannelSettings Opens the page of the "Session reminders" category in Android's
+ *   settings.
  */
 class NotificationReminders(
     private val permission: NotificationPermission,
@@ -44,6 +51,7 @@ class NotificationReminders(
     private val dialogState: MutableState<ReminderDialog?>,
     private val requestPermission: () -> Unit,
     private val openNotificationSettings: () -> Unit,
+    private val openChannelSettings: () -> Unit,
 ) {
   /** Whether the device allows this app's notifications, as of the last [refresh]. */
   val allowed: Boolean by allowedState
@@ -59,8 +67,9 @@ class NotificationReminders(
 
   /**
    * Handles a tap on the switch. Turning it on shows the system dialog while the system can still
-   * ask, else the dialog that leads to Android's settings. Turning it off always leads there, as
-   * the app cannot revoke the permission itself.
+   * ask, else the dialog that leads to Android's settings: the page of the "Session reminders"
+   * category when only that category is off, the page of the app otherwise. Turning it off always
+   * leads to the app's page, as the app cannot revoke the permission itself.
    *
    * @param turnOn Whether the user wants the reminders on.
    */
@@ -71,14 +80,19 @@ class NotificationReminders(
         permission.markAsked()
         requestPermission()
       }
+      permission.isAppAllowed() -> dialog = ReminderDialog.CHANNEL_OFF
       else -> dialog = ReminderDialog.OPEN_SETTINGS
     }
   }
 
-  /** Closes the dialog and opens the app's notification page in Android's settings. */
+  /**
+   * Closes the dialog and opens the matching page in Android's settings: the "Session reminders"
+   * category for [ReminderDialog.CHANNEL_OFF], the app's notifications otherwise.
+   */
   fun confirmDialog() {
+    val closed = dialog
     dialog = null
-    openNotificationSettings()
+    if (closed == ReminderDialog.CHANNEL_OFF) openChannelSettings() else openNotificationSettings()
   }
 
   /** Closes the dialog without doing anything. */
@@ -116,6 +130,7 @@ fun rememberNotificationReminders(): NotificationReminders {
               }
             },
             openNotificationSettings = { openAppNotificationSettings(context) },
+            openChannelSettings = { openChannelNotificationSettings(context) },
         )
       }
 
