@@ -19,9 +19,9 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
-import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
+import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.lookupDisplayProfile
