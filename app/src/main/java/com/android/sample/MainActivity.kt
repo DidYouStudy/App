@@ -55,7 +55,6 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.eventKindArgument
-import com.android.sample.ui.notification.SessionNotificationInstaller
 import com.android.sample.ui.preferences.PreferencesScreen
 import com.android.sample.ui.preferences.rememberScheduleImportLauncher
 import com.android.sample.ui.profile.LocalProfileButtonState
@@ -71,8 +70,6 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    // Notification channels and the scheduler the ViewModels use; safe to run on every start.
-    SessionNotificationInstaller.install(applicationContext)
     setContent {
       // The chosen theme mode is read here, at the root, so that changing it in Settings restyles
       // the whole app immediately.
