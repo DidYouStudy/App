@@ -71,6 +71,7 @@
     <string name="dashboard_error_pause_recording">Could not pause tracking time. Please try again.</string>
     <string name="dashboard_error_end_event">Could not end the event. Please try again.</string>
     <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
+    <string name="dashboard_error_start_event_now">Could not start the event early. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
     <string name="dashboard_break_time">Break time!</string>
     <string name="dashboard_time_to_focus">Time to focus!</string>

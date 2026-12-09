@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -299,6 +300,7 @@ private fun DashboardActionError.toMessageRes(): Int =
       DashboardActionError.PAUSE_RECORDING_FAILED -> R.string.dashboard_error_pause_recording
       DashboardActionError.END_EVENT_FAILED -> R.string.dashboard_error_end_event
       DashboardActionError.SAVE_TASKS_FAILED -> R.string.dashboard_error_save_tasks
+      DashboardActionError.START_EVENT_NOW_FAILED -> R.string.dashboard_error_start_event_now
     }
 
 /** Previews the dashboard screen with sessions, weekly statistics and a tracked subject. */

@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -117,6 +118,7 @@ data class DashboardSession(
     val isClickable: Boolean = true,
     val participantCount: Int? = null,
     val eventKind: EventKind = EventKind.PERSONAL,
+    val canStartNow: Boolean = false,
 ) {
   /** Formatted time range displayed as "start_time - end_time". */
   val timeRange: String

@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import com.android.sample.model.auth.AuthRepository
@@ -31,6 +32,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.FlowCollector
@@ -53,6 +55,7 @@ import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -100,6 +103,7 @@ class DashboardViewModelTest {
       ticks: kotlinx.coroutines.flow.Flow<Unit> = MutableSharedFlow(),
       trackedSubjectRepo: TrackedSubjectRepository? = null,
       studyLogRepo: StudyLogRepository? = null,
+      eventsRepo: EventsRepository? = null,
       profileRepo: ProfileRepository? = FakeProfileRepository(),
   ): DashboardViewModel =
       DashboardViewModel(
@@ -110,6 +114,7 @@ class DashboardViewModelTest {
           minuteTicks = ticks,
           trackedSubjectRepository = trackedSubjectRepo,
           studyLogRepository = studyLogRepo,
+          eventsRepository = eventsRepo,
           profileRepository = profileRepo,
       )
 
@@ -691,6 +696,342 @@ class DashboardViewModelTest {
     authRepository.currentUser.value = null
     testScheduler.advanceUntilIdle()
     assertNull(viewModel.uiState.value.participantsSheet)
+  }
+
+  @Test
+  fun canStartNowIsTrueOnlyForUpcomingPersonalEventsOfAnyType() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant() // 2026-10-28T12:00:00Z
+
+    val pastEvent =
+        PersonalEvent(
+            id = "past",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Past",
+                    startsAt = now.minus(Duration.ofHours(2)),
+                    endsAt = now.minus(Duration.ofHours(1)),
+                ),
+            createdAt = now.minus(Duration.ofHours(3)),
+        )
+    val runningEvent =
+        PersonalEvent(
+            id = "running",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Running",
+                    startsAt = now.minus(Duration.ofMinutes(30)),
+                    endsAt = now.plus(Duration.ofMinutes(30)),
+                ),
+            createdAt = now.minus(Duration.ofHours(1)),
+        )
+    val exactStartEvent =
+        PersonalEvent(
+            id = "exact",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Exact",
+                    startsAt = now,
+                    endsAt = now.plus(Duration.ofHours(1)),
+                ),
+            createdAt = now.minus(Duration.ofHours(1)),
+        )
+    eventsRepository.saveEvent(pastEvent)
+    eventsRepository.saveEvent(runningEvent)
+    eventsRepository.saveEvent(exactStartEvent)
+
+    EventType.entries.forEachIndexed { idx, type ->
+      val start = now.plus(Duration.ofMinutes(15L + idx * 10L))
+      eventsRepository.saveEvent(
+          PersonalEvent(
+              id = "upcoming_$idx",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = type,
+                      subject = if (type == EventType.OTHER) null else "Sub $idx",
+                      startsAt = start,
+                      endsAt = start.plus(Duration.ofMinutes(45)),
+                  ),
+              createdAt = now,
+          )
+      )
+    }
+
+    groupSessionsRepository.saveSession(
+        "alice",
+        GroupSession(
+            id = "grp_upcoming",
+            createdBy = "alice",
+            memberIds = listOf("alice"),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Group",
+                    startsAt = now.plus(Duration.ofHours(2)),
+                    endsAt = now.plus(Duration.ofHours(3)),
+                ),
+            createdAt = now,
+        ),
+    )
+
+    val viewModel = createViewModel()
+    val sessionsById = viewModel.uiState.value.sessions.associateBy { it.id }
+
+    assertFalse(sessionsById.getValue("past").canStartNow)
+    assertFalse(sessionsById.getValue("running").canStartNow)
+    assertFalse(sessionsById.getValue("exact").canStartNow)
+    assertFalse(sessionsById.getValue("grp_upcoming").canStartNow)
+    EventType.entries.indices.forEach { idx ->
+      assertTrue(
+          "Expected upcoming personal event #$idx to allow Start now",
+          sessionsById.getValue("upcoming_$idx").canStartNow,
+      )
+    }
+  }
+
+  @Test
+  fun minuteTickRefreshesCanStartNowWhenUpcomingEventStarts() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    var currentInstant = Instant.parse("2026-10-28T12:00:00Z")
+    val mutableClock =
+        object : Clock() {
+          override fun getZone(): ZoneId = this@DashboardViewModelTest.zone
+
+          override fun withZone(zone: ZoneId): Clock = this
+
+          override fun instant(): Instant = currentInstant
+        }
+    val ticks = MutableSharedFlow<Unit>()
+    val scheduleUseCase =
+        GetUserScheduleUseCase(
+            eventsRepository = eventsRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = mutableClock,
+        )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            id = "evt_soon",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = Instant.parse("2026-10-28T12:01:00Z"),
+                    endsAt = Instant.parse("2026-10-28T13:01:00Z"),
+                ),
+            createdAt = currentInstant,
+        )
+    )
+
+    val viewModel =
+        createViewModel(
+            scheduleUseCase = scheduleUseCase,
+            clockToUse = mutableClock,
+            ticks = ticks,
+        )
+    assertTrue(viewModel.uiState.value.sessions.single().canStartNow)
+
+    currentInstant = Instant.parse("2026-10-28T12:01:00Z")
+    ticks.emit(Unit)
+
+    assertFalse(viewModel.uiState.value.sessions.single().canStartNow)
+  }
+
+  @Test
+  fun startEventNowShiftsStartAndEndPreservingDurationFieldsAndDoesNotStartStudyLog() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant()
+    val originalStart = now.plus(Duration.ofHours(2))
+    val originalEnd = originalStart.plus(Duration.ofMinutes(90))
+    val tasks = listOf(EventTask("Read chapter 1"), EventTask("Solve ex 2", completedAt = now))
+    val event =
+        PersonalEvent(
+            id = "evt_shift",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.EXERCISE_SESSION,
+                    subject = "Algorithms",
+                    startsAt = originalStart,
+                    endsAt = originalEnd,
+                    location = "BC 01",
+                    description = "Bring notes",
+                ),
+            tasks = tasks,
+            importKey = "ics-123",
+            createdAt = now.minus(Duration.ofDays(1)),
+            updatedAt = now.minus(Duration.ofHours(3)),
+        )
+    eventsRepository.saveEvent(event)
+
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.success(emptyList())))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    assertTrue(viewModel.uiState.value.sessions.single().canStartNow)
+    assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
+
+    viewModel.startEventNow("evt_shift")
+
+    val saved = eventsRepository.getEvent("alice", "evt_shift").getOrThrow()
+    assertEquals(now, saved.details.startsAt)
+    assertEquals(now.plus(Duration.ofMinutes(90)), saved.details.endsAt)
+    assertEquals(now, saved.updatedAt)
+    assertEquals(event.details.subject, saved.details.subject)
+    assertEquals(event.details.type, saved.details.type)
+    assertEquals(event.details.location, saved.details.location)
+    assertEquals(event.details.description, saved.details.description)
+    assertEquals(event.tasks, saved.tasks)
+    assertEquals(event.importKey, saved.importKey)
+    assertEquals(event.createdAt, saved.createdAt)
+
+    assertFalse(viewModel.uiState.value.sessions.single().canStartNow)
+    assertEquals(listOf("evt_shift"), viewModel.uiState.value.currentSessions.map { it.session.id })
+    assertNull(viewModel.uiState.value.actionError)
+    verify(mockStudyLogRepo, never()).startInterval(any(), any(), any())
+  }
+
+  @Test
+  fun startEventNowIgnoresNonPersonalAlreadyStartedUnknownAndSignedOut() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant()
+    val startedEvent =
+        PersonalEvent(
+            id = "started",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Started",
+                    startsAt = now.minus(Duration.ofMinutes(10)),
+                    endsAt = now.plus(Duration.ofMinutes(50)),
+                ),
+            createdAt = now.minus(Duration.ofHours(1)),
+        )
+    eventsRepository.saveEvent(startedEvent)
+    groupSessionsRepository.saveSession(
+        "alice",
+        GroupSession(
+            id = "grp_1",
+            createdBy = "alice",
+            memberIds = listOf("alice"),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Group",
+                    startsAt = now.plus(Duration.ofHours(1)),
+                    endsAt = now.plus(Duration.ofHours(2)),
+                ),
+            createdAt = now,
+        ),
+    )
+
+    val spyEventsRepo = mock<EventsRepository>()
+    whenever(spyEventsRepo.observeEvents(any(), any(), any())).thenAnswer {
+      eventsRepository.observeEvents(it.getArgument(0), it.getArgument(1), it.getArgument(2))
+    }
+    val viewModel = createViewModel(eventsRepo = spyEventsRepo)
+
+    viewModel.startEventNow("unknown")
+    viewModel.startEventNow("grp_1")
+    viewModel.startEventNow("started")
+
+    authRepository.currentUser.value = null
+    viewModel.startEventNow("started")
+
+    verify(spyEventsRepo, never()).saveEvent(any())
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  @Test
+  fun startEventNowFailureSetsActionErrorAndAllowsRetry() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant()
+    val event =
+        PersonalEvent(
+            id = "evt_fail",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.COURSE,
+                    subject = "Networks",
+                    startsAt = now.plus(Duration.ofHours(1)),
+                    endsAt = now.plus(Duration.ofHours(2)),
+                ),
+            createdAt = now,
+        )
+    eventsRepository.saveEvent(event)
+
+    val mockEventsRepo = mock<EventsRepository>()
+    whenever(mockEventsRepo.observeEvents(any(), any(), any())).thenAnswer {
+      eventsRepository.observeEvents(it.getArgument(0), it.getArgument(1), it.getArgument(2))
+    }
+    whenever(mockEventsRepo.saveEvent(any()))
+        .thenReturn(Result.failure(RuntimeException("save failed")))
+
+    val viewModel = createViewModel(eventsRepo = mockEventsRepo)
+    viewModel.startEventNow("evt_fail")
+
+    assertEquals(DashboardActionError.START_EVENT_NOW_FAILED, viewModel.uiState.value.actionError)
+
+    viewModel.clearActionError()
+    whenever(mockEventsRepo.saveEvent(any())).thenReturn(Result.success(Unit))
+    viewModel.startEventNow("evt_fail")
+
+    assertNull(viewModel.uiState.value.actionError)
+    verify(mockEventsRepo, times(2)).saveEvent(any())
+  }
+
+  @Test
+  fun startEventNowIgnoresDoubleTapWhileSaveInFlight() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant()
+    val event =
+        PersonalEvent(
+            id = "evt_inflight",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.LAB,
+                    subject = "SwEnt",
+                    startsAt = now.plus(Duration.ofHours(1)),
+                    endsAt = now.plus(Duration.ofHours(2)),
+                ),
+            createdAt = now,
+        )
+    eventsRepository.saveEvent(event)
+
+    val firstSave = CompletableDeferred<Result<Unit>>()
+    var saveCount = 0
+    val controlledEventsRepo =
+        object : EventsRepository by eventsRepository {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> {
+            saveCount++
+            return if (saveCount == 1) firstSave.await() else Result.success(Unit)
+          }
+        }
+
+    val viewModel = createViewModel(eventsRepo = controlledEventsRepo)
+    viewModel.startEventNow("evt_inflight")
+    viewModel.startEventNow("evt_inflight")
+
+    assertEquals(1, saveCount)
+
+    firstSave.complete(Result.failure(RuntimeException("transient")))
+    assertEquals(DashboardActionError.START_EVENT_NOW_FAILED, viewModel.uiState.value.actionError)
+
+    viewModel.clearActionError()
+    viewModel.startEventNow("evt_inflight")
+    assertEquals(2, saveCount)
+    assertNull(viewModel.uiState.value.actionError)
   }
 
   @Test

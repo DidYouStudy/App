@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.compose.runtime.Composable
@@ -134,6 +135,7 @@ enum class DashboardActionError {
   PAUSE_RECORDING_FAILED,
   END_EVENT_FAILED,
   SAVE_TASKS_FAILED,
+  START_EVENT_NOW_FAILED,
 }
 
 /**
@@ -320,6 +322,35 @@ class DashboardViewModel(
     }
   }
 
+  /**
+   * Shifts an upcoming personal event's planned start and end times so it begins immediately while
+   * preserving its original duration. Does not start focus time tracking.
+   */
+  fun startEventNow(eventId: String) {
+    if (observedStudentId == null) return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val now = clock.instant()
+    if (!event.details.startsAt.isAfter(now)) return
+    if (!inFlightStartNows.add(eventId)) return
+
+    val duration = JavaDuration.between(event.details.startsAt, event.details.endsAt)
+    val updatedEvent =
+        event.copy(
+            details = event.details.copy(startsAt = now, endsAt = now.plus(duration)),
+            updatedAt = now,
+        )
+    viewModelScope.launch {
+      try {
+        val result = eventsRepository.saveEvent(updatedEvent)
+        if (result.isFailure) {
+          _uiState.update { it.copy(actionError = DashboardActionError.START_EVENT_NOW_FAILED) }
+        }
+      } finally {
+        inFlightStartNows.remove(eventId)
+      }
+    }
+  }
+
   /** Ends the event with [eventId], closing any running interval and saving the task snapshot. */
   fun endEvent(eventId: String) {
     val studentId = observedStudentId ?: return
@@ -465,6 +496,7 @@ class DashboardViewModel(
   }
 
   private val inFlightAutoCloses = mutableSetOf<String>()
+  private val inFlightStartNows = mutableSetOf<String>()
   private var preferencesJob: Job? = null
   private var decisionsJob: Job? = null
   private var scheduleJob: Job? = null
@@ -775,12 +807,18 @@ class DashboardViewModel(
         isClickable = true,
         participantCount = (event as? GroupSession)?.memberIds?.size,
         eventKind = if (event is GroupSession) EventKind.GROUP_SESSION else EventKind.PERSONAL,
+        canStartNow = event is PersonalEvent && event.details.startsAt.isAfter(clock.instant()),
     )
   }
 
-  /** Recomputes the current-session projection from the retained event list. */
+  /** Recomputes the session and current-session projections from the retained event list. */
   private fun updateCurrentSessions() {
-    _uiState.update { it.copy(currentSessions = currentSessions(latestEvents)) }
+    _uiState.update {
+      it.copy(
+          sessions = latestEvents.map(::toDashboardSession),
+          currentSessions = currentSessions(latestEvents),
+      )
+    }
   }
 
   /** Auto-closes running logs whose plannedEnd + 2h has passed. */
