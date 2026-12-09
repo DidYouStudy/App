@@ -23,7 +23,6 @@ class InMemoryAppSettingsRepositoryTest {
     val initial =
         AppSettings(
             themeMode = ThemeMode.DARK,
-            notificationsEnabled = false,
             reminderLeadMinutes = 15,
         )
 
@@ -37,15 +36,6 @@ class InMemoryAppSettingsRepositoryTest {
     repository.setThemeMode(ThemeMode.LIGHT)
 
     assertEquals(AppSettings(themeMode = ThemeMode.LIGHT), repository.settings.value)
-  }
-
-  @Test
-  fun setNotificationsEnabledUpdatesOnlyTheReminderSwitch() {
-    val repository = InMemoryAppSettingsRepository()
-
-    repository.setNotificationsEnabled(false)
-
-    assertEquals(AppSettings(notificationsEnabled = false), repository.settings.value)
   }
 
   @Test

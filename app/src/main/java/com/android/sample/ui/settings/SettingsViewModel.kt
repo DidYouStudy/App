@@ -182,10 +182,6 @@ class SettingsViewModel(
   /** Saves the appearance chosen by the user; the whole app follows it immediately. */
   fun onThemeModeChange(mode: ThemeMode) = appSettingsRepository.setThemeMode(mode)
 
-  /** Saves whether study-session reminders are turned on. */
-  fun onNotificationsEnabledChange(enabled: Boolean) =
-      appSettingsRepository.setNotificationsEnabled(enabled)
-
   /**
    * Saves how many minutes before a session the reminder is due.
    *

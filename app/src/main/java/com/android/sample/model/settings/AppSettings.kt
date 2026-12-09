@@ -25,13 +25,11 @@ enum class ThemeMode {
  * shared between devices.
  *
  * @property themeMode Appearance chosen by the user.
- * @property notificationsEnabled Whether study-session reminders are turned on.
  * @property reminderLeadMinutes How many minutes before a session starts the reminder is due; 0
  *   means at the start.
  */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val notificationsEnabled: Boolean = true,
     val reminderLeadMinutes: Int = DEFAULT_REMINDER_LEAD_MINUTES,
 ) {
   companion object {

@@ -13,7 +13,6 @@ class AppSettingsTest {
     val settings = AppSettings()
 
     assertEquals(ThemeMode.SYSTEM, settings.themeMode)
-    assertEquals(true, settings.notificationsEnabled)
     assertEquals(10, settings.reminderLeadMinutes)
   }
 

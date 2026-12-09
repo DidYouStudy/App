@@ -78,7 +78,6 @@ class SettingsViewModelAppSettingsTest {
     val stored =
         AppSettings(
             themeMode = ThemeMode.DARK,
-            notificationsEnabled = false,
             reminderLeadMinutes = 15,
         )
 
@@ -123,16 +122,6 @@ class SettingsViewModelAppSettingsTest {
 
     assertEquals(ThemeMode.DARK, repository.settings.value.themeMode)
     assertEquals(ThemeMode.DARK, viewModel.uiState.value.appSettings.themeMode)
-  }
-
-  @Test
-  fun onNotificationsEnabledChangeSavesTheSwitchAndUpdatesTheState() {
-    val viewModel = createViewModel()
-
-    viewModel.onNotificationsEnabledChange(false)
-
-    assertFalse(repository.settings.value.notificationsEnabled)
-    assertFalse(viewModel.uiState.value.appSettings.notificationsEnabled)
   }
 
   @Test

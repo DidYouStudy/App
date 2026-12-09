@@ -15,9 +15,6 @@ interface AppSettingsRepository {
   /** Saves the chosen appearance. */
   fun setThemeMode(mode: ThemeMode)
 
-  /** Saves whether study-session reminders are turned on. */
-  fun setNotificationsEnabled(enabled: Boolean)
-
   /**
    * Saves how many minutes before a session the reminder is due. Negative values are saved as 0.
    *

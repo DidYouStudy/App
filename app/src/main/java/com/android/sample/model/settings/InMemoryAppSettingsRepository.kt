@@ -21,10 +21,6 @@ class InMemoryAppSettingsRepository(initial: AppSettings = AppSettings()) : AppS
 
   override fun setThemeMode(mode: ThemeMode) = _settings.update { it.copy(themeMode = mode) }
 
-  override fun setNotificationsEnabled(enabled: Boolean) = _settings.update {
-    it.copy(notificationsEnabled = enabled)
-  }
-
   override fun setReminderLeadMinutes(minutes: Int) = _settings.update {
     it.copy(reminderLeadMinutes = minutes.coerceAtLeast(0))
   }

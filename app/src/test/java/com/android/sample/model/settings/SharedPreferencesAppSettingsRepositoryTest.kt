@@ -51,13 +51,6 @@ class SharedPreferencesAppSettingsRepositoryTest {
   }
 
   @Test
-  fun setNotificationsEnabledUpdatesTheFlow() {
-    repository.setNotificationsEnabled(false)
-
-    assertEquals(AppSettings(notificationsEnabled = false), repository.settings.value)
-  }
-
-  @Test
   fun setReminderLeadMinutesUpdatesTheFlow() {
     repository.setReminderLeadMinutes(0)
 
@@ -71,14 +64,14 @@ class SharedPreferencesAppSettingsRepositoryTest {
         launch(UnconfinedTestDispatcher(testScheduler)) { repository.settings.toList(emitted) }
 
     repository.setThemeMode(ThemeMode.LIGHT)
-    repository.setNotificationsEnabled(false)
+    repository.setReminderLeadMinutes(15)
     job.cancel()
 
     assertEquals(
         listOf(
             AppSettings(),
             AppSettings(themeMode = ThemeMode.LIGHT),
-            AppSettings(themeMode = ThemeMode.LIGHT, notificationsEnabled = false),
+            AppSettings(themeMode = ThemeMode.LIGHT, reminderLeadMinutes = 15),
         ),
         emitted,
     )
@@ -93,12 +86,10 @@ class SharedPreferencesAppSettingsRepositoryTest {
     val expected =
         AppSettings(
             themeMode = ThemeMode.DARK,
-            notificationsEnabled = false,
             reminderLeadMinutes = 15,
         )
 
     repository.setThemeMode(expected.themeMode)
-    repository.setNotificationsEnabled(expected.notificationsEnabled)
     repository.setReminderLeadMinutes(expected.reminderLeadMinutes)
 
     val restarted = SharedPreferencesAppSettingsRepository(context, prefsName = PREFS_NAME)
