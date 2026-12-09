@@ -1,7 +1,10 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sessioncomment
 
+import com.android.sample.model.studylog.StudyLogLimits
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Unit tests for the pure helpers of the Session comment screen. */
@@ -27,5 +30,13 @@ class SessionCommentScreenHelperTest {
   fun focusDurationParts_atTheHourBoundary_carriesIntoTheNextHour() {
     assertEquals(0L to 59L, focusDurationParts(3599))
     assertEquals(1L to 0L, focusDurationParts(3600))
+  }
+
+  // The counter warns exactly at the limit, not one character before
+  @Test
+  fun isAtCommentLimit_isTrueFromTheLimitOnly() {
+    assertFalse(isAtCommentLimit(0))
+    assertFalse(isAtCommentLimit(StudyLogLimits.COMMENT - 1))
+    assertTrue(isAtCommentLimit(StudyLogLimits.COMMENT))
   }
 }

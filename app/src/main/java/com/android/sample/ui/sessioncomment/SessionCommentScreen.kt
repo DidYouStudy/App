@@ -284,7 +284,12 @@ private fun SessionCommentEditor(
               ),
           modifier = Modifier.testTag(SessionCommentScreenTestTags.COUNTER),
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color =
+              if (isAtCommentLimit(state.draft.length)) {
+                MaterialTheme.colorScheme.error
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+              },
       )
     }
   }
