@@ -80,7 +80,7 @@
     <!-- %1$s: week range such as "26 Oct – 1 Nov" -->
     <string name="subject_stats_week_chip_description">Week of %1$s</string>
     <string name="subject_stats_weeks_label">Weeks</string>
-    <string name="subject_stats_sessions_title">Sessions</string>
+    <string name="subject_stats_sessions_title">Sessions &amp; feedback</string>
     <string name="subject_stats_empty_week">No study sessions this week.</string>
     <string name="subject_stats_load_error">Could not load the statistics of this subject.</string>
     <string name="subject_stats_signed_out">Sign in to see your statistics.</string>
@@ -89,10 +89,12 @@
     <string name="subject_stats_focus_of_planned">%1$s of %2$s</string>
     <!-- %1$d: focus score percentage, %2$s: day of the session, %3$s: actual and planned focus (e.g. 40 min of 50 min) -->
     <string name="subject_stats_ring_description">%2$s: focus score %1$d%%, %3$s</string>
-    <string name="subject_stats_difficulty_title">Overall perceived difficulty</string>
-    <string name="subject_stats_difficulty_placeholder">Not available yet.</string>
-    <string name="subject_stats_feedback_title">Text feedback</string>
-    <string name="subject_stats_feedback_placeholder">No feedback has been generated yet.</string>
+    <string name="subject_stats_feedback_label">Feedback</string>
+    <string name="subject_stats_overview_title">Weekly overview</string>
+    <!-- %1$s: total focus time of the week (e.g. 2 h 4 min) -->
+    <string name="subject_stats_overview_studied">%1$s studied</string>
+    <!-- %1$s: total planned focus time, %2$s: number of sessions (e.g. 3 sessions) -->
+    <string name="subject_stats_overview_planned">%1$s planned · %2$s</string>
     <string name="dashboard_time_to_focus">Time to focus!</string>
     <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
     <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>

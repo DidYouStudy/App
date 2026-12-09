@@ -2,43 +2,50 @@
 package com.android.sample.ui.stats
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.R
@@ -53,6 +60,7 @@ import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.eventColor
+import com.android.sample.ui.theme.label
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -69,16 +77,22 @@ object SubjectStatsDetailTestTags {
   const val WEEK_CHIPS = "subjectStats_weekChips"
   const val EMPTY_WEEK = "subjectStats_emptyWeek"
   const val SESSIONS = "subjectStats_sessions"
-  const val DIFFICULTY = "subjectStats_difficulty"
-  const val DIFFICULTY_VALUE = "subjectStats_difficultyValue"
-  const val FEEDBACK = "subjectStats_feedback"
-  const val FEEDBACK_VALUE = "subjectStats_feedbackValue"
+  const val OVERVIEW = "subjectStats_overview"
+  const val OVERVIEW_PERCENT = "subjectStats_overviewPercent"
+  const val OVERVIEW_STUDIED = "subjectStats_overviewStudied"
+  const val OVERVIEW_PLANNED = "subjectStats_overviewPlanned"
 
   /** Tag of the chip of the week starting on [monday]. */
   fun weekChip(monday: LocalDate) = "subjectStats_weekChip_$monday"
 
-  /** Tag of the focus ring of the session with [eventId]. */
+  /** Tag of the focus ring (top row) of the session with [eventId]. */
   fun sessionRing(eventId: String) = "subjectStats_ring_$eventId"
+
+  /** Tag of the card of the session with [eventId]. */
+  fun sessionCard(eventId: String) = "subjectStats_card_$eventId"
+
+  /** Tag of the feedback text of the session with [eventId]. */
+  fun sessionFeedback(eventId: String) = "subjectStats_feedback_$eventId"
 }
 
 /** Progress of a full ring. */
@@ -125,8 +139,8 @@ fun subjectStatsDetailViewModel(subject: String): SubjectStatsDetailViewModel =
 private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
 
 /**
- * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the focus
- * rings of the selected week, and the perceived difficulty and text feedback sections.
+ * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the
+ * overview of the selected week, and one card per session with its focus ring and its feedback.
  *
  * @param uiState what to show.
  * @param onBackClick called when the user taps the back button.
@@ -134,6 +148,8 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
  * @param onRetry called when the user taps Retry after a load error.
  * @param isOffline whether to show the offline banner under the top bar.
  * @param zoneId time zone used to show the day of each session.
+ * @param sessionFeedback the feedback text of each session by event id; a session without one shows
+ *   no feedback block.
  */
 @Composable
 fun SubjectStatsDetailContent(
@@ -143,6 +159,7 @@ fun SubjectStatsDetailContent(
     onRetry: () -> Unit,
     isOffline: Boolean = false,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    sessionFeedback: Map<String, String> = emptyMap(),
 ) {
   Scaffold(
       topBar = {
@@ -170,21 +187,10 @@ fun SubjectStatsDetailContent(
           ) {
             if (uiState.error != null) ErrorBlock(onRetry)
             WeekChips(uiState.weeks, uiState.selectedWeek, onSelectWeek)
-            SessionsSection(uiState, zoneId)
-            InfoCard(
-                title = stringResource(R.string.subject_stats_difficulty_title),
-                value = uiState.perceivedDifficulty,
-                placeholder = stringResource(R.string.subject_stats_difficulty_placeholder),
-                cardTag = SubjectStatsDetailTestTags.DIFFICULTY,
-                valueTag = SubjectStatsDetailTestTags.DIFFICULTY_VALUE,
-            )
-            InfoCard(
-                title = stringResource(R.string.subject_stats_feedback_title),
-                value = uiState.aiFeedback,
-                placeholder = stringResource(R.string.subject_stats_feedback_placeholder),
-                cardTag = SubjectStatsDetailTestTags.FEEDBACK,
-                valueTag = SubjectStatsDetailTestTags.FEEDBACK_VALUE,
-            )
+            if (uiState.sessions.isNotEmpty() && !uiState.isLoading) {
+              WeeklyOverviewCard(uiState.sessions)
+            }
+            SessionsSection(uiState, zoneId, sessionFeedback)
           }
         }
       },
@@ -272,15 +278,18 @@ private const val DAY_MONTH_PATTERN = "d MMM"
 private const val DAY_WITH_NAME_PATTERN = "EEE d MMM"
 private const val DAYS_TO_SUNDAY = 6L
 
-/** The loading indicator, the empty-week message, or the rings of the selected week. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The loading indicator, the empty-week message, or the session cards of the selected week. */
 @Composable
-private fun SessionsSection(uiState: SubjectStatsDetailUiState, zoneId: ZoneId) {
+private fun SessionsSection(
+    uiState: SubjectStatsDetailUiState,
+    zoneId: ZoneId,
+    sessionFeedback: Map<String, String>,
+) {
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
     Text(
         text = stringResource(R.string.subject_stats_sessions_title),
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
     )
     when {
       uiState.isLoading ->
@@ -297,20 +306,88 @@ private fun SessionsSection(uiState: SubjectStatsDetailUiState, zoneId: ZoneId) 
               modifier = Modifier.testTag(SubjectStatsDetailTestTags.EMPTY_WEEK),
           )
       else ->
-          FlowRow(
+          Column(
               modifier = Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.SESSIONS),
-              horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-              verticalArrangement = Arrangement.spacedBy(Spacing.large),
+              verticalArrangement = Arrangement.spacedBy(Spacing.medium),
           ) {
-            uiState.sessions.forEach { SessionRing(it, zoneId) }
+            uiState.sessions.forEach { SessionCard(it, zoneId, sessionFeedback[it.eventId]) }
           }
     }
   }
 }
 
-/** One session: a ring filled to its focus score, the day, and its actual and planned focus. */
+/**
+ * Overview of the week: a ring of the total actual focus over the total ideal focus, the time
+ * studied, the time planned and the number of sessions.
+ */
 @Composable
-private fun SessionRing(session: SessionFocusStat, zoneId: ZoneId) {
+private fun WeeklyOverviewCard(sessions: List<SessionFocusStat>) {
+  val studied = sessions.fold(Duration.ZERO) { total, it -> total + it.actualFocus }
+  val planned = sessions.fold(Duration.ZERO) { total, it -> total + it.idealFocus }
+  val percent = overviewPercent(studied, planned)
+  val count = sessions.size
+  Card(
+      modifier = Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.OVERVIEW),
+      shape = RoundedCornerShape(Dimens.subjectStatsCardCorner),
+      colors =
+          CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+  ) {
+    Row(
+        modifier = Modifier.padding(Spacing.large),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.large),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FocusRing(
+          percent = percent,
+          color = MaterialTheme.colorScheme.primary,
+          size = Dimens.statsFocusRingSize,
+          stroke = Dimens.statsFocusRingStroke,
+          textStyle = MaterialTheme.typography.titleMedium,
+          textTag = SubjectStatsDetailTestTags.OVERVIEW_PERCENT,
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+        Text(
+            text = stringResource(R.string.subject_stats_overview_title).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.subject_stats_overview_studied,
+                    formatStatDuration(studied),
+                ),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag(SubjectStatsDetailTestTags.OVERVIEW_STUDIED),
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.subject_stats_overview_planned,
+                    formatStatDuration(planned),
+                    pluralStringResource(R.plurals.dashboard_stat_sessions, count, count),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(SubjectStatsDetailTestTags.OVERVIEW_PLANNED),
+        )
+      }
+    }
+  }
+}
+
+/** Percentage of [planned] that was [studied], from 0 to 100, or 0 when nothing was planned. */
+internal fun overviewPercent(studied: Duration, planned: Duration): Int =
+    if (planned.isZero) 0
+    else (studied.toMillis() * FULL_PERCENT.toLong() / planned.toMillis()).toInt().coerceIn(0, 100)
+
+/**
+ * One session: its ring, day, actual and planned focus and event type, then its feedback below a
+ * divider when [feedback] is not blank.
+ */
+@Composable
+private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId, feedback: String?) {
   val locale = LocalConfiguration.current.locales[0]
   val day =
       DateTimeFormatter.ofPattern(DAY_WITH_NAME_PATTERN, locale)
@@ -324,71 +401,107 @@ private fun SessionRing(session: SessionFocusStat, zoneId: ZoneId) {
       )
   val description =
       stringResource(R.string.subject_stats_ring_description, session.focusScorePercent, day, focus)
-  Column(
+  val color = eventColor(session.eventType)
+  OutlinedCard(
       modifier =
-          Modifier.width(Dimens.subjectStatsRingItemWidth)
-              .testTag(SubjectStatsDetailTestTags.sessionRing(session.eventId))
-              .semantics(mergeDescendants = true) { contentDescription = description },
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+          Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.sessionCard(session.eventId)),
+      shape = RoundedCornerShape(Dimens.subjectStatsCardCorner),
+      colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+      border =
+          BorderStroke(Dimens.subjectStatsCardBorder, MaterialTheme.colorScheme.outlineVariant),
   ) {
-    Box(contentAlignment = Alignment.Center) {
-      CircularProgressIndicator(
-          progress = { session.focusScorePercent / FULL_PERCENT },
-          modifier = Modifier.size(Dimens.statsFocusRingSize),
-          color = eventColor(session.eventType),
-          trackColor = MaterialTheme.colorScheme.surfaceVariant,
-          strokeWidth = Dimens.statsFocusRingStroke,
+    Row(
+        modifier =
+            Modifier.padding(Spacing.large)
+                .testTag(SubjectStatsDetailTestTags.sessionRing(session.eventId))
+                .semantics(mergeDescendants = true) { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      FocusRing(
+          percent = session.focusScorePercent,
+          color = color,
+          size = Dimens.subjectStatsSessionRingSize,
+          stroke = Dimens.subjectStatsSessionRingStroke,
+          textStyle = MaterialTheme.typography.labelLarge,
       )
-      Text(
-          text = stringResource(R.string.dashboard_stat_percent, session.focusScorePercent),
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = day,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = focus,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Surface(shape = CircleShape, color = color.copy(alpha = PILL_ALPHA)) {
+        Text(
+            text = session.eventType.label(),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = Spacing.medium, vertical = Spacing.extraSmall),
+        )
+      }
     }
-    Text(text = day, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+    if (!feedback.isNullOrBlank()) {
+      HorizontalDivider(
+          modifier = Modifier.padding(horizontal = Spacing.large),
+          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
+      )
+      Column(
+          modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium),
+          verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+      ) {
+        Text(
+            text = stringResource(R.string.subject_stats_feedback_label).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = feedback,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier =
+                Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
+        )
+      }
+    }
+  }
+}
+
+/** A round progress ring filled to [percent] with the percentage written in its middle. */
+@Composable
+private fun FocusRing(
+    percent: Int,
+    color: Color,
+    size: Dp,
+    stroke: Dp,
+    textStyle: TextStyle,
+    textTag: String? = null,
+) {
+  Box(contentAlignment = Alignment.Center) {
+    CircularProgressIndicator(
+        progress = { percent / FULL_PERCENT },
+        modifier = Modifier.size(size),
+        color = color,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        strokeWidth = stroke,
+        strokeCap = StrokeCap.Round,
+    )
     Text(
-        text = focus,
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text = stringResource(R.string.dashboard_stat_percent, percent),
+        style = textStyle,
+        fontWeight = FontWeight.Bold,
+        modifier = if (textTag == null) Modifier else Modifier.testTag(textTag),
     )
   }
 }
 
-/** A titled card showing [value], or [placeholder] while there is none yet. */
-@Composable
-private fun InfoCard(
-    title: String,
-    value: String?,
-    placeholder: String,
-    cardTag: String,
-    valueTag: String,
-) {
-  Card(
-      modifier = Modifier.fillMaxWidth().testTag(cardTag),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-  ) {
-    Column(
-        modifier = Modifier.padding(Spacing.large),
-        verticalArrangement = Arrangement.spacedBy(Spacing.small),
-    ) {
-      Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-      )
-      Spacer(modifier = Modifier.height(Spacing.extraSmall))
-      Text(
-          text = value ?: placeholder,
-          style = MaterialTheme.typography.bodyLarge,
-          modifier = Modifier.testTag(valueTag),
-      )
-    }
-  }
-}
+private const val PILL_ALPHA = 0.25f
+private const val DIVIDER_ALPHA = 0.6f
 
-/** Sample state for the previews: a week with two sessions and no AI output yet. */
+/** Sample state for the previews: a week with two sessions. */
 private fun previewState(): SubjectStatsDetailUiState {
   val monday = LocalDate.parse("2026-10-26")
   val start = Instant.parse("2026-10-26T08:00:00Z")
@@ -423,6 +536,7 @@ fun SubjectStatsDetailLightPreview() {
         onSelectWeek = {},
         onRetry = {},
         zoneId = ZoneId.of("UTC"),
+        sessionFeedback = mapOf("a" to "Finished the proofs and felt confident."),
     )
   }
 }
@@ -438,6 +552,7 @@ fun SubjectStatsDetailDarkPreview() {
         onSelectWeek = {},
         onRetry = {},
         zoneId = ZoneId.of("UTC"),
+        sessionFeedback = mapOf("a" to "Finished the proofs and felt confident."),
     )
   }
 }

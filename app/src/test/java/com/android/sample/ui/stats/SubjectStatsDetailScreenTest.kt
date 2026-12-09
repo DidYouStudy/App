@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -166,31 +167,64 @@ class SubjectStatsDetailScreenTest {
   }
 
   @Test
-  fun perceivedDifficultyAndFeedbackShowPlaceholdersUntilProvided() {
-    setContent(state())
+  fun weeklyOverviewTotalsTheFocusOfTheWeek() {
+    setContent(state(sessions = listOf(perfect, half)))
 
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.DIFFICULTY_VALUE)
+        .onNodeWithTag(SubjectStatsDetailTestTags.OVERVIEW_STUDIED)
         .performScrollTo()
-        .assertTextEquals(context.getString(R.string.subject_stats_difficulty_placeholder))
+        .assertTextEquals("1 h 15 min studied")
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.FEEDBACK_VALUE)
-        .performScrollTo()
-        .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
+        .onNodeWithTag(SubjectStatsDetailTestTags.OVERVIEW_PLANNED)
+        .assertTextEquals("1 h 40 min planned · 2 sessions")
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.OVERVIEW_PERCENT, useUnmergedTree = true)
+        .assertTextEquals("75%")
   }
 
   @Test
-  fun perceivedDifficultyAndFeedbackShowTheirValuesWhenProvided() {
-    setContent(state(difficulty = "Hard", feedback = "Review chapter 3 first."))
+  fun weeklyOverviewIsHiddenWithoutSessions() {
+    setContent(state(sessions = emptyList()))
+
+    composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.OVERVIEW).assertDoesNotExist()
+  }
+
+  @Test
+  fun overviewPercentIsBoundedAndZeroWithoutPlan() {
+    assertEquals(0, overviewPercent(Duration.ofMinutes(10), Duration.ZERO))
+    assertEquals(50, overviewPercent(Duration.ofMinutes(25), Duration.ofMinutes(50)))
+    assertEquals(100, overviewPercent(Duration.ofMinutes(90), Duration.ofMinutes(50)))
+  }
+
+  @Test
+  fun sessionCardShowsItsEventTypeAndItsFeedbackWhenProvided() {
+    setContent(state(sessions = listOf(perfect)), sessionFeedback = mapOf("perfect" to "Good job."))
 
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.DIFFICULTY_VALUE)
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionCard("perfect"))
         .performScrollTo()
-        .assertTextEquals("Hard")
+        .assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.FEEDBACK_VALUE)
-        .performScrollTo()
-        .assertTextEquals("Review chapter 3 first.")
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .assertTextEquals("Good job.")
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.event_type_study_session))
+        .assertIsDisplayed()
+  }
+
+  @Test
+  fun sessionWithoutFeedbackShowsNoFeedbackBlock() {
+    setContent(
+        state(sessions = listOf(perfect, half)),
+        sessionFeedback = mapOf("perfect" to "  "),
+    )
+
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("half"))
+        .assertDoesNotExist()
   }
 
   @Test
@@ -251,6 +285,7 @@ class SubjectStatsDetailScreenTest {
       onBackClick: () -> Unit = {},
       onSelectWeek: (LocalDate) -> Unit = {},
       onRetry: () -> Unit = {},
+      sessionFeedback: Map<String, String> = emptyMap(),
   ) {
     composeTestRule.setContent {
       SubjectStatsDetailContent(
@@ -258,6 +293,7 @@ class SubjectStatsDetailScreenTest {
           onBackClick = onBackClick,
           onSelectWeek = onSelectWeek,
           onRetry = onRetry,
+          sessionFeedback = sessionFeedback,
           zoneId = ZoneId.of("UTC"),
       )
     }
@@ -281,16 +317,12 @@ class SubjectStatsDetailScreenTest {
       isLoading: Boolean = false,
       isSignedOut: Boolean = false,
       error: SubjectStatsDetailError? = null,
-      difficulty: String? = null,
-      feedback: String? = null,
   ) =
       SubjectStatsDetailUiState(
           subject = "Algebra",
           weeks = weeks,
           selectedWeek = current,
           sessions = sessions,
-          perceivedDifficulty = difficulty,
-          aiFeedback = feedback,
           isLoading = isLoading,
           isSignedOut = isSignedOut,
           error = error,

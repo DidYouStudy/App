@@ -67,7 +67,10 @@ object Dimens {
 
   // Subject statistics detail screen
   /** Width of one session focus ring with its labels. */
-  val subjectStatsRingItemWidth = 104.dp
+  val subjectStatsSessionRingSize = 52.dp
+  val subjectStatsSessionRingStroke = 5.5.dp
+  val subjectStatsCardCorner = 16.dp
+  val subjectStatsCardBorder = 1.dp
 
   // Settings screen
   val settingsHorizontalPadding = 7.dp
