@@ -4,6 +4,9 @@ package com.android.sample.ui.preferences
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.SubjectDecisions
 import com.android.sample.model.subject.TrackedSubjectError
@@ -36,6 +39,10 @@ class ScheduleImportViewModelTest {
   private lateinit var auth: TestAuthRepository
   private lateinit var viewModel: ScheduleImportViewModel
   private lateinit var trackedSubjects: InMemoryTrackedSubjectRepository
+
+  // Shared by the importer and the assertions: a second import must see the first one's events.
+  private val eventsRepository = InMemoryEventsRepository()
+  private val scheduler = FakeSessionNotificationScheduler()
 
   private val validIcs =
       """
@@ -279,6 +286,8 @@ class ScheduleImportViewModelTest {
     awaitSettled()
     assertEquals(ScheduleImportState.Failure, viewModel.state.value)
     assertEquals(0, decisions().decidedCount)
+    assertTrue(scheduler.scheduled.isEmpty())
+    assertTrue(scheduler.cancelledEventIds.isEmpty())
   }
 
   @Test
@@ -340,11 +349,78 @@ class ScheduleImportViewModelTest {
     assertEquals(0, decisions().decidedCount)
   }
 
-  private fun viewModelWith(subjects: TrackedSubjectRepository) =
-      ScheduleImportViewModel(ScheduleImporter(InMemoryEventsRepository()), auth, subjects)
+  /** Imported events get their notifications scheduled, with the user's preferences. */
+  @Test
+  fun importSchedule_schedulesTheImportedEvents() = runTest {
+    val preferences = UserPreferences(userId = "user-1", sessionLengthMinutes = 45)
+    viewModel =
+        viewModelWith(trackedSubjects, FakePreferencesRepository(Result.success(preferences)))
+
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    val call = scheduler.scheduled.single()
+    assertEquals("Algebra", call.event.details.subject)
+    assertEquals(preferences, call.preferences)
+  }
+
+  /** A re-import that drops an event cancels that event's notifications. */
+  @Test
+  fun importSchedule_cancelsTheNotificationsOfPrunedEvents() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+    awaitSettled()
+    val firstId = scheduler.scheduled.single().event.id
+    // The same lecture moved to another day counts as a new event: the old one is pruned.
+    val moved = validIcs.replace("20261015T080000", "20261016T080000")
+
+    viewModel.importSchedule { ByteArrayInputStream(moved.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(listOf(firstId), scheduler.cancelledEventIds)
+    assertEquals(2, scheduler.scheduled.size)
+  }
+
+  /** Unreadable preferences never fail the import: the defaults are used. */
+  @Test
+  fun importSchedule_whenPreferencesAreUnreadable_schedulesWithDefaults() = runTest {
+    val unreadable = FakePreferencesRepository(Result.failure(IllegalStateException("offline")))
+    viewModel = viewModelWith(trackedSubjects, unreadable)
+
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+    assertEquals(UserPreferences(userId = "user-1"), scheduler.scheduled.single().preferences)
+  }
+
+  /** A [PreferencesRepository] whose every read returns [result]; saving always succeeds. */
+  private class FakePreferencesRepository(
+      private val result: Result<UserPreferences?> = Result.success(null)
+  ) : PreferencesRepository {
+    override suspend fun getPreferences(userId: String) = result
+
+    override suspend fun savePreferences(preferences: UserPreferences) = Result.success(Unit)
+  }
+
+  private fun viewModelWith(
+      subjects: TrackedSubjectRepository,
+      preferences: PreferencesRepository = FakePreferencesRepository(),
+  ) =
+      ScheduleImportViewModel(
+          ScheduleImporter(eventsRepository),
+          auth,
+          subjects,
+          preferences,
+          scheduler,
+      )
 
   private fun factoryWith(subjects: TrackedSubjectRepository) =
-      ScheduleImportViewModelFactory(ScheduleImporter(InMemoryEventsRepository()), auth, subjects)
+      ScheduleImportViewModelFactory(
+          ScheduleImporter(eventsRepository),
+          auth,
+          subjects,
+          FakePreferencesRepository(),
+      )
 
   private suspend fun decisions() = trackedSubjects.observeDecisions("user-1").first().getOrThrow()
 
