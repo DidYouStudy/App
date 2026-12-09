@@ -674,4 +674,121 @@ class EventFormContentTest {
         .onNodeWithTag(Tags.TASKS_LIMIT_MESSAGE, useUnmergedTree = true)
         .assertDoesNotExist()
   }
+
+  /**
+   * Tapping the "+" button of the form's add-task field, found by [FormContentTestTags], forwards
+   * the typed task to [TaskActions.onAddTask].
+   */
+  @Test
+  fun eventFormContentPlusButtonForwardsTypedTaskToOnAddTask() {
+    var addedTask = ""
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions =
+              TaskActions(
+                  onAddTask = { addedTask = it },
+                  onToggleTask = {},
+                  onDeleteTask = {},
+              ),
+      )
+    }
+
+    composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).performScrollTo().performTextInput("Task 2")
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsEnabled()
+        .performClick()
+
+    assertEquals("Task 2", addedTask)
+  }
+
+  /** Without typed text the form's "+" button is disabled and never reports a task. */
+  @Test
+  fun eventFormContentPlusButtonIsDisabledAndInertWithoutText() {
+    var invoked = false
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions =
+              TaskActions(
+                  onAddTask = { invoked = true },
+                  onToggleTask = {},
+                  onDeleteTask = {},
+              ),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsNotEnabled()
+        .performClick()
+
+    assertEquals(false, invoked)
+  }
+
+  /** Reaching [StudyLogLimits.MAX_TASKS] also disables the form's "+" button. */
+  @Test
+  fun eventFormContentPlusButtonIsDisabledAtMaxTasks() {
+    val tasks = List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") }
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(tasks = tasks),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions = defaultTaskActions,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+  }
+
+  /** Group sessions have no tasks section, so the "+" button is not part of their form. */
+  @Test
+  fun eventFormContentHasNoPlusButtonForGroupSessions() {
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(eventKind = EventKind.GROUP_SESSION),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .assertDoesNotExist()
+  }
 }
