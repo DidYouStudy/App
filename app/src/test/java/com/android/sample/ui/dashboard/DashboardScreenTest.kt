@@ -24,10 +24,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.connectivity.withSharedConnectivity
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
@@ -48,8 +53,12 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -703,6 +712,106 @@ class DashboardScreenTest {
 
     assertNull(startedEventId)
     composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /**
+   * Opening the Start now dialog, waiting until the event automatically starts, and then tapping OK
+   * dismisses the dialog without saving or overwriting the event's planned times.
+   */
+  @Test
+  fun startNowDialog_waitingUntilEventStartsThenConfirmingNoOpsAndDismisses() {
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    val zone = ZoneId.of("Europe/Zurich")
+    var currentInstant = Instant.parse("2026-10-28T12:00:00Z")
+    val mutableClock =
+        object : Clock() {
+          override fun getZone(): ZoneId = zone
+
+          override fun withZone(zone: ZoneId): Clock = this
+
+          override fun instant(): Instant = currentInstant
+        }
+    val originalStart = Instant.parse("2026-10-28T12:01:00Z")
+    val originalEnd = Instant.parse("2026-10-28T13:01:00Z")
+    runBlocking {
+      eventsRepo.saveEvent(
+          PersonalEvent(
+              id = "evt_wait",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = EventType.STUDY_SESSION,
+                      subject = "Algorithms",
+                      startsAt = originalStart,
+                      endsAt = originalEnd,
+                  ),
+              createdAt = currentInstant,
+          )
+      )
+    }
+
+    var saveCount = 0
+    val trackingEventsRepo =
+        object : EventsRepository by eventsRepo {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> {
+            saveCount++
+            return eventsRepo.saveEvent(event)
+          }
+        }
+    val ticks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule =
+                GetUserScheduleUseCase(
+                    eventsRepository = trackingEventsRepo,
+                    groupSessionsRepository = groupRepo,
+                    clock = mutableClock,
+                ),
+            preferencesRepository = FakePreferencesRepository(),
+            clock = mutableClock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = InMemoryTrackedSubjectRepository(),
+            studyLogRepository = InMemoryStudyLogRepository(),
+            eventsRepository = trackingEventsRepo,
+        )
+
+    composeTestRule.setContent { DashboardScreen(navigationActions = null, viewModel = viewModel) }
+    composeTestRule.waitForIdle()
+
+    // 1. User taps "Start now" while the event is still upcoming -> dialog opens.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+
+    // 2. User waits until the event automatically starts and a minute tick fires.
+    currentInstant = originalStart
+    assertTrue(ticks.tryEmit(Unit))
+    composeTestRule.waitForIdle()
+
+    // Dialog stays open, Start now button is gone behind the scrim, and event is now current.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0))
+        .assertDoesNotExist()
+
+    // 3. User taps "OK" -> dialog closes, saveEvent is NOT called, times stay unchanged.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertIsDisplayed()
+    assertEquals(0, saveCount)
+    val stored = runBlocking { eventsRepo.getEvent("alice", "evt_wait").getOrThrow() }
+    assertEquals(originalStart, stored.details.startsAt)
+    assertEquals(originalEnd, stored.details.endsAt)
+    assertNull(viewModel.uiState.value.actionError)
   }
 
   /** Every DashboardActionError displays its localized message in the snackbar and clears it. */

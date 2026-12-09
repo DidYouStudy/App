@@ -1035,6 +1035,126 @@ class DashboardViewModelTest {
   }
 
   @Test
+  fun startEventNowAtExactStartTimeIsNoOpBeforeAndAfterTick() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    var currentInstant = Instant.parse("2026-10-28T12:00:00Z")
+    val mutableClock =
+        object : Clock() {
+          override fun getZone(): ZoneId = this@DashboardViewModelTest.zone
+
+          override fun withZone(zone: ZoneId): Clock = this
+
+          override fun instant(): Instant = currentInstant
+        }
+    val ticks = MutableSharedFlow<Unit>()
+    val originalStart = Instant.parse("2026-10-28T12:01:00Z")
+    val originalEnd = Instant.parse("2026-10-28T13:01:00Z")
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            id = "evt_exact_race",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = originalStart,
+                    endsAt = originalEnd,
+                ),
+            createdAt = currentInstant,
+        )
+    )
+
+    var saveCount = 0
+    val trackingEventsRepo =
+        object : EventsRepository by eventsRepository {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> {
+            saveCount++
+            return eventsRepository.saveEvent(event)
+          }
+        }
+    val scheduleUseCase =
+        GetUserScheduleUseCase(
+            eventsRepository = trackingEventsRepo,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = mutableClock,
+        )
+    val viewModel =
+        createViewModel(
+            scheduleUseCase = scheduleUseCase,
+            clockToUse = mutableClock,
+            ticks = ticks,
+            eventsRepo = trackingEventsRepo,
+        )
+    assertTrue(viewModel.uiState.value.sessions.single().canStartNow)
+
+    // Clock reaches exact start time before a minute tick fires.
+    currentInstant = originalStart
+    viewModel.startEventNow("evt_exact_race")
+
+    assertEquals(0, saveCount)
+    assertNull(viewModel.uiState.value.actionError)
+    val storedBeforeTick = eventsRepository.getEvent("alice", "evt_exact_race").getOrThrow()
+    assertEquals(originalStart, storedBeforeTick.details.startsAt)
+    assertEquals(originalEnd, storedBeforeTick.details.endsAt)
+
+    // Minute tick fires: event becomes current and Start now hides; another call still no-ops.
+    ticks.emit(Unit)
+    assertFalse(viewModel.uiState.value.sessions.single().canStartNow)
+    assertEquals(
+        listOf("evt_exact_race"),
+        viewModel.uiState.value.currentSessions.map { it.session.id },
+    )
+
+    viewModel.startEventNow("evt_exact_race")
+    assertEquals(0, saveCount)
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  @Test
+  fun startEventNowJustBeforeStartTimeShiftsByFractionWithoutDuplicates() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val justBefore = Instant.parse("2026-10-28T12:00:59.800Z")
+    val fixedClock = Clock.fixed(justBefore, zone)
+    val originalStart = Instant.parse("2026-10-28T12:01:00Z")
+    val originalEnd = Instant.parse("2026-10-28T13:01:00Z")
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            id = "evt_just_before",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Analysis",
+                    startsAt = originalStart,
+                    endsAt = originalEnd,
+                ),
+            createdAt = Instant.parse("2026-10-28T10:00:00Z"),
+        )
+    )
+    val scheduleUseCase =
+        GetUserScheduleUseCase(
+            eventsRepository = eventsRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = fixedClock,
+        )
+    val viewModel = createViewModel(scheduleUseCase = scheduleUseCase, clockToUse = fixedClock)
+    assertTrue(viewModel.uiState.value.sessions.single().canStartNow)
+
+    viewModel.startEventNow("evt_just_before")
+
+    val saved = eventsRepository.getEvent("alice", "evt_just_before").getOrThrow()
+    assertEquals(justBefore, saved.details.startsAt)
+    assertEquals(justBefore.plus(Duration.ofMinutes(60)), saved.details.endsAt)
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+    assertFalse(viewModel.uiState.value.sessions.single().canStartNow)
+    assertEquals(
+        listOf("evt_just_before"),
+        viewModel.uiState.value.currentSessions.map { it.session.id },
+    )
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  @Test
   fun factoryCreatesDashboardViewModel() {
     val factory =
         DashboardViewModelFactory(
