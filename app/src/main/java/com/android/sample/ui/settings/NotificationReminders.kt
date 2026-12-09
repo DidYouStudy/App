@@ -28,6 +28,10 @@ enum class ReminderDialog {
  * The state of the "Session reminders" switch, which has no value of its own: it shows whether the
  * device allows this app's notifications.
  *
+ * It is not in [SettingsViewModel] on purpose, and this respects MVVM: the value is read from the
+ * device, not from the app's data, and the system dialog needs a Context and an activity launcher,
+ * which a ViewModel must not hold.
+ *
  * @param permission Tells what the device allows and whether the system can still ask.
  * @param allowedState Holds [allowed]; also updated when the system dialog is answered.
  * @param dialogState Holds [dialog].
