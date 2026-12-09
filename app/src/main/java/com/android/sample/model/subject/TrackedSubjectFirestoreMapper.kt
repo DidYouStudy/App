@@ -1,15 +1,12 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
-
 /** Maps Firestore document data for tracked subjects. */
 internal object TrackedSubjectFirestoreMapper {
 
-  /**
-   * Top-level field holding one entry per subject, keyed by [SubjectCatalogFirestoreMapper.key].
-   */
+  /** Top-level field holding one entry per subject, keyed by [SubjectKey.of]. */
   private const val FIELD_SUBJECTS = "subjects"
 
   /** Entry field holding the latest display name of the subject. */
@@ -29,7 +26,7 @@ internal object TrackedSubjectFirestoreMapper {
   fun encode(decisions: Map<String, Boolean>): Map<String, Any> {
     val subjectsMap =
         decisions.entries.associate { (spelling, tracked) ->
-          SubjectCatalogFirestoreMapper.key(spelling) to
+          SubjectKey.of(spelling) to
               mapOf(
                   FIELD_SPELLING to spelling.trim(),
                   FIELD_TRACKED to tracked,
@@ -46,11 +43,7 @@ internal object TrackedSubjectFirestoreMapper {
    */
   fun encodePriority(subject: String, priority: SubjectPriority): Map<String, Any> =
       mapOf(
-          FIELD_SUBJECTS to
-              mapOf(
-                  SubjectCatalogFirestoreMapper.key(subject) to
-                      mapOf(FIELD_PRIORITY to priority.value)
-              )
+          FIELD_SUBJECTS to mapOf(SubjectKey.of(subject) to mapOf(FIELD_PRIORITY to priority.value))
       )
 
   /**
@@ -80,7 +73,7 @@ internal object TrackedSubjectFirestoreMapper {
             spelling == null ||
                 tracked == null ||
                 spelling.isBlank() ||
-                key != SubjectCatalogFirestoreMapper.key(spelling)
+                key != SubjectKey.of(spelling)
         ) {
           throw TrackedSubjectException(TrackedSubjectError.INVALID_DATA)
         }
