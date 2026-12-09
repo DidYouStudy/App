@@ -87,7 +87,6 @@ class PreferencesScreenSubjectsTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { saved++ },
           onBack = {},
       )

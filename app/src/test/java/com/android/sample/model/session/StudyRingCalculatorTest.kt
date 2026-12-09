@@ -3,6 +3,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.model.session
 
+import com.android.sample.model.event.EventType
 import com.android.sample.model.studylog.StudyInterval
 import java.time.Duration
 import java.time.Instant
@@ -401,6 +402,26 @@ class StudyRingCalculatorTest {
     assertEquals(Duration.ofMinutes(segmentMinutes), state.segmentRemaining)
     assertEquals(Duration.ofMinutes(sessionMinutes), state.sessionRemaining)
     assertEquals(overtime, state.isOvertime)
+  }
+
+  /** breakSettingsFor returns fixed 45/15 for COURSE and user preferences for all other types. */
+  @Test
+  fun breakSettingsFor_returnsFixedScheduleForCourseAndPreferencesForOthers() {
+    val customFrequency = Duration.ofMinutes(30)
+    val customLength = Duration.ofMinutes(5)
+
+    assertEquals(
+        Duration.ofMinutes(45) to Duration.ofMinutes(15),
+        StudyRingCalculator.breakSettingsFor(EventType.COURSE, customFrequency, customLength),
+    )
+
+    for (type in EventType.entries.filter { it != EventType.COURSE }) {
+      assertEquals(
+          "Non-course $type should use user preferences",
+          customFrequency to customLength,
+          StudyRingCalculator.breakSettingsFor(type, customFrequency, customLength),
+      )
+    }
   }
 
   /** computeSchedule returns ordered study/break segments clipped to the session end. */
