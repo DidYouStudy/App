@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.preferences
 
 object PreferencesScreenTestTags {

@@ -50,6 +50,7 @@ internal fun ScheduleImportHelpDialog(onDismiss: () -> Unit, modifier: Modifier 
         buildAnnotatedString {
           append(text)
           val linkStart = text.indexOf(linkText)
+          // A translation without the %1$s placeholder keeps step 1 clickable but unstyled.
           if (linkStart >= 0) {
             addStyle(
                 style =
@@ -156,6 +157,8 @@ private fun ImportHelpStep(
         text = stringResource(R.string.preferences_import_help_step_number, number),
         style = MaterialTheme.typography.bodyMedium,
     )
+    // The whole step is clickable, not only "isa.epfl.ch", because a LinkAnnotation inside a
+    // dialog never idles under Robolectric, so the link could not be tested.
     val textModifier =
         if (onClick != null) {
           Modifier.clickable(
