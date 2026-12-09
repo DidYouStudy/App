@@ -63,8 +63,13 @@ class NotificationPermission(context: Context) {
   /** Returns whether this Android version has a notification permission to grant. */
   private fun needsPermission(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-  /** Returns whether the user granted the notification permission. */
+  /**
+   * Returns whether the user granted the notification permission. Before Android 13 the permission
+   * does not exist, so there is nothing to grant and this is true. The SDK check is written inline
+   * (not through [needsPermission]) because lint only recognizes a direct `SDK_INT` guard.
+   */
   private fun isPermissionGranted(): Boolean =
-      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-          PackageManager.PERMISSION_GRANTED
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+          ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+              PackageManager.PERMISSION_GRANTED
 }

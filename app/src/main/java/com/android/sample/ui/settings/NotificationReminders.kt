@@ -2,6 +2,7 @@
 package com.android.sample.ui.settings
 
 import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -104,7 +105,12 @@ fun rememberNotificationReminders(): NotificationReminders {
             permission = permission,
             allowedState = allowedState,
             dialogState = dialogState,
-            requestPermission = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+            requestPermission = {
+              // The permission only exists from Android 13; before, there is nothing to ask.
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              }
+            },
             openNotificationSettings = { openAppNotificationSettings(context) },
         )
       }

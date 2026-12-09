@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.android.sample.model.notification.SessionNotificationAlarms
@@ -30,10 +31,12 @@ class SessionNotificationReceiver : BroadcastReceiver() {
 
     // Notifications blocked for the app in the device's settings: it cannot be shown.
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-    // Nor without the notification permission. Lint requires this check before notify().
+    // Nor without the notification permission, which only exists from Android 13 (before, there is
+    // nothing to grant, so the reminder shows). Lint requires this check before notify().
     if (
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
     ) {
       return
     }
