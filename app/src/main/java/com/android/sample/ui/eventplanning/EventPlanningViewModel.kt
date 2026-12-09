@@ -35,6 +35,8 @@ import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
@@ -195,6 +197,8 @@ data class EventPlanningUiState(
  *   [EventPlanningUiState.isOffline], blocks saving and deleting group sessions while offline, and
  *   makes a group session write fail with a clear error if the connection drops while it runs. Null
  *   when connectivity is not tracked: the form then never reports offline.
+ * @param notificationScheduler schedules saved personal events and cancels deleted ones; null uses
+ *   the one of [SessionNotificationSchedulerProvider] at each call.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModel(
@@ -228,6 +232,7 @@ class EventPlanningViewModel(
           ): Result<Unit> = Result.success(Unit)
         },
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(EventPlanningUiState())
   val uiState: StateFlow<EventPlanningUiState> = _uiState.asStateFlow()
@@ -593,6 +598,8 @@ class EventPlanningViewModel(
             }
         result
             .onSuccess {
+              // Group sessions have no notifications.
+              if (kind == EventKind.PERSONAL) scheduler().cancelForEvent(eventId)
               pendingEventId = null
               editingEvent = null
               _uiState.update {
@@ -893,8 +900,24 @@ class EventPlanningViewModel(
               tasks = tasks,
           )
         }
-    return eventsRepository.saveEvent(event)
+    val result = eventsRepository.saveEvent(event)
+    if (result.isSuccess) scheduleNotifications(userId, event)
+    return result
   }
+
+  /**
+   * Schedules the notifications of the saved [event]. Unreadable preferences fall back to the
+   * defaults, so they never fail the save.
+   */
+  private suspend fun scheduleNotifications(userId: String, event: PersonalEvent) {
+    val preferences =
+        preferencesRepository.getPreferences(userId).getOrNull() ?: UserPreferences(userId = userId)
+    scheduler().scheduleForEvent(event, preferences)
+  }
+
+  /** The injected scheduler, or else the shared one. */
+  private fun scheduler(): SessionNotificationScheduler =
+      notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()
 
   /** Saves a [GroupSession], preserving its ID and creation timestamp when [isEditing]. */
   private suspend fun saveGroupSession(
