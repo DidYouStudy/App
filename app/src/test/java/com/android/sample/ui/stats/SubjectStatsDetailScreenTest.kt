@@ -15,17 +15,22 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
+import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.stats.SessionFocusStat
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.studylog.StudyLogTarget
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.NavigationTestTags
 import java.time.Clock
@@ -278,6 +283,29 @@ class SubjectStatsDetailScreenTest {
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionRing("now"))
         .assertDoesNotExist()
+  }
+
+  @Test
+  fun screenCreatesItsViewModelFromTheSharedRepositories() {
+    val auth = TestAuthRepository()
+    AuthRepositoryProvider.setRepository(auth)
+    PreferencesRepositoryProvider.setRepository(NoPreferences)
+    EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    try {
+      composeTestRule.setContent { SubjectStatsDetailScreen(subject = "Algebra", onBackClick = {}) }
+      composeTestRule.waitForIdle()
+
+      // Nobody is signed in, so the screen reaches its signed-out state through the real wiring.
+      composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.SIGNED_OUT).assertIsDisplayed()
+    } finally {
+      AuthRepositoryProvider.setRepository(null)
+      PreferencesRepositoryProvider.setRepository(null)
+      EventsRepositoryProvider.setRepository(null)
+      StudyLogRepositoryProvider.setRepository(null)
+      TrackedSubjectRepositoryProvider.setRepository(null)
+    }
   }
 
   private fun setContent(
