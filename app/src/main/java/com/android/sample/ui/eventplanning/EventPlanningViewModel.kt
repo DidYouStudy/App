@@ -28,7 +28,6 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
@@ -36,11 +35,15 @@ import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectKey
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
@@ -153,6 +156,10 @@ data class EventPlanningUiState(
   val showTasksSection: Boolean
     get() = eventKind == EventKind.PERSONAL
 
+  /** Whether the task checklist has reached [StudyLogLimits.MAX_TASKS] and cannot accept more. */
+  val isTaskLimitReached: Boolean
+    get() = tasks.size >= StudyLogLimits.MAX_TASKS
+
   /** The subject is mandatory for every type except [EventType.OTHER] ("Subject (optional)"). */
   val isSubjectRequired: Boolean
     get() = type != EventType.OTHER
@@ -193,6 +200,8 @@ data class EventPlanningUiState(
  *   [EventPlanningUiState.isOffline], blocks saving and deleting group sessions while offline, and
  *   makes a group session write fail with a clear error if the connection drops while it runs. Null
  *   when connectivity is not tracked: the form then never reports offline.
+ * @param notificationScheduler schedules saved personal events and cancels deleted ones; null uses
+ *   the one of [SessionNotificationSchedulerProvider] at each call.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModel(
@@ -226,6 +235,7 @@ class EventPlanningViewModel(
           ): Result<Unit> = Result.success(Unit)
         },
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(EventPlanningUiState())
   val uiState: StateFlow<EventPlanningUiState> = _uiState.asStateFlow()
@@ -288,9 +298,7 @@ class EventPlanningViewModel(
                   latestSubjectDecisions = decisions
                   val trackedSubjects = decisions?.trackedSubjects.orEmpty()
                   val combined =
-                      (catalogSubjects + trackedSubjects).distinctBy {
-                        SubjectCatalogFirestoreMapper.key(it)
-                      }
+                      (catalogSubjects + trackedSubjects).distinctBy { SubjectKey.of(it) }
                   Result.success(combined)
                 }
               }
@@ -422,15 +430,22 @@ class EventPlanningViewModel(
     )
   }
 
-  /** Replaces the event checklist. Forbidden for group sessions. */
+  /**
+   * Replaces the event checklist, capped at [StudyLogLimits.MAX_TASKS] items. Forbidden for group
+   * sessions.
+   */
   fun setTasks(tasks: List<EventTask>) {
     requirePersonalEvent()
-    updateForm { copy(tasks = tasks) }
+    updateForm { copy(tasks = tasks.take(StudyLogLimits.MAX_TASKS)) }
   }
 
-  /** Appends an open task; blank text is ignored. Forbidden for group sessions. */
+  /**
+   * Appends an open task; blank text or adding past [StudyLogLimits.MAX_TASKS] is ignored.
+   * Forbidden for group sessions.
+   */
   fun addTask(text: String) {
     requirePersonalEvent()
+    if (_uiState.value.isTaskLimitReached) return
     if (text.trim().isEmpty()) return
     val limitedText = applyTextLimit(current = "", newValue = text, limit = EventTextLimits.TASK)
     updateForm { copy(tasks = addTaskItem(tasks, limitedText)) }
@@ -589,6 +604,8 @@ class EventPlanningViewModel(
             }
         result
             .onSuccess {
+              // Group sessions have no notifications.
+              if (kind == EventKind.PERSONAL) scheduler().cancelForEvent(eventId)
               pendingEventId = null
               editingEvent = null
               _uiState.update {
@@ -892,8 +909,24 @@ class EventPlanningViewModel(
               tasks = tasks,
           )
         }
-    return eventsRepository.saveEvent(event)
+    val result = eventsRepository.saveEvent(event)
+    if (result.isSuccess) scheduleNotifications(userId, event)
+    return result
   }
+
+  /**
+   * Schedules the notifications of the saved [event]. Unreadable preferences fall back to the
+   * defaults, so they never fail the save.
+   */
+  private suspend fun scheduleNotifications(userId: String, event: PersonalEvent) {
+    val preferences =
+        preferencesRepository.getPreferences(userId).getOrNull() ?: UserPreferences(userId = userId)
+    scheduler().scheduleForEvent(event, preferences)
+  }
+
+  /** The injected scheduler, or else the shared one. */
+  private fun scheduler(): SessionNotificationScheduler =
+      notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()
 
   /** Saves a [GroupSession], preserving its ID and creation timestamp when [isEditing]. */
   private suspend fun saveGroupSession(

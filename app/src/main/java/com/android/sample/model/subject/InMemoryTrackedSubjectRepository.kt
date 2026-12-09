@@ -1,7 +1,7 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
 package com.android.sample.model.subject
 
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -43,7 +43,7 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
       if (spelling.isBlank()) {
         return Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
       }
-      val key = SubjectCatalogFirestoreMapper.key(spelling)
+      val key = SubjectKey.of(spelling)
       if (!seenKeys.add(key)) {
         return Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
       }
@@ -53,7 +53,7 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
       val current = byOwner[ownerId]?.decisions.orEmpty()
       val updatedMap = current.toMutableMap()
       for ((spelling, tracked) in decisions) {
-        val key = SubjectCatalogFirestoreMapper.key(spelling)
+        val key = SubjectKey.of(spelling)
         // Keep any saved priority: changing the flag or spelling must not erase it.
         updatedMap[key] =
             SubjectDecision(
@@ -82,7 +82,7 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
       return Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
     }
     val validPriority = SubjectPriority(priority)
-    val key = SubjectCatalogFirestoreMapper.key(subject)
+    val key = SubjectKey.of(subject)
     var accepted = false
     // The check and the write share one atomic update, so a concurrent untrack cannot slip between.
     data.update { byOwner ->
