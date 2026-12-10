@@ -1,8 +1,11 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.navigation
 
+import android.net.Uri
 import androidx.navigation.NavHostController
 import com.android.sample.ui.eventplanning.EventKind
 
@@ -28,11 +31,44 @@ sealed class Screen(
 
   object AddGroupSession : Screen(route = "add_group_session", name = "AddGroupSession")
 
-  data class EditEvent(val eventId: String, val kind: EventKind = EventKind.PERSONAL) :
-      Screen(route = "edit_event/$eventId?kind=${kind.name}", name = "EditEvent") {
+  /** Details destination for a personal event or a group session. */
+  data class EventDetails(val eventId: String, val kind: EventKind = EventKind.PERSONAL) :
+      Screen(
+          route = "$PATH/${Uri.encode(eventId)}?$EVENT_KIND_ARGUMENT=${kind.name}",
+          name = "EventDetails",
+      ) {
     companion object {
-      const val ROUTE = "edit_event/{eventId}?kind={kind}"
+      private const val PATH = "event_details"
+      const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}?$EVENT_KIND_ARGUMENT={$EVENT_KIND_ARGUMENT}"
     }
+  }
+
+  /** Shared editor destination for a personal event or a group session. */
+  data class EditEvent(val eventId: String, val kind: EventKind = EventKind.PERSONAL) :
+      Screen(
+          route = "$PATH/${Uri.encode(eventId)}?$EVENT_KIND_ARGUMENT=${kind.name}",
+          name = "EditEvent",
+      ) {
+    companion object {
+      private const val PATH = "edit_event"
+      const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}?$EVENT_KIND_ARGUMENT={$EVENT_KIND_ARGUMENT}"
+    }
+  }
+
+  /**
+   * Session comment editor for one personal event, opened from Event details or after a session.
+   */
+  data class SessionComment(val eventId: String) :
+      Screen(route = "$PATH/${Uri.encode(eventId)}", name = "SessionComment") {
+    companion object {
+      private const val PATH = "session_comment"
+      const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}"
+    }
+  }
+
+  companion object {
+    const val EVENT_ID_ARGUMENT = "eventId"
+    const val EVENT_KIND_ARGUMENT = "kind"
   }
 }
 
@@ -119,6 +155,11 @@ open class NavigationActions(
     }
   }
 
+  /** Returns to the entry immediately before [screen], removing it and any entries above it. */
+  fun goBackPast(screen: Screen) {
+    navController?.popBackStack(screen.route, inclusive = true)
+  }
+
   /**
    * Get the current route of the navigation controller.
    *
@@ -128,3 +169,7 @@ open class NavigationActions(
     return navController?.currentDestination?.route ?: ""
   }
 }
+
+/** Parses a route's kind argument, falling back to [EventKind.PERSONAL] when missing or unknown. */
+internal fun eventKindArgument(value: String?): EventKind =
+    value?.let { runCatching { EventKind.valueOf(it) }.getOrNull() } ?: EventKind.PERSONAL

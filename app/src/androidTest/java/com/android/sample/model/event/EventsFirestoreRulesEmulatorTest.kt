@@ -1,9 +1,11 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.model.event
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.model.studylog.StudyLogLimits
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.Timestamp
@@ -99,6 +101,15 @@ class EventsFirestoreRulesEmulatorTest {
     assertTrue(event().get(Source.SERVER).await().exists())
   }
 
+  /** The owner can save an event with up to [StudyLogLimits.MAX_TASKS] tasks. */
+  @Test
+  fun ownerCanSaveEventAtMaxTasksLimit() = runBlocking {
+    val maxTasks =
+        List(StudyLogLimits.MAX_TASKS) { mapOf("text" to "Task $it", "completedAt" to null) }
+    event().set(eventData() + ("tasks" to maxTasks)).await()
+    assertTrue(event().get(Source.SERVER).await().exists())
+  }
+
   /** The owner can create, read, and delete events and read and write the catalog. */
   @Test
   fun ownerCanAccessValidData() = runBlocking {
@@ -121,6 +132,11 @@ class EventsFirestoreRulesEmulatorTest {
             data + ("endsAt" to data["startsAt"]),
             data + ("endsAt" to Timestamp(day.plusSeconds(40 * 3600).epochSecond, 0)),
             data + ("tasks" to "bad"),
+            data +
+                ("tasks" to
+                    List(StudyLogLimits.MAX_TASKS + 1) {
+                      mapOf("text" to "Task $it", "completedAt" to null)
+                    }),
             data + ("importKey" to " "),
             data + ("importKey" to 42),
             data + ("unexpected" to true),

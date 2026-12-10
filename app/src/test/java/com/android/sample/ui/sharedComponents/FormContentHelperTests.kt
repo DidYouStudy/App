@@ -1,4 +1,6 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -8,20 +10,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -43,6 +57,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class FormContentHelperTests {
@@ -240,6 +255,60 @@ class FormContentHelperTests {
     assertEquals("Library", updatedText)
   }
 
+  /** Typing past 500 characters into the outlined description field is capped. */
+  @Test
+  fun outlinedInputFieldStopsAt500Characters() {
+    val input = mutableStateOf("a".repeat(499))
+    composeTestRule.setContent {
+      OutlinedInputField(
+          value = input.value,
+          onValueChange = { input.value = it },
+          placeholder = "Enter text",
+          testTag = "input_tag",
+      )
+    }
+
+    composeTestRule.onNodeWithTag("input_tag").performTextInput("aa")
+
+    assertEquals("a".repeat(500), input.value)
+  }
+
+  /** Typing into a 600-character value keeps the existing over-limit text intact. */
+  @Test
+  fun outlinedInputFieldKeeps600CharacterValueWhenTyping() {
+    val input = mutableStateOf("a".repeat(600))
+    composeTestRule.setContent {
+      OutlinedInputField(
+          value = input.value,
+          onValueChange = { input.value = it },
+          placeholder = "Enter text",
+          testTag = "input_tag",
+      )
+    }
+
+    composeTestRule.onNodeWithTag("input_tag").performTextInput("x")
+
+    assertEquals("a".repeat(600), input.value)
+  }
+
+  /** Truncating at the description limit never leaves a lone surrogate from an emoji. */
+  @Test
+  fun outlinedInputFieldDoesNotSplitEmojiAt500Characters() {
+    val input = mutableStateOf("")
+    composeTestRule.setContent {
+      OutlinedInputField(
+          value = input.value,
+          onValueChange = { input.value = it },
+          placeholder = "Enter text",
+          testTag = "input_tag",
+      )
+    }
+
+    composeTestRule.onNodeWithTag("input_tag").performTextInput("a".repeat(499) + "😀")
+
+    assertEquals("a".repeat(499), input.value)
+  }
+
   @Test
   fun taskRowItemDisplaysTaskAndInvokesToggleAndDeleteCallbacks() {
     val context = ApplicationProvider.getApplicationContext<Context>()
@@ -277,6 +346,7 @@ class FormContentHelperTests {
       AddTaskInputField(
           onAddTask = { addedTaskText = it },
           testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
       )
     }
 
@@ -294,6 +364,7 @@ class FormContentHelperTests {
       AddTaskInputField(
           onAddTask = { invoked = true },
           testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
       )
     }
 
@@ -301,6 +372,189 @@ class FormContentHelperTests {
     composeTestRule.onNodeWithTag("add_task_tag").performImeAction()
 
     assertFalse(invoked)
+  }
+
+  /** The add-task field refuses input beyond 200 characters. */
+  @Test
+  fun addTaskInputFieldStopsAt200Characters() {
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = {},
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(201))
+
+    composeTestRule.onNodeWithTag("add_task_tag").assertTextEquals("a".repeat(200))
+  }
+
+  /** When disabled, the add-task field cannot be interacted with. */
+  @Test
+  fun addTaskInputFieldDisabledIsNotEnabled() {
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = {},
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = false,
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").assertIsDisplayed().assertIsNotEnabled()
+  }
+
+  /** Renders [AddTaskInputField] the way the form does, with the production submit-button tag. */
+  private fun setAddTaskInputFieldContent(
+      onAddTask: (String) -> Unit = {},
+      enabled: Boolean = true,
+  ) {
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = onAddTask,
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = enabled,
+      )
+    }
+  }
+
+  /** Returns the "+" button of the add-task field, looked up by its production test tag. */
+  private fun addTaskSubmitButton() =
+      composeTestRule.onNodeWithTag(
+          FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          useUnmergedTree = true,
+      )
+
+  /** Tapping the "+" button reports the typed text to onAddTask. */
+  @Test
+  fun addTaskInputFieldPlusButtonInvokesOnAddTaskWithTypedText() {
+    var addedTaskText = ""
+    setAddTaskInputFieldContent(onAddTask = { addedTaskText = it })
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("New Checklist Task")
+    addTaskSubmitButton().performClick()
+
+    assertEquals("New Checklist Task", addedTaskText)
+  }
+
+  /**
+   * Tapping the "+" button clears the field, so the same text is not submitted twice and a second
+   * task can be typed and added right after the first.
+   */
+  @Test
+  fun addTaskInputFieldPlusButtonClearsInputAndAllowsAddingSeveralTasks() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val addedTasks = mutableListOf<String>()
+    setAddTaskInputFieldContent(onAddTask = { addedTasks.add(it) })
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("First task")
+    addTaskSubmitButton().performClick()
+
+    // The placeholder is only shown again once the field has been cleared.
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.event_planning_add_task_placeholder))
+        .assertIsDisplayed()
+    addTaskSubmitButton().assertIsNotEnabled().performClick()
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Second task")
+    addTaskSubmitButton().performClick()
+
+    assertEquals(listOf("First task", "Second task"), addedTasks)
+  }
+
+  /** The "+" button is disabled and does nothing while the field is empty or only whitespace. */
+  @Test
+  fun addTaskInputFieldPlusButtonIsDisabledAndInertWhenTextIsBlank() {
+    var invoked = false
+    setAddTaskInputFieldContent(onAddTask = { invoked = true })
+
+    addTaskSubmitButton().assertIsDisplayed().assertIsNotEnabled().performClick()
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("   ")
+    addTaskSubmitButton().assertIsNotEnabled().performClick()
+
+    assertFalse(invoked)
+  }
+
+  /** The "+" button becomes enabled as soon as the field holds non-blank text. */
+  @Test
+  fun addTaskInputFieldPlusButtonBecomesEnabledOnceTextIsTyped() {
+    setAddTaskInputFieldContent()
+
+    addTaskSubmitButton().assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Read chapter 3")
+
+    addTaskSubmitButton().assertIsEnabled()
+  }
+
+  /** A disabled add-task field (task limit reached) also disables its "+" button. */
+  @Test
+  fun addTaskInputFieldPlusButtonIsDisabledWhenFieldIsDisabled() {
+    val enabled = mutableStateOf(true)
+    var invoked = false
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = { invoked = true },
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = enabled.value,
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("A task")
+    addTaskSubmitButton().assertIsEnabled()
+
+    composeTestRule.runOnIdle { enabled.value = false }
+
+    addTaskSubmitButton().assertIsDisplayed().assertIsNotEnabled().performClick()
+
+    assertFalse(invoked)
+  }
+
+  /** The "+" button is announced to accessibility services with the "Add task" description. */
+  @Test
+  fun addTaskInputFieldPlusButtonHasAddTaskContentDescription() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val description = context.getString(R.string.event_planning_add_task_content_description)
+    setAddTaskInputFieldContent()
+
+    composeTestRule
+        .onNode(
+            hasContentDescription(description) and
+                hasAnyAncestor(hasTestTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON)),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+  }
+
+  /**
+   * The submit-button tag comes from the caller: a custom tag is applied to the "+" button and the
+   * production tag is then absent, while the text field keeps its own tag.
+   */
+  @Test
+  fun addTaskInputFieldAppliesTheGivenSubmitButtonTestTag() {
+    var addedTaskText = ""
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = { addedTaskText = it },
+          testTag = "add_task_tag",
+          submitButtonTestTag = "custom_submit_tag",
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Tagged task")
+    composeTestRule
+        .onNodeWithTag("custom_submit_tag", useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertIsEnabled()
+        .performClick()
+
+    assertEquals("Tagged task", addedTaskText)
+    composeTestRule
+        .onAllNodesWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .assertCountEquals(0)
   }
 
   @Test
@@ -472,6 +726,65 @@ class FormContentHelperTests {
   }
 
   @Test
+  fun eventTimePickerDialogRendersInLandscapeModeAndConfirmsAndDismisses() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var selectedTime: LocalTime? = null
+    var dismissed = false
+    val expectedTime = LocalTime.of(9, 45)
+
+    val landscapeConfig =
+        Configuration(context.resources.configuration).apply {
+          orientation = Configuration.ORIENTATION_LANDSCAPE
+        }
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalConfiguration provides landscapeConfig) {
+        EventTimePickerDialog(
+            initialTime = expectedTime,
+            title = "Start Time",
+            onTimeSelected = { selectedTime = it },
+            onDismiss = { dismissed = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Start Time").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.confirm))
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(expectedTime, selectedTime)
+    assertTrue(dismissed)
+
+    dismissed = false
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.cancel))
+        .assertIsDisplayed()
+        .performClick()
+    assertTrue(dismissed)
+  }
+
+  @Test
+  fun eventTimePickerDialogHandlesNullInitialTime() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var selectedTime: LocalTime? = null
+    var dismissed = false
+
+    composeTestRule.setContent {
+      EventTimePickerDialog(
+          initialTime = null,
+          title = "End Time",
+          onTimeSelected = { selectedTime = it },
+          onDismiss = { dismissed = true },
+      )
+    }
+
+    composeTestRule.onNodeWithText(context.getString(R.string.confirm)).performClick()
+    assertNotNull(selectedTime)
+    assertTrue(dismissed)
+  }
+
+  @Test
   fun subjectPickerDialogContentFiltersAndConfirms() {
     var confirmedSubject = ""
     composeTestRule.setContent {
@@ -485,6 +798,23 @@ class FormContentHelperTests {
 
     composeTestRule.onNodeWithText("Calculus").assertIsDisplayed().performClick()
     assertEquals("Calculus", confirmedSubject)
+  }
+
+  /** Subject search and custom entry are limited to 100 characters. */
+  @Test
+  fun subjectPickerDialogContentStopsSearchAt100Characters() {
+    composeTestRule.setContent {
+      SubjectPickerDialogContent(
+          currentSelection = "",
+          allSubjects = emptyList(),
+          onDismiss = {},
+          onConfirm = {},
+      )
+    }
+
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("a".repeat(101))
+
+    composeTestRule.onNode(hasSetTextAction()).assertTextEquals("a".repeat(100))
   }
 
   @Test
@@ -582,6 +912,7 @@ class FormContentHelperTests {
         AddTaskInputField(
             onAddTask = {},
             testTag = "focus_task_input",
+            submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
         )
       }
     }
@@ -642,6 +973,165 @@ class FormContentHelperTests {
 
     composeTestRule.onNodeWithText("AAC 0 06").assertIsDisplayed().performClick()
     assertEquals("AAC 0 06", confirmedLocation)
+  }
+
+  /** Empty location searches show favorite rooms in their saved order. */
+  @Test
+  fun locationPickerDialogContentShowsFavoritesBeforeAnySearch() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var searchResults by mutableStateOf(emptyList<CampusLocation>())
+    val favorites = listOf("CO 01", "BC 03")
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = searchResults,
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = { searchResults = emptyList() },
+          onConfirm = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+        .assertTextEquals("Favorites")
+    val first =
+        composeTestRule.onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+    val second =
+        composeTestRule.onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+    first.assertIsDisplayed()
+    second.assertIsDisplayed()
+    assertTrue(
+        first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top
+    )
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertDoesNotExist()
+  }
+
+  /** Selecting a favorite reports its exact room name once. */
+  @Test
+  fun locationPickerDialogContentConfirmsTappedFavoriteOnce() {
+    var confirmedLocation = ""
+    var confirmCount = 0
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = listOf("CO 01", "BC 03"),
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {
+            confirmedLocation = it
+            confirmCount++
+          },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performClick()
+
+    assertEquals("BC 03", confirmedLocation)
+    assertEquals(1, confirmCount)
+  }
+
+  /** Empty favorites retain the existing empty-search prompt and no favorites label. */
+  @Test
+  fun locationPickerDialogContentWithoutFavoritesShowsExistingPrompt() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = emptyList(),
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+  }
+
+  /**
+   * Non-blank searches hide favorites, show results or show the no-results message, then restore
+   * favorites.
+   */
+  @Test
+  fun locationPickerDialogContentFiltersResultsAndRestoresFavoritesWhenCleared() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val favorites = listOf("CO 01", "BC 03")
+    val matchingResults = listOf(sampleLocation("CO 10"))
+    var searchResults by mutableStateOf(emptyList<CampusLocation>())
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = searchResults,
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = { query ->
+            searchResults = if (query == "CO") matchingResults else emptyList()
+          },
+          onConfirm = {},
+      )
+    }
+
+    val searchField = composeTestRule.onNode(hasSetTextAction())
+    searchField.performTextInput("CO")
+    composeTestRule.onNodeWithText("CO 10").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+        .assertDoesNotExist()
+
+    searchField.performTextClearance()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+
+    searchField.performTextInput("ZZZ")
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_empty_results))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+  }
+
+  /** The cancel action and the last favorite remain reachable on a short, large-font display. */
+  @Test
+  @Config(qualifiers = "w320dp-h480dp", fontScale = 2.0f)
+  fun locationPickerDialogContentKeepsCancelAndScrollsToFifthFavorite() {
+    val favorites = listOf("CO 01", "BC 03", "INM 011", "AAC 0 06", "BCH 2103")
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {},
+      )
+    }
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.onNodeWithText(context.getString(R.string.cancel)).assertIsDisplayed()
+    composeTestRule
+        .onNode(hasScrollToNodeAction())
+        .performScrollToNode(
+            hasTestTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
+        )
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
+        .assertIsDisplayed()
   }
 
   @Test

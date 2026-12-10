@@ -1,7 +1,14 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,20 +16,28 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.connectivity.withSharedConnectivity
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.profile.FakeProfileRepository
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
@@ -109,13 +125,20 @@ class EventDetailsScreenTest {
       EventDetailsScreen(
           eventId = EVENT_ID,
           onNavigateBack = { events += "back" },
-          onEdit = { events += "edit:$it" },
+          onEdit = { id, kind -> events += "edit:$id:$kind" },
           viewModel = viewModel,
       )
     }
   }
 
-  private fun createViewModel() = EventDetailsViewModel(authRepository, eventsRepository)
+  private fun createViewModel() =
+      EventDetailsViewModel(
+          authRepository,
+          eventsRepository,
+          InMemoryGroupSessionsRepository(),
+          FakeProfileRepository(),
+          InMemoryStudyLogRepository(),
+      )
 
   private fun stubGetEvent(result: Result<PersonalEvent>) {
     runBlocking { whenever(eventsRepository.getEvent(USER_ID, EVENT_ID)).thenReturn(result) }
@@ -149,7 +172,8 @@ class EventDetailsScreenTest {
     whenever(authRepository.currentUser).thenReturn(MutableStateFlow<UserAccount?>(user))
     eventsRepository = mock()
     runBlocking {
-      whenever(eventsRepository.saveEvent(any())).thenReturn(Result.success(Unit))
+      whenever(eventsRepository.updateEventTasks(any(), any(), any(), any()))
+          .thenReturn(Result.success(Unit))
       whenever(eventsRepository.deleteEvent(any(), any())).thenReturn(Result.success(Unit))
     }
   }
@@ -248,6 +272,172 @@ class EventDetailsScreenTest {
         .assertCountEquals(0)
   }
 
+  // Group session view
+
+  private val groupMembers =
+      listOf(
+          EventMember("host", "Hosty", isHost = true, isCurrentUser = true),
+          EventMember("bob", "Bob", isHost = false),
+          EventMember("carl", null, isHost = false),
+          EventMember("dana", null, isHost = false, isUnavailable = true),
+      )
+
+  private fun groupDisplay() =
+      sampleDisplay(tasks = emptyList(), isGroupSession = true, participants = groupMembers)
+
+  @Test
+  fun groupSessionShowsTheGroupSessionChip() {
+    setStatelessContent(display = groupDisplay())
+
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.GROUP_SESSION_CHIP)
+        .assertIsDisplayed()
+        .assertTextContains(string(R.string.event_details_group_session))
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.TYPE_BADGE).assertIsDisplayed()
+  }
+
+  @Test
+  fun personalEventHasNoGroupChipAndNoParticipants() {
+    setStatelessContent()
+
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.GROUP_SESSION_CHIP)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.PARTICIPANTS_LABEL)
+        .assertDoesNotExist()
+  }
+
+  @Test
+  fun groupSessionListsParticipantsWithTheirCountHostFirst() {
+    setStatelessContent(display = groupDisplay())
+
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.PARTICIPANTS_LABEL)
+        .performScrollTo()
+        .assertTextEquals(string(R.string.group_session_participants_title, 4))
+    val you = string(R.string.group_session_participants_you)
+    val host = string(R.string.group_session_participants_host)
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(0), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText(you)))
+        .assert(hasAnyDescendant(hasText(host)))
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(1), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText("Bob")))
+        .assert(hasAnyDescendant(hasText(host)).not())
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(2), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText(string(R.string.group_session_participants_unknown))))
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(3), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText(string(R.string.group_session_participants_unavailable))))
+  }
+
+  @Test
+  fun groupSessionHidesTheTasksSection() {
+    // A task in the display proves the group-session branch hides it, not an empty list.
+    setStatelessContent(
+        display = groupDisplay().copy(tasks = listOf(EventTaskDisplay("Ignored task", false)))
+    )
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.TASKS_LABEL).assertDoesNotExist()
+  }
+
+  @Test
+  fun editOnlyActionsShowEditButNotDelete() {
+    val events = mutableListOf<String>()
+    setStatelessContent(
+        events = events,
+        display = groupDisplay().copy(actions = EventDetailsActionSet.EDIT_ONLY),
+    )
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).performClick()
+    assertEquals(listOf("edit"), events)
+  }
+
+  @Test
+  fun noActionsShowsNeitherButton() {
+    setStatelessContent(display = groupDisplay().copy(actions = EventDetailsActionSet.NONE))
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertDoesNotExist()
+  }
+
+  @Test
+  fun statefulGroupSessionThatFailsToLoadShowsNoActions() {
+    val viewModel =
+        EventDetailsViewModel(
+            authRepository,
+            eventsRepository,
+            InMemoryGroupSessionsRepository(),
+            FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
+        )
+    composeTestRule.setContent {
+      EventDetailsScreen(eventId = "missing", kind = EventKind.GROUP_SESSION, viewModel = viewModel)
+    }
+    settle()
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.NOT_FOUND).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertDoesNotExist()
+  }
+
+  @Test
+  fun statelessGroupSessionWithoutDisplayShowsNoActions() {
+    composeTestRule.setContent {
+      EventDetailsStateless(
+          display = null,
+          isLoading = true,
+          fallbackActions = EventDetailsActionSet.NONE,
+      )
+    }
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.LOADING).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertDoesNotExist()
+  }
+
+  @Test
+  fun statefulHostEditForwardsTheSessionIdAndGroupKind() {
+    val events = mutableListOf<String>()
+    val groupSessions = InMemoryGroupSessionsRepository()
+    val session = sampleGroupSession(createdBy = USER_ID, memberIds = listOf(USER_ID))
+    runBlocking { groupSessions.saveSession(USER_ID, session).getOrThrow() }
+    val viewModel =
+        EventDetailsViewModel(
+            authRepository,
+            eventsRepository,
+            groupSessions,
+            FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
+        )
+    composeTestRule.setContent {
+      EventDetailsScreen(
+          eventId = session.id,
+          kind = EventKind.GROUP_SESSION,
+          onEdit = { id, kind -> events += "edit:$id:$kind" },
+          viewModel = viewModel,
+      )
+    }
+    settle()
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).performClick()
+
+    assertEquals(listOf("edit:${session.id}:GROUP_SESSION"), events)
+  }
+
+  @Test
+  fun groupSessionPreviewShowsTheHostView() {
+    composeTestRule.setContent { GroupSessionEventDetailsPreview() }
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.GROUP_SESSION_CHIP).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertDoesNotExist()
+  }
+
   @Test
   fun actionButtonsShowTheirLabels() {
     setStatelessContent()
@@ -301,11 +491,12 @@ class EventDetailsScreenTest {
   }
 
   @Test
-  fun busyStateDisablesBothActions() {
+  fun busyStateDisablesActionsAndTaskCheckboxes() {
     setStatelessContent(isBusy = true)
 
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).assertIsNotEnabled()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.taskCheckbox(0)).assertIsNotEnabled()
   }
 
   @Test
@@ -408,6 +599,42 @@ class EventDetailsScreenTest {
   }
 
   @Test
+  fun statefulScreenLoadsAGroupSessionWithItsParticipants() {
+    val groupSessions = InMemoryGroupSessionsRepository()
+    val profiles = FakeProfileRepository()
+    profiles.setUsername(USER_ID, "Me")
+    profiles.setUsername("bob", "Bob")
+    val session = sampleGroupSession(createdBy = USER_ID, memberIds = listOf(USER_ID, "bob"))
+    runBlocking { groupSessions.saveSession(USER_ID, session).getOrThrow() }
+    val viewModel =
+        EventDetailsViewModel(
+            authRepository,
+            eventsRepository,
+            groupSessions,
+            profiles,
+            InMemoryStudyLogRepository(),
+        )
+
+    composeTestRule.setContent {
+      EventDetailsScreen(
+          eventId = session.id,
+          kind = EventKind.GROUP_SESSION,
+          viewModel = viewModel,
+      )
+    }
+    settle()
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.GROUP_SESSION_CHIP).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(0), useUnmergedTree = true)
+        .performScrollTo()
+        .assert(hasAnyDescendant(hasText(string(R.string.group_session_participants_you))))
+    composeTestRule
+        .onNodeWithTag(EventDetailsScreenTestTags.participantRow(1), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText("Bob")))
+  }
+
+  @Test
   fun statefulScreenShowsLoadErrorInSnackbarAndNotFoundMessage() {
     holdSnackbarOnScreen()
     stubGetEvent(Result.failure(RuntimeException(LOAD_ERROR)))
@@ -431,7 +658,7 @@ class EventDetailsScreenTest {
 
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).performClick()
 
-    assertEquals(listOf("edit:$EVENT_ID"), events)
+    assertEquals(listOf("edit:$EVENT_ID:PERSONAL"), events)
   }
 
   @Test
@@ -447,7 +674,7 @@ class EventDetailsScreenTest {
   }
 
   @Test
-  fun togglingATaskUpdatesTheScreenAndSavesTheEvent() {
+  fun togglingATaskUpdatesTheScreenAndSavesTheChecklist() {
     stubGetEvent(Result.success(samplePersonalEvent()))
     setStatefulContent(createViewModel())
     settle()
@@ -458,7 +685,12 @@ class EventDetailsScreenTest {
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.taskCheckbox(0)).assertIsOn()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.taskCheckbox(1)).assertIsOff()
     verifyBlocking(eventsRepository) {
-      saveEvent(argThat { tasks[0].isCompleted && !tasks[1].isCompleted })
+      updateEventTasks(
+          eq(USER_ID),
+          eq(EVENT_ID),
+          argThat { this[0].isCompleted && !this[1].isCompleted },
+          any(),
+      )
     }
   }
 
@@ -466,7 +698,7 @@ class EventDetailsScreenTest {
   fun failedTaskSaveRollsBackTheCheckboxAndShowsTheError() {
     stubGetEvent(Result.success(samplePersonalEvent()))
     runBlocking {
-      whenever(eventsRepository.saveEvent(any()))
+      whenever(eventsRepository.updateEventTasks(any(), any(), any(), any()))
           .thenReturn(Result.failure(RuntimeException(SAVE_ERROR)))
     }
     setStatefulContent(createViewModel())
@@ -518,5 +750,37 @@ class EventDetailsScreenTest {
         .assertIsDisplayed()
     assertFalse(events.contains("back"))
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+  }
+
+  /** The stateless details screen shows the banner from [isOffline] alone. */
+  @Test
+  fun eventDetailsShowsOfflineBannerOnlyWhileIsOfflineIsSet() {
+    var isOffline by mutableStateOf(true)
+    composeTestRule.setContent {
+      EventDetailsStateless(display = sampleDisplay(), isOffline = isOffline)
+    }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    isOffline = false
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  }
+
+  /** The stateful screen reads the shared connectivity and passes it down as the offline flag. */
+  @Test
+  fun statefulScreenShowsOfflineBannerOnlyWhileTheSharedObserverIsOffline() {
+    withSharedConnectivity(initialOnline = false) { connectivity ->
+      stubGetEvent(Result.success(samplePersonalEvent()))
+      setStatefulContent(createViewModel())
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+      connectivity.isOnline.value = true
+      composeTestRule.waitForIdle()
+
+      composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+    }
   }
 }

@@ -1,6 +1,8 @@
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.preferences
 
+import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.TimeOfDay
 import org.junit.Assert.assertEquals
@@ -84,10 +86,31 @@ class PreferencesScreenOptionTest {
   }
 
   @Test
+  fun trackedEventTypeEntriesCoverEveryEventTypeInExpectedOrder() {
+    assertEquals(
+        listOf(
+            EventType.STUDY_SESSION,
+            EventType.COURSE,
+            EventType.EXERCISE_SESSION,
+            EventType.LAB,
+            EventType.PROJECT,
+            EventType.EXAM,
+            EventType.OTHER,
+        ),
+        TrackedEventType.entries.map { it.eventType },
+    )
+  }
+
+  @Test
+  fun trackedEventTypeFromMapsEveryEventType() {
+    EventType.entries.forEach { assertEquals(it, TrackedEventType.from(it).eventType) }
+  }
+
+  @Test
   fun allOptionTestTagsAreUnique() {
-    val tags: List<PreferenceOption> =
-        StudyTime.entries + SessionLength.entries + BreakDuration.entries + BreakFrequency.entries
-    val tagStrings = tags.map { it.testTag }
+    val tagStrings =
+        (StudyTime.entries + SessionLength.entries + BreakDuration.entries + BreakFrequency.entries)
+            .map { it.testTag } + TrackedEventType.entries.map { it.testTag }
     assertEquals(tagStrings.size, tagStrings.toSet().size)
     assertTrue(tagStrings.all { it.isNotBlank() })
   }

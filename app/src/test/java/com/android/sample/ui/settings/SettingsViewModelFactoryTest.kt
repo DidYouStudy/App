@@ -1,4 +1,6 @@
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
@@ -8,9 +10,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.profile.ImageCompressor
+import com.android.sample.model.profile.ProfilePictureRepository
+import com.android.sample.model.profile.ProfilePictureRepositoryProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
+import com.android.sample.model.settings.InMemoryAppSettingsRepository
+import com.android.sample.model.settings.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,12 +42,24 @@ class SettingsViewModelFactoryTest {
 
   private val authRepository = FakeAuthRepository()
   private val profileRepository = FakeProfileRepository()
-  private val factory = SettingsViewModelFactory(authRepository, profileRepository)
+  private val pictureRepository = FakeProfilePictureRepository()
+  private val imageCompressor = FakeImageCompressor()
+  private val settingsRepository = InMemoryAppSettingsRepository()
+  private val factory =
+      SettingsViewModelFactory(
+          authRepository,
+          profileRepository,
+          pictureRepository,
+          imageCompressor,
+          appSettingsRepository = settingsRepository,
+      )
 
   @After
   fun clearProviders() {
     setAuthProviderRepository(null)
     setProfileProviderRepository(null)
+    ProfilePictureRepositoryProvider.setRepository(null)
+    AppSettingsRepositoryProvider.setRepository(null)
   }
 
   // ---------------------------------------------------------------------------
@@ -91,10 +111,14 @@ class SettingsViewModelFactoryTest {
 
   @Test
   fun settingsViewModelUsesProviderRepositoriesAndSurvivesRecomposition() {
+    val settingsRepository = InMemoryAppSettingsRepository()
     setAuthProviderRepository(authRepository)
     setProfileProviderRepository(
         FakeProfileRepository(UserProfile(uid = "test-user", username = "Alice"))
     )
+    AppSettingsRepositoryProvider.setRepository(settingsRepository)
+    // Without this, creating the ViewModel would build a real Cloud Storage client.
+    ProfilePictureRepositoryProvider.setRepository(pictureRepository)
     val trigger = mutableStateOf(0)
     val received = mutableListOf<SettingsViewModel>()
     composeTestRule.setContent {
@@ -116,6 +140,9 @@ class SettingsViewModelFactoryTest {
       received.first().uiState.value.username == "Alice"
     }
     assertEquals("Alice", received.first().uiState.value.username)
+
+    received.first().onThemeModeChange(ThemeMode.DARK)
+    assertEquals(ThemeMode.DARK, settingsRepository.settings.value.themeMode)
   }
 
   // ---------------------------------------------------------------------------
@@ -147,8 +174,32 @@ class SettingsViewModelFactoryTest {
 
   private class OtherViewModel : ViewModel()
 
+  /** Picture repository that is never used by these tests. */
+  private class FakeProfilePictureRepository : ProfilePictureRepository {
+    override suspend fun uploadProfilePicture(
+        userId: String,
+        jpegBytes: ByteArray,
+        currentUrl: String?,
+    ): Result<String> = Result.failure(UnsupportedOperationException("Not needed in this test"))
+
+    override suspend fun deleteProfilePictures(userId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
+  }
+
+  /** Compressor that is never used by these tests. */
+  private class FakeImageCompressor : ImageCompressor {
+    override suspend fun compress(uri: String): Result<ByteArray> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
+  }
+
   /** Minimal in-memory repository: nobody is signed in and sign-outs are counted. */
   private class FakeAuthRepository : AuthRepository {
+    override val isAuthenticated: Boolean
+      get() = false
+
+    override val currentUserId: String?
+      get() = null
+
     override val currentUser = MutableStateFlow<UserAccount?>(null)
 
     var signOutCalls = 0
@@ -167,7 +218,13 @@ class SettingsViewModelFactoryTest {
       ProfileRepository {
     override suspend fun getProfile(userId: String): Result<UserProfile?> = Result.success(profile)
 
+    override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
+
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.success(UserProfile(uid = userId))
+
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 }

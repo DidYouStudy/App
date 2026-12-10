@@ -15,6 +15,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -48,7 +51,18 @@ class ScheduleImportLauncherTest {
   private fun viewModel(): ScheduleImportViewModel {
     val auth = TestAuthRepository()
     auth.currentUser.value = UserAccount("user-1", null, null, null)
-    return ScheduleImportViewModel(ScheduleImporter(InMemoryEventsRepository()), auth)
+    return ScheduleImportViewModel(
+        ScheduleImporter(InMemoryEventsRepository()),
+        auth,
+        InMemoryTrackedSubjectRepository(),
+        // These tests look at the picker and the toast, not at the preferences.
+        object : PreferencesRepository {
+          override suspend fun getPreferences(userId: String) =
+              Result.success<UserPreferences?>(null)
+
+          override suspend fun savePreferences(preferences: UserPreferences) = Result.success(Unit)
+        },
+    )
   }
 
   /** Shows a button that runs the launcher action, and returns the activity's shadow. */

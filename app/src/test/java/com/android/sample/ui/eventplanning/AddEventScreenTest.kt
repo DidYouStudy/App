@@ -1,9 +1,14 @@
+// Co-authored-by: Copilot
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,7 +39,14 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.FormContentTestTags
+import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -71,6 +84,7 @@ class AddEventScreenTest {
   private lateinit var eventsRepository: EventsRepository
   private lateinit var campusLocationRepository: CampusLocationRepository
   private lateinit var groupSessionsRepository: GroupSessionsRepository
+  private lateinit var preferencesRepository: PreferencesRepository
 
   private val zone = ZoneId.of("Europe/Berlin")
   private val now = Instant.parse("2026-10-27T12:00:00Z")
@@ -79,16 +93,27 @@ class AddEventScreenTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     authRepository = mock(AuthRepository::class.java)
     eventsRepository = mock(EventsRepository::class.java)
     campusLocationRepository = mock(CampusLocationRepository::class.java)
     groupSessionsRepository = mock(GroupSessionsRepository::class.java)
+    preferencesRepository = mock(PreferencesRepository::class.java)
     `when`(authRepository.currentUser).thenReturn(currentUserFlow)
     `when`(eventsRepository.newEventId()).thenReturn("event-1")
     `when`(eventsRepository.observeSubjects(any())).thenReturn(flowOf(Result.success(emptyList())))
     runBlocking {
       `when`(eventsRepository.saveEvent(any())).thenReturn(Result.success(Unit))
       `when`(campusLocationRepository.search(any())).thenReturn(Result.success(emptyList()))
+      `when`(preferencesRepository.getPreferences(any()))
+          .thenReturn(
+              Result.success(
+                  UserPreferences(
+                      userId = "user123",
+                      preferredLocations = listOf("CO 01", "BC 03"),
+                  )
+              )
+          )
     }
     currentUserFlow.value =
         UserAccount(uid = "user123", email = null, displayName = null, photoUrl = null)
@@ -96,16 +121,25 @@ class AddEventScreenTest {
 
   @After
   fun tearDown() {
+    TrackedSubjectRepositoryProvider.setRepository(null)
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel() =
+  private fun createViewModel(
+      trackedSubjectRepository: TrackedSubjectRepository =
+          InMemoryTrackedSubjectRepository().apply {
+            runBlocking { saveDecisions("user123", mapOf("Algebra" to false)) }
+          },
+      prefsRepo: PreferencesRepository = preferencesRepository,
+  ) =
       EventPlanningViewModel(
-          authRepository,
-          eventsRepository,
-          campusLocationRepository,
-          groupSessionsRepository,
-          clock,
+          authRepository = authRepository,
+          eventsRepository = eventsRepository,
+          campusLocationRepository = campusLocationRepository,
+          groupSessionsRepository = groupSessionsRepository,
+          clock = clock,
+          preferencesRepository = prefsRepo,
+          trackedSubjectRepository = trackedSubjectRepository,
       )
 
   /** Builds a minimal campus location for tests; only the name is usually relevant. */
@@ -189,6 +223,43 @@ class AddEventScreenTest {
   }
 
   @Test
+  fun statelessGroupSessionOfflineDisablesSaveAndShowsOfflineMessage() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var saveClicked = false
+    val uiState =
+        EventPlanningUiState(
+            eventKind = EventKind.GROUP_SESSION,
+            isOffline = true,
+        )
+
+    composeTestRule.setContent {
+      EventPlanningScreenStateless(
+          uiState = uiState,
+          onBackClick = {},
+          onTypeChange = {},
+          onTypeClick = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          onAddTask = {},
+          onToggleTask = {},
+          onDeleteTask = {},
+          onSaveClick = { saveClicked = true },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+    composeTestRule
+        .onNodeWithTag(Tags.OFFLINE_MESSAGE)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.event_planning_offline_message))
+    assertFalse(saveClicked)
+  }
+
+  @Test
   fun statefulScreenWiresViewModelTopBarAndEventSavedCallback() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     var backClicked = false
@@ -218,7 +289,7 @@ class AddEventScreenTest {
     // Fill valid form fields via ViewModel and trigger addEvent
     viewModel.setType(EventType.STUDY_SESSION)
     viewModel.setSubject("Algebra")
-    viewModel.setDate(LocalDate.of(2026, 10, 27))
+    viewModel.setDate(LocalDate.of(2026, 10, 28))
     viewModel.setStartTime(LocalTime.of(9, 0))
     viewModel.setEndTime(LocalTime.of(11, 0))
 
@@ -339,6 +410,31 @@ class AddEventScreenTest {
     assertEquals("BC 01", viewModel.uiState.value.location)
   }
 
+  /** The add screen displays and applies a saved favorite location from the picker. */
+  @Test
+  fun addScreenSelectingFavoriteLocationClosesPickerAndFillsLocation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      AddEventScreen(viewModel = viewModel, onBackClick = {}, onEventSaved = {})
+    }
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performClick()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performScrollTo()
+        .performClick()
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_dialog_title))
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("BC 03")
+  }
+
   /** Tapping the clear ("x") button on the location pill resets the ViewModel's location. */
   @Test
   fun statefulScreenClearingLocationUpdatesViewModel() {
@@ -448,7 +544,7 @@ class AddEventScreenTest {
             date = null,
             startTime = null,
             endTime = null,
-            error = EventPlanningError.EVENT_DATE_AND_TIMES_REQUIRED,
+            error = EventPlanningError.REQUIRED_FIELDS_MISSING,
         )
 
     composeTestRule.setContent {
@@ -508,7 +604,33 @@ class AddEventScreenTest {
     composeTestRule
         .onNodeWithTag(Tags.ERROR_TEXT)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.event_planning_error_save_failed))
+        .assertTextEquals(context.getString(R.string.event_planning_error_failed_to_add_event))
+  }
+
+  @Test
+  fun validationErrorDisappearsAfterFourSeconds() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+    viewModel.addEvent()
+    assertEquals(EventPlanningError.REQUIRED_FIELDS_MISSING, viewModel.uiState.value.error)
+    composeTestRule.mainClock.autoAdvance = false
+
+    composeTestRule.setContent {
+      AddEventScreen(viewModel = viewModel, onBackClick = {}, onEventSaved = {})
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule
+        .onNodeWithTag(Tags.ERROR_TEXT)
+        .assertTextEquals(context.getString(R.string.event_planning_error_required_fields))
+
+    composeTestRule.mainClock.advanceTimeBy(3_900)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(Tags.ERROR_TEXT).assertIsDisplayed()
+
+    composeTestRule.mainClock.advanceTimeBy(200)
+    composeTestRule.waitForIdle()
+    assertTrue(composeTestRule.onAllNodesWithTag(Tags.ERROR_TEXT).fetchSemanticsNodes().isEmpty())
   }
 
   @Test
@@ -680,5 +802,75 @@ class AddEventScreenTest {
       )
     }
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
+  }
+
+  /** The add/edit screen shows the banner from the form state's offline flag only. */
+  @Test
+  fun statelessScreenShowsOfflineBannerOnlyWhileUiStateIsOffline() {
+    var uiState by mutableStateOf(EventPlanningUiState(isOffline = true))
+    composeTestRule.setContent {
+      EventPlanningScreenStateless(
+          uiState = uiState,
+          onBackClick = {},
+          onTypeChange = {},
+          onTypeClick = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          onAddTask = {},
+          onToggleTask = {},
+          onDeleteTask = {},
+          onSaveClick = {},
+      )
+    }
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertIsDisplayed()
+
+    uiState = EventPlanningUiState(isOffline = false)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OfflineBannerTestTags.OFFLINE_BANNER).assertDoesNotExist()
+  }
+
+  /** Saving an unseen personal subject shows the tracking dialog and confirming completes save. */
+  @Test
+  fun saveUnseenPersonalSubject_opensTrackSubjectDialogAndConfirmTracksAtPriority3() {
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepository = trackedRepo)
+    var eventSaved = false
+
+    composeTestRule.setContent {
+      AddEventScreen(
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = { eventSaved = true },
+      )
+    }
+
+    viewModel.setType(EventType.STUDY_SESSION)
+    viewModel.setSubject("Quantum Physics")
+    viewModel.setDate(LocalDate.of(2026, 10, 28))
+    viewModel.setStartTime(LocalTime.of(9, 0))
+    viewModel.setEndTime(LocalTime.of(11, 0))
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
+    testDispatcher.scheduler.advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    assertFalse(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_TITLE)
+        .assertTextContains("Quantum Physics", substring = true)
+
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_CONFIRM_BUTTON).performClick()
+    testDispatcher.scheduler.advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    assertTrue(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertDoesNotExist()
   }
 }

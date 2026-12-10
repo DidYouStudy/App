@@ -33,7 +33,13 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.FormContentTestTags
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -72,6 +78,7 @@ class EditEventScreenTest {
   private val eventsRepository: EventsRepository = mock()
   private val campusLocationRepository: CampusLocationRepository = mock()
   private val groupSessionsRepository: GroupSessionsRepository = mock()
+  private val preferencesRepository: PreferencesRepository = mock()
   private val clock = Clock.fixed(Instant.parse("2026-10-27T12:00:00Z"), ZoneId.of("Europe/Berlin"))
   private val storedEvent =
       PersonalEvent(
@@ -93,6 +100,7 @@ class EditEventScreenTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
     currentUser.value = UserAccount("user-1", null, null, null)
     whenever(authRepository.currentUser).thenReturn(currentUser)
     whenever(eventsRepository.observeSubjects(any()))
@@ -104,22 +112,40 @@ class EditEventScreenTest {
       whenever(eventsRepository.deleteEvent("user-1", storedEvent.id))
           .thenReturn(Result.success(Unit))
       whenever(campusLocationRepository.search(any())).thenReturn(Result.success(emptyList()))
+      whenever(preferencesRepository.getPreferences(any()))
+          .thenReturn(
+              Result.success(
+                  UserPreferences(
+                      userId = "user-1",
+                      preferredLocations = listOf("CO 01", "BC 03"),
+                  )
+              )
+          )
     }
   }
 
   @After
   fun tearDown() {
+    TrackedSubjectRepositoryProvider.setRepository(null)
     Dispatchers.resetMain()
   }
 
-  private fun createViewModel(): EventPlanningViewModel {
+  private fun createViewModel(
+      trackedSubjectRepository: TrackedSubjectRepository =
+          InMemoryTrackedSubjectRepository().apply {
+            runBlocking { saveDecisions("user-1", mapOf("Operating Systems" to false)) }
+          },
+      prefsRepo: PreferencesRepository = preferencesRepository,
+  ): EventPlanningViewModel {
     val viewModel =
         EventPlanningViewModel(
-            authRepository,
-            eventsRepository,
-            campusLocationRepository,
-            groupSessionsRepository,
-            clock,
+            authRepository = authRepository,
+            eventsRepository = eventsRepository,
+            campusLocationRepository = campusLocationRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = clock,
+            preferencesRepository = prefsRepo,
+            trackedSubjectRepository = trackedSubjectRepository,
         )
     testDispatcher.scheduler.advanceUntilIdle()
     return viewModel
@@ -246,6 +272,27 @@ class EditEventScreenTest {
   }
 
   @Test
+  fun editStatelessGroupSessionOfflineDisablesSaveAndDeleteAndShowsOfflineMessage() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    setEditStatelessScreen(
+        uiState =
+            EventPlanningUiState(
+                eventKind = EventKind.GROUP_SESSION,
+                isEditing = true,
+                isOffline = true,
+            ),
+        onDeleteClick = {},
+    )
+
+    composeTestRule
+        .onNodeWithTag(Tags.OFFLINE_MESSAGE)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.event_planning_offline_message))
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).assertIsNotEnabled()
+  }
+
+  @Test
   fun editStatelessScreenHidesDeleteActionWhenNoCallbackIsProvided() {
     setEditStatelessScreen(uiState = EventPlanningUiState(isEditing = true))
 
@@ -255,14 +302,14 @@ class EditEventScreenTest {
   }
 
   @Test
-  fun editStatelessScreenShowsRequiredFieldErrorForInvalidEvent() {
+  fun editStatelessScreenShowsSpecificErrorForInvalidEvent() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     setEditStatelessScreen(uiState = EventPlanningUiState(error = EventPlanningError.INVALID_EVENT))
 
     composeTestRule
         .onNodeWithTag(Tags.ERROR_TEXT)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.event_planning_error_required_fields))
+        .assertTextEquals(context.getString(R.string.event_planning_error_invalid_event))
   }
 
   @Test
@@ -297,6 +344,7 @@ class EditEventScreenTest {
           onToggleTask = {},
           onDeleteTask = {},
           onSaveClick = {},
+          onErrorDismiss = {},
           onDeleteClick = {},
           isEditing = true,
       )
@@ -389,6 +437,65 @@ class EditEventScreenTest {
     composeTestRule.onNodeWithText("BC 01").performClick()
 
     assertEquals("BC 01", viewModel.uiState.value.location)
+  }
+
+  /** The edit screen displays saved favorite locations when its picker is opened. */
+  @Test
+  fun editScreenShowsFavoriteLocationsInPicker() {
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performScrollTo().performClick()
+    finishPendingComposeAndViewModelWork()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .assertIsDisplayed()
+  }
+
+  /** The edit screen applies a saved favorite location and closes its picker. */
+  @Test
+  fun editScreenSelectingFavoriteLocationClosesPickerAndFillsLocation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performScrollTo().performClick()
+    finishPendingComposeAndViewModelWork()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performScrollTo()
+        .performClick()
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_dialog_title))
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("BC 03")
   }
 
   @Test
@@ -720,5 +827,42 @@ class EditEventScreenTest {
     }
     finishPendingComposeAndViewModelWork()
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
+  }
+
+  /**
+   * Editing an event to an unseen subject shows the tracking dialog and declining completes save.
+   */
+  @Test
+  fun editEventWithUnseenSubject_opensTrackSubjectDialogAndDeclineCompletesNavigation() {
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val viewModel = createViewModel(trackedSubjectRepository = trackedRepo)
+    var eventSaved = false
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = { eventSaved = true },
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    viewModel.setSubject("Compilers")
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertFalse(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_TITLE)
+        .assertTextContains("Compilers", substring = true)
+
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DECLINE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+
+    assertTrue(eventSaved)
+    composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertDoesNotExist()
   }
 }

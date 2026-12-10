@@ -1,5 +1,7 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Copilot
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.eventplanning
 
 import androidx.annotation.StringRes
@@ -13,28 +15,24 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import com.android.sample.R
 import com.android.sample.model.event.EventType
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
@@ -42,11 +40,20 @@ import com.android.sample.ui.sharedComponents.EventDatePickerDialog
 import com.android.sample.ui.sharedComponents.EventTimePickerDialog
 import com.android.sample.ui.sharedComponents.LocationPickerDialog
 import com.android.sample.ui.sharedComponents.PillActionButton
+import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
 import com.android.sample.ui.sharedComponents.SubjectPickerDialog
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import java.time.LocalDate
 import java.time.LocalTime
+
+private const val ERROR_MESSAGE_DURATION_MILLIS = 4_000L
+private const val ERROR_MESSAGE_DURATION_NANOS = ERROR_MESSAGE_DURATION_MILLIS * 1_000_000
+
+private suspend fun waitForErrorMessageDuration() {
+  val expiresAtNanos = withFrameNanos { it } + ERROR_MESSAGE_DURATION_NANOS
+  while (withFrameNanos { it } < expiresAtNanos) {}
+}
 
 /**
  * Stateful shared event-planning UI used by the Add and Edit destinations.
@@ -71,6 +78,7 @@ import java.time.LocalTime
  * @param onToggleTask Called with the index of the task to toggle.
  * @param onDeleteTask Called with the index of the task to remove.
  * @param onSaveClick Invoked when Save is pressed.
+ * @param onErrorDismiss Invoked when the transient error message expires.
  * @param onDeleteClick Optional delete action. The Delete button is shown only in edit mode when
  *   this callback is supplied.
  * @param isEditing Whether the shared screen is being used to edit an existing event.
@@ -105,6 +113,7 @@ internal fun EventPlanningScreen(
     onToggleTask: (Int) -> Unit,
     onDeleteTask: (Int) -> Unit,
     onSaveClick: () -> Unit,
+    onErrorDismiss: () -> Unit,
     onDeleteClick: (() -> Unit)? = null,
     isEditing: Boolean = false,
     isLoading: Boolean = false,
@@ -114,6 +123,13 @@ internal fun EventPlanningScreen(
     onPickEndTimeClick: (() -> Unit)? = null,
     onPickSubjectClick: (() -> Unit)? = null,
 ) {
+  LaunchedEffect(uiState.error) {
+    if (uiState.error != null) {
+      waitForErrorMessageDuration()
+      onErrorDismiss()
+    }
+  }
+
   var showDatePicker by rememberSaveable { mutableStateOf(false) }
   var showStartTimePicker by rememberSaveable { mutableStateOf(false) }
   var showEndTimePicker by rememberSaveable { mutableStateOf(false) }
@@ -193,6 +209,7 @@ internal fun EventPlanningScreen(
   if (showLocationPicker) {
     LocationPickerDialog(
         searchResults = uiState.locationSearchResults,
+        preferredLocations = uiState.preferredLocations,
         onDismiss = {
           showLocationPicker = false
           onLocationSearchQueryChange("")
@@ -212,6 +229,9 @@ internal fun EventPlanningScreen(
  *
  * Displays the top bar, form or loading indicator, and pinned Save action. In edit mode, it also
  * displays the optional Delete action. Form state and all user actions are supplied by the caller.
+ * While [EventPlanningUiState.isWriteBlockedOffline] (a group session with no connection) Save and
+ * Delete are disabled and a "you're offline" message is shown; they come back when the connection
+ * does.
  *
  * @param modifier Modifier applied to the screen scaffold.
  * @param uiState Current form values, operation state and any validation or persistence error.
@@ -258,9 +278,7 @@ fun EventPlanningScreenStateless(
     onTypeClick: (() -> Unit)? = null,
     onLocationClear: (() -> Unit)? = null,
 ) {
-  val isValidationError: Boolean =
-      uiState.error == EventPlanningError.EVENT_DATE_AND_TIMES_REQUIRED ||
-          uiState.error == EventPlanningError.INVALID_EVENT
+  val isValidationError = uiState.error?.isInputValidationError == true
 
   val resolvedTitleRes =
       titleRes
@@ -275,27 +293,13 @@ fun EventPlanningScreenStateless(
 
   Scaffold(
       topBar = {
-        MediumTopAppBar(
-            title = {
-              Text(
-                  text = stringResource(resolvedTitleRes),
-                  style = MaterialTheme.typography.headlineLarge,
-                  fontWeight = FontWeight.Bold,
-                  modifier = Modifier.testTag(Tags.TOP_BAR_TITLE),
-              )
-            },
-            navigationIcon = {
-              IconButton(onClick = onBackClick, modifier = Modifier.testTag(Tags.BACK_BUTTON)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.button_go_back),
-                )
-              }
-            },
-            colors =
-                TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
+        SecondaryMediumTopAppBar(
+            isOffline = uiState.isOffline,
+            title = stringResource(resolvedTitleRes),
+            onBackClick = onBackClick,
+            backButtonEnabled = !isEditing || uiState.canLeaveEdit,
+            backButtonTestTag = Tags.BACK_BUTTON,
+            titleTestTag = Tags.TOP_BAR_TITLE,
             modifier = Modifier.testTag(Tags.TOP_APP_BAR),
         )
       },
@@ -314,16 +318,8 @@ fun EventPlanningScreenStateless(
               horizontalAlignment = Alignment.CenterHorizontally,
           ) {
             uiState.error?.let {
-              // Map the error directly based on ViewModel error state
-              val errorMessageRes =
-                  if (isValidationError) {
-                    R.string.event_planning_error_required_fields
-                  } else {
-                    R.string.event_planning_error_save_failed
-                  }
-
               Text(
-                  text = stringResource(errorMessageRes),
+                  text = stringResource(it.stringResource),
                   color = MaterialTheme.colorScheme.error,
                   style = MaterialTheme.typography.bodyMedium,
                   modifier =
@@ -332,12 +328,26 @@ fun EventPlanningScreenStateless(
               )
             }
 
+            // Group session writes are online-only: tell the student why Save is disabled.
+            if (uiState.isWriteBlockedOffline && uiState.error == null) {
+              Text(
+                  text = stringResource(R.string.event_planning_offline_message),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  style = MaterialTheme.typography.bodyMedium,
+                  modifier =
+                      Modifier.padding(bottom = Dimens.errorVerticalPadding)
+                          .testTag(Tags.OFFLINE_MESSAGE),
+              )
+            }
+
             // changed the old save button to a shared one between save and delete and refactored it
             // to the shared folder
             PillActionButton(
                 onClick = onSaveClick,
                 enabled =
-                    if (isEditing) uiState.isEditing && !uiState.isBusy else !uiState.isSaving,
+                    !uiState.isWriteBlockedOffline &&
+                        (if (isEditing) uiState.isEditing && !uiState.isBusy
+                        else !uiState.isSaving),
                 isInProgress = uiState.isSaving,
                 label = stringResource(R.string.event_planning_save_button),
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -351,7 +361,7 @@ fun EventPlanningScreenStateless(
               Spacer(modifier = Modifier.height(Spacing.extraSmall))
               PillActionButton(
                   onClick = onDeleteClick,
-                  enabled = uiState.isEditing && !uiState.isBusy,
+                  enabled = uiState.isEditing && !uiState.isBusy && !uiState.isWriteBlockedOffline,
                   isInProgress = uiState.isDeleting,
                   label = stringResource(R.string.event_planning_delete_button),
                   containerColor = MaterialTheme.colorScheme.error,

@@ -1,0 +1,543 @@
+// Co-authored-by: Gemini <noreply@google.com>
+package com.android.sample.ui.dashboard
+
+import com.android.sample.model.auth.AuthRepository
+import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.GetUserScheduleUseCase
+import com.android.sample.model.event.GroupSession
+import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.groupsession.GroupSessionsRepository
+import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
+import com.android.sample.ui.auth.TestAuthRepository
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+
+/** Unit tests for [DashboardViewModel]. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DashboardViewModelTest {
+  private val testDispatcher = UnconfinedTestDispatcher()
+  private val zone = ZoneId.of("Europe/Zurich")
+  private val clock = Clock.fixed(Instant.parse("2026-10-28T12:00:00Z"), zone)
+  private lateinit var authRepository: TestAuthRepository
+  private lateinit var eventsRepository: EventsRepository
+  private lateinit var groupSessionsRepository: GroupSessionsRepository
+  private lateinit var getUserScheduleUseCase: GetUserScheduleUseCase
+  private lateinit var preferencesRepository: PreferencesRepository
+
+  @Before
+  fun setUp() {
+    Dispatchers.setMain(testDispatcher)
+    authRepository = TestAuthRepository()
+    eventsRepository = InMemoryEventsRepository()
+    groupSessionsRepository = InMemoryGroupSessionsRepository()
+    getUserScheduleUseCase =
+        GetUserScheduleUseCase(
+            eventsRepository = eventsRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = clock,
+        )
+    preferencesRepository = FakePreferencesRepository()
+    EventsRepositoryProvider.setRepository(eventsRepository)
+    TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
+  }
+
+  @After
+  fun tearDown() {
+    Dispatchers.resetMain()
+    EventsRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
+  }
+
+  private fun createViewModel(
+      scheduleUseCase: GetUserScheduleUseCase = getUserScheduleUseCase,
+      clockToUse: Clock = clock,
+      ticks: kotlinx.coroutines.flow.Flow<Unit> = MutableSharedFlow(),
+      trackedSubjectRepo: TrackedSubjectRepository? = null,
+      studyLogRepo: StudyLogRepository? = null,
+  ): DashboardViewModel =
+      DashboardViewModel(
+          authRepository = authRepository,
+          getUserSchedule = scheduleUseCase,
+          preferencesRepository = preferencesRepository,
+          clock = clockToUse,
+          minuteTicks = ticks,
+          trackedSubjectRepository = trackedSubjectRepo,
+          studyLogRepository = studyLogRepo,
+      )
+
+  @Test
+  fun signedOutUserHasEmptySessionsAndNotLoading() = runTest {
+    authRepository.currentUser.value = null
+    val viewModel = createViewModel()
+
+    val state = viewModel.uiState.value
+    assertTrue(state.sessions.isEmpty())
+    assertFalse(state.isLoading)
+    assertNull(state.error)
+  }
+
+  @Test
+  fun signedInUserLoadsTodayEventsAndMapsToDashboardSessions() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    val start1 = Instant.parse("2026-10-28T08:00:00Z") // 09:00 local in Zurich (UTC+1)
+    val end1 = Instant.parse("2026-10-28T09:30:00Z") // 10:30 local in Zurich
+    val personalEvent =
+        PersonalEvent(
+            id = "evt1",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Calculus",
+                    startsAt = start1,
+                    endsAt = end1,
+                    location = "BC 01",
+                ),
+            createdAt = start1,
+        )
+    eventsRepository.saveEvent(personalEvent)
+
+    val start2 = Instant.parse("2026-10-28T13:00:00Z") // 14:00 local in Zurich
+    val end2 = Instant.parse("2026-10-28T14:30:00Z") // 15:30 local in Zurich
+    val groupSession =
+        GroupSession(
+            id = "grp1",
+            createdBy = "alice",
+            memberIds = listOf("alice"),
+            details =
+                EventDetails(
+                    type = EventType.EXERCISE_SESSION,
+                    subject = "Physics",
+                    startsAt = start2,
+                    endsAt = end2,
+                ),
+            createdAt = start2,
+        )
+    groupSessionsRepository.saveSession("alice", groupSession)
+
+    val viewModel = createViewModel()
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertNull(state.error)
+    assertEquals(2, state.sessions.size)
+
+    assertEquals("09:00", state.sessions[0].startTime)
+    assertEquals("10:30", state.sessions[0].endTime)
+    assertEquals("09:00 - 10:30", state.sessions[0].timeRange)
+    assertEquals("Calculus", state.sessions[0].subject)
+    assertEquals("BC 01", state.sessions[0].location)
+    assertEquals(EventType.STUDY_SESSION, state.sessions[0].eventType)
+    assertTrue(state.sessions[0].isClickable)
+
+    assertEquals("14:00", state.sessions[1].startTime)
+    assertEquals("15:30", state.sessions[1].endTime)
+    assertEquals("14:00 - 15:30", state.sessions[1].timeRange)
+    assertEquals("Physics", state.sessions[1].subject)
+    assertNull(state.sessions[1].location)
+    assertEquals(EventType.EXERCISE_SESSION, state.sessions[1].eventType)
+    assertFalse(state.sessions[1].isClickable)
+  }
+
+  @Test
+  fun eventWithNullSubjectKeepsNullSubject() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    val start = Instant.parse("2026-10-28T09:00:00Z")
+    val end = Instant.parse("2026-10-28T10:00:00Z")
+    val event =
+        PersonalEvent(
+            id = "evt_other",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.OTHER,
+                    subject = null,
+                    startsAt = start,
+                    endsAt = end,
+                ),
+            createdAt = start,
+        )
+    eventsRepository.saveEvent(event)
+
+    val viewModel = createViewModel()
+
+    val session = viewModel.uiState.value.sessions.single()
+    assertNull(session.subject)
+  }
+
+  @Test
+  fun eventsOutsideTodayAreExcluded() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    val yesterday =
+        PersonalEvent(
+            id = "evt_yesterday",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.COURSE,
+                    subject = "Yesterday Event",
+                    startsAt = Instant.parse("2026-10-27T08:00:00Z"),
+                    endsAt = Instant.parse("2026-10-27T09:00:00Z"),
+                ),
+            createdAt = Instant.parse("2026-10-27T08:00:00Z"),
+        )
+    eventsRepository.saveEvent(yesterday)
+
+    val viewModel = createViewModel()
+    assertTrue(viewModel.uiState.value.sessions.isEmpty())
+  }
+
+  @Test
+  fun loadFailureSetsErrorState() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    val failingScheduleUseCase = mock<GetUserScheduleUseCase>()
+    whenever(failingScheduleUseCase.invoke(any<String>(), any<LocalDate>()))
+        .thenReturn(flowOf(Result.failure(RuntimeException("Firestore error"))))
+
+    val viewModel = createViewModel(scheduleUseCase = failingScheduleUseCase)
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, state.error)
+    assertTrue(state.sessions.isEmpty())
+  }
+
+  @Test
+  fun exceptionInScheduleStreamSetsErrorState() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    val throwingScheduleUseCase = mock<GetUserScheduleUseCase>()
+    whenever(throwingScheduleUseCase.invoke(any<String>(), any<LocalDate>()))
+        .thenReturn(flow { throw RuntimeException("Stream crash") })
+
+    val viewModel = createViewModel(scheduleUseCase = throwingScheduleUseCase)
+
+    val state = viewModel.uiState.value
+    assertFalse(state.isLoading)
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, state.error)
+  }
+
+  @Test
+  fun retryRetriesObservationAfterFailure() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+
+    var returnFailure = true
+    val scheduleUseCase = mock<GetUserScheduleUseCase>()
+    whenever(scheduleUseCase.invoke(any<String>(), any<LocalDate>())).thenAnswer {
+      if (returnFailure) {
+        flowOf(Result.failure<List<PersonalEvent>>(RuntimeException("Temporary error")))
+      } else {
+        flowOf(
+            Result.success(
+                listOf(
+                    PersonalEvent(
+                        id = "evt1",
+                        ownerId = "alice",
+                        details =
+                            EventDetails(
+                                type = EventType.STUDY_SESSION,
+                                subject = "Calculus",
+                                startsAt = Instant.parse("2026-10-28T08:00:00Z"),
+                                endsAt = Instant.parse("2026-10-28T09:00:00Z"),
+                            ),
+                        createdAt = Instant.parse("2026-10-28T08:00:00Z"),
+                    )
+                )
+            )
+        )
+      }
+    }
+
+    val viewModel = createViewModel(scheduleUseCase = scheduleUseCase)
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, viewModel.uiState.value.error)
+
+    returnFailure = false
+    viewModel.retry()
+
+    assertNull(viewModel.uiState.value.error)
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+    assertEquals("Calculus", viewModel.uiState.value.sessions.first().subject)
+  }
+
+  @Test
+  fun userSignOutClearsSessions() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val event =
+        PersonalEvent(
+            id = "evt1",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Calculus",
+                    startsAt = Instant.parse("2026-10-28T08:00:00Z"),
+                    endsAt = Instant.parse("2026-10-28T09:00:00Z"),
+                ),
+            createdAt = Instant.parse("2026-10-28T08:00:00Z"),
+        )
+    eventsRepository.saveEvent(event)
+
+    val viewModel = createViewModel()
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+
+    authRepository.signOut()
+
+    val state = viewModel.uiState.value
+    assertTrue(state.sessions.isEmpty())
+    assertFalse(state.isLoading)
+    assertNull(state.error)
+  }
+
+  @Test
+  fun realTimeUpdatesReflectedInDashboard() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val viewModel = createViewModel()
+
+    assertTrue(viewModel.uiState.value.sessions.isEmpty())
+
+    val newEvent =
+        PersonalEvent(
+            id = "evt1",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = Instant.parse("2026-10-28T08:00:00Z"),
+                    endsAt = Instant.parse("2026-10-28T09:00:00Z"),
+                ),
+            createdAt = Instant.parse("2026-10-28T08:00:00Z"),
+        )
+    eventsRepository.saveEvent(newEvent)
+
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+    assertEquals("Algebra", viewModel.uiState.value.sessions.first().subject)
+  }
+
+  @Test
+  fun midnightDelayCalculatesTimeUntilNextMidnight() {
+    val viewModel = createViewModel()
+    val delay = viewModel.calculateMidnightDelay()
+    assertEquals(Duration.ofHours(11).seconds, delay.inWholeSeconds)
+  }
+
+  @Test
+  fun updateTodayReturnsCurrentDate() {
+    val viewModel = createViewModel()
+    val today = viewModel.updateToday()
+    assertEquals(LocalDate.of(2026, 10, 28), today)
+  }
+
+  /** Stream exception in study log repository is caught silently without setting an error. */
+  @Test
+  fun exceptionInLogsStream_isIgnoredSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockStudyLogRepository = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
+        .thenReturn(flow { throw RuntimeException("Logs stream crash") })
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepository)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Failure result in study log repository stream is handled gracefully. */
+  @Test
+  fun failureResultInLogsStream_isHandledGracefully() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockStudyLogRepository = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
+        .thenReturn(flowOf(Result.failure(RuntimeException("Logs failure"))))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepository)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Stream exception in tracked subject decisions stream is caught safely. */
+  @Test
+  fun exceptionInDecisionsStream_isHandledSafely() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
+    whenever(mockTrackedSubjectRepo.observeDecisions(any()))
+        .thenReturn(flow { throw RuntimeException("Decisions stream crash") })
+
+    val viewModel = createViewModel(trackedSubjectRepo = mockTrackedSubjectRepo)
+    testScheduler.advanceUntilIdle()
+  }
+
+  /** Failure result in tracked subject decisions stream uses default decisions. */
+  @Test
+  fun failureResultInDecisionsStream_usesDefaultDecisions() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
+    whenever(mockTrackedSubjectRepo.observeDecisions(any()))
+        .thenReturn(flowOf(Result.failure(RuntimeException("Decisions failure"))))
+
+    val viewModel = createViewModel(trackedSubjectRepo = mockTrackedSubjectRepo)
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Exception in loadPreferences falls back to defaults. */
+  @Test
+  fun preferencesException_handlesRuntimeError() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val mockPreferencesRepo = mock<PreferencesRepository>()
+    whenever(mockPreferencesRepo.getPreferences(any()))
+        .thenThrow(RuntimeException("Preferences error"))
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = getUserScheduleUseCase,
+            preferencesRepository = mockPreferencesRepo,
+            clock = clock,
+            minuteTicks = MutableSharedFlow(),
+        )
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.error)
+  }
+
+  /** Failed startInterval does not trigger saveTasks. */
+  @Test
+  fun failedStartInterval_doesNotSaveTasks() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
+    trackedRepo.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(
+                EventType.STUDY_SESSION,
+                "Math",
+                Instant.parse("2026-10-28T08:00:00Z"),
+                Instant.parse("2026-10-28T09:00:00Z"),
+            ),
+            Instant.parse("2026-10-28T08:00:00Z"),
+            tasks = listOf(EventTask("Task A")),
+        )
+    )
+    val mockStudyLogRepo = mock<StudyLogRepository>()
+    whenever(mockStudyLogRepo.startInterval(any(), any(), any()))
+        .thenReturn(Result.failure(RuntimeException("Start failed")))
+    whenever(mockStudyLogRepo.observeLog(any(), any())).thenReturn(flowOf(Result.success(null)))
+
+    val viewModel = createViewModel(studyLogRepo = mockStudyLogRepo)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    verify(mockStudyLogRepo, never()).saveTasks(any(), any(), any())
+  }
+
+  /** Exception during StateFlow collection in init calls showLoadError. */
+  @Test
+  fun exceptionInInitCombine_callsShowLoadError() = runTest {
+    val mockAuthRepo = mock<AuthRepository>()
+    whenever(mockAuthRepo.currentUser).thenReturn(ThrowingStateFlow())
+
+    val viewModel =
+        DashboardViewModel(
+            authRepository = mockAuthRepo,
+            getUserSchedule = getUserScheduleUseCase,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = MutableSharedFlow(),
+            trackedSubjectRepository = TrackedSubjectRepositoryProvider.getRepository(),
+            studyLogRepository = StudyLogRepositoryProvider.getRepository(),
+            eventsRepository = eventsRepository,
+        )
+    testScheduler.advanceUntilIdle()
+    assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, viewModel.uiState.value.error)
+  }
+
+  @Test
+  fun factoryCreatesDashboardViewModel() {
+    val factory =
+        DashboardViewModelFactory(
+            authRepository,
+            getUserScheduleUseCase,
+            preferencesRepository,
+            clock,
+            MutableSharedFlow(),
+        )
+    val vm = factory.create(DashboardViewModel::class.java)
+    assertTrue(vm is DashboardViewModel)
+
+    assertThrows(IllegalArgumentException::class.java) {
+      factory.create(String::class.java as Any as Class<DashboardViewModel>)
+    }
+  }
+
+  private class FakePreferencesRepository : PreferencesRepository {
+    override suspend fun getPreferences(
+        userId: String
+    ): Result<com.android.sample.model.preferences.UserPreferences?> = Result.success(null)
+
+    override suspend fun savePreferences(
+        preferences: com.android.sample.model.preferences.UserPreferences
+    ): Result<Unit> = Result.success(Unit)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private class ThrowingStateFlow : StateFlow<UserAccount?> {
+    override val replayCache: List<UserAccount?>
+      get() = emptyList()
+
+    override val value: UserAccount?
+      get() = null
+
+    override suspend fun collect(collector: FlowCollector<UserAccount?>): Nothing {
+      throw RuntimeException("Combine flow crash")
+    }
+  }
+}

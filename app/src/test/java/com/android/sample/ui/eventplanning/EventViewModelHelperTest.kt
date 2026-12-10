@@ -1,9 +1,14 @@
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.eventplanning
 
+import com.android.sample.model.connectivity.ConnectionLostException
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
+import com.android.sample.model.studylog.StudyLogLimits
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +54,16 @@ class EventViewModelHelperTest {
     assertEquals(
         EventPlanningError.FAILED_TO_LOAD_EVENT,
         exception.toEventPlanningError(EventPlanningError.FAILED_TO_LOAD_EVENT),
+    )
+  }
+
+  @Test
+  fun toEventPlanningError_connectionLostOverridesEveryDefault() {
+    val exception = ConnectionLostException()
+
+    assertEquals(
+        EventPlanningError.CONNECTION_LOST,
+        exception.toEventPlanningError(EventPlanningError.FAILED_TO_ADD_EVENT),
     )
   }
 
@@ -104,6 +119,19 @@ class EventViewModelHelperTest {
     assertEquals(tasks, addTaskItem(tasks, "   "))
   }
 
+  /** Adding a task succeeds when below [StudyLogLimits.MAX_TASKS] and stops once reached. */
+  @Test
+  fun addTaskItem_enforcesMaxTasksCap() {
+    val almostFull = List(StudyLogLimits.MAX_TASKS - 1) { EventTask("Task $it") }
+
+    val full = addTaskItem(almostFull, "Last task")
+    assertEquals(StudyLogLimits.MAX_TASKS, full.size)
+    assertEquals("Last task", full.last().text)
+
+    val unchanged = addTaskItem(full, "Overflow task")
+    assertEquals(full, unchanged)
+  }
+
   @Test
   fun calculateStartAndEndInstants_sameDayAndNextDay() {
     val date = LocalDate.of(2026, 11, 2)
@@ -118,5 +146,26 @@ class EventViewModelHelperTest {
     val (start2, end2) = calculateStartAndEndInstants(date, startTime, endTimeNextDay, clock)
     assertEquals(Instant.parse("2026-11-02T09:00:00Z"), start2)
     assertEquals(Instant.parse("2026-11-03T01:00:00Z"), end2)
+  }
+
+  /** Keeps a 24-hour event's stored end while the schedule is unchanged; a new date recomputes. */
+  @Test
+  fun calculateStartAndEndInstants_keepsOriginalOnlyWhileScheduleIsUnchanged() {
+    val original =
+        EventDetails(
+            type = EventType.STUDY_SESSION,
+            subject = "Algebra",
+            startsAt = Instant.parse("2026-11-02T09:00:00Z"),
+            endsAt = Instant.parse("2026-11-03T09:00:00Z"),
+        )
+    val date = LocalDate.of(2026, 11, 2)
+    val time = LocalTime.of(10, 0)
+
+    val unchanged = calculateStartAndEndInstants(date, time, time, clock, original)
+    val (movedStart, _) =
+        calculateStartAndEndInstants(date.plusDays(1), time, time, clock, original)
+
+    assertEquals(original.startsAt to original.endsAt, unchanged)
+    assertEquals(Instant.parse("2026-11-03T09:00:00Z"), movedStart)
   }
 }

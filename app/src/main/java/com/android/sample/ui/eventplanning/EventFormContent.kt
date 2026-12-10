@@ -1,6 +1,8 @@
+// Co-authored-by: Copilot
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.eventplanning
 
 import androidx.compose.foundation.clickable
@@ -33,9 +35,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.android.sample.R
+import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.EventType
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.ui.sharedComponents.AddTaskInputField
 import com.android.sample.ui.sharedComponents.EventTypeDropdownMenu
 import com.android.sample.ui.sharedComponents.FormContentTestTags
@@ -53,7 +58,8 @@ import java.time.format.DateTimeFormatter
  *
  * Enforces at compile-time that all task-related actions must be supplied together.
  *
- * @property onAddTask Called with a non-blank task title submitted via the keyboard action.
+ * @property onAddTask Called with a non-blank task title submitted via the keyboard action or the
+ *   "+" button of the task input field.
  * @property onToggleTask Called with the index of the task to toggle completion.
  * @property onDeleteTask Called with the index of the task to delete.
  */
@@ -87,9 +93,7 @@ data class TaskActions(
 fun EventFormContent(
     modifier: Modifier = Modifier,
     uiState: EventPlanningUiState,
-    isValidationError: Boolean =
-        uiState.error == EventPlanningError.EVENT_DATE_AND_TIMES_REQUIRED ||
-            uiState.error == EventPlanningError.INVALID_EVENT,
+    isValidationError: Boolean = uiState.error?.isInputValidationError == true,
     onTypeChange: (EventType) -> Unit,
     onDateClick: () -> Unit,
     onStartTimeClick: () -> Unit,
@@ -288,6 +292,26 @@ fun EventFormContent(
         placeholder = stringResource(R.string.event_planning_description_placeholder),
         testTag = FormContentTestTags.DESCRIPTION_INPUT,
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = Spacing.extraSmall),
+        horizontalArrangement = Arrangement.End,
+    ) {
+      Text(
+          text =
+              stringResource(
+                  R.string.event_planning_character_count,
+                  uiState.description.length,
+                  EventTextLimits.DESCRIPTION,
+              ),
+          style = MaterialTheme.typography.labelSmall,
+          color =
+              if (uiState.description.length > EventTextLimits.DESCRIPTION) {
+                MaterialTheme.colorScheme.error
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+              },
+      )
+    }
 
     // Tasks (optional, personal events only)
     if (uiState.showTasksSection) {
@@ -301,7 +325,22 @@ fun EventFormContent(
       AddTaskInputField(
           onAddTask = taskActions.onAddTask,
           testTag = FormContentTestTags.ADD_TASK_BUTTON,
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = !uiState.isTaskLimitReached,
       )
+      if (uiState.isTaskLimitReached) {
+        Text(
+            text =
+                pluralStringResource(
+                    R.plurals.event_planning_tasks_limit_reached,
+                    StudyLogLimits.MAX_TASKS,
+                    StudyLogLimits.MAX_TASKS,
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.testTag(FormContentTestTags.TASKS_LIMIT_MESSAGE),
+        )
+      }
 
       uiState.tasks.forEachIndexed { index, task ->
         TaskRowItem(

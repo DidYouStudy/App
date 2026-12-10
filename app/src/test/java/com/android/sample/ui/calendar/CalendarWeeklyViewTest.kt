@@ -1,4 +1,5 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.calendar
 
 // import androidx.compose.ui.test.assertDoesNotExist
@@ -25,7 +26,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.theme.Dimens
 import java.time.Instant
 import java.time.LocalDate
@@ -277,6 +280,39 @@ class CalendarWeeklyViewTest {
     assertEquals(15.dp, placement.height)
   }
 
+  /**
+   * Overlapping cards share lanes, a lane is reused once its card has ended, and a later card
+   * starts a new full-width group. Short cards overlap by their rendered minimum height.
+   */
+  @Test
+  fun overlappingPlacementsShareLanesAndReuseFreedLanes() {
+    val event = eventOn(LocalDate.of(2026, 10, 14), LocalTime.of(9, 0), LocalTime.of(10, 0))
+    fun placement(top: Int, height: Int) =
+        CalendarEventPlacement(event, dayIndex = 0, top = top.dp, height = height.dp)
+    val first = placement(top = 0, height = 100)
+    val second = placement(top = 50, height = 100)
+    val third = placement(top = 120, height = 50)
+    val alone = placement(top = 300, height = 50)
+    val short = placement(top = 400, height = 10)
+    val belowShort = placement(top = 420, height = 50)
+
+    val lanes =
+        placeOverlappingEventsSideBySide(listOf(third, alone, belowShort, first, short, second))
+            .map { it.top.value.toInt() to (it.laneIndex to it.laneCount) }
+
+    assertEquals(
+        listOf(
+            0 to (0 to 2),
+            50 to (1 to 2),
+            120 to (0 to 2),
+            300 to (0 to 1),
+            400 to (0 to 2),
+            420 to (1 to 2),
+        ),
+        lanes,
+    )
+  }
+
   /** Positions a Zurich event by wall-clock time on the 2026 autumn clock-change day. */
   @Test
   fun eventPlacementUsesLocalClockOnZurichAutumnClockChange() {
@@ -502,6 +538,41 @@ class CalendarWeeklyViewTest {
 
     composeTestRule.onNodeWithText("Course").assertExists()
     composeTestRule.onNodeWithTag(CalendarTestTags.eventCard(event.id, 1)).assertIsDisplayed()
+  }
+
+  /** Each card reports its own ID and kind, so group sessions open as group sessions. */
+  @Test
+  fun timeGridCardClickReportsIdAndKind() {
+    val weekDates = CalendarDateHelper().weekDates(LocalDate.of(2026, 10, 14))
+    val personal = eventOn(weekDates[1], LocalTime.of(9, 0), LocalTime.of(10, 0), id = "personal")
+    val sessionSource = eventOn(weekDates[3], LocalTime.of(9, 0), LocalTime.of(10, 0))
+    val session =
+        GroupSession(
+            id = "session",
+            createdBy = "host",
+            memberIds = listOf("host"),
+            details = sessionSource.details,
+            createdAt = sessionSource.createdAt,
+        )
+    val clicks = mutableListOf<Pair<String, EventKind>>()
+    composeTestRule.setContent {
+      Box(modifier = Modifier.width(400.dp).height(800.dp)) {
+        CalendarTimeGrid(
+            modifier = Modifier.fillMaxSize(),
+            events = listOf(personal, session),
+            weekDates = weekDates,
+            onEventClick = { id, kind -> clicks += id to kind },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag(CalendarTestTags.eventCard("personal", 1)).performClick()
+    composeTestRule.onNodeWithTag(CalendarTestTags.eventCard("session", 3)).performClick()
+
+    assertEquals(
+        listOf("personal" to EventKind.PERSONAL, "session" to EventKind.GROUP_SESSION),
+        clicks,
+    )
   }
 
   /** Applies the calculated time and day placement to the rendered event card bounds. */

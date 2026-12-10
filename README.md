@@ -1,9 +1,10 @@
 <!-- Co-authored-by: OpenAI Codex -->
+<!-- Co-authored-by: Claude Sonnet 5.5 -->
 # App description
 
 ## Building locally
 The app uses Firebase, and `app/google-services.json` is not committed. Download
-it from the Firebase console (Project settings → Your apps → `com.android.sample`)
+it from the Firebase console (Project settings → Your apps → `com.didyoustudy.app`)
 and place it in `app/` before building, otherwise the build fails at
 `processDebugGoogleServices`. CI writes it from the `GOOGLE_SERVICES_JSON`
 repository secret (the file, base64-encoded).
@@ -15,7 +16,7 @@ maintainer through the private team WhatsApp group:
 
 1. Save the shared V2 keystore as **`app/private-debug.keystore`**.
 2. Save the updated Firebase config as **`app/google-services.json`** (or download
-   it from Firebase Project settings → Your apps → `com.android.sample`).
+   it from Firebase Project settings → Your apps → `com.didyoustudy.app`).
 
 Both files are ignored by Git. The old tracked `app/debug.keystore` is removed by
 this change. Gradle explicitly uses `app/private-debug.keystore` for debug builds;
@@ -37,7 +38,7 @@ certificate. Teammates do not need to generate keys or register individual finge
 #### Maintainer setup
 
 1. Generate and back up one shared V2 key. Register its SHA-1/SHA-256 for
-   `com.android.sample` in Firebase Project settings. Keep old fingerprints until
+   `com.didyoustudy.app` in Firebase Project settings. Keep old fingerprints until
    teammates and CI confirm the new key works.
 2. Configure the GitHub Actions repository secrets `DEBUG_KEYSTORE_BASE64` (the
    Base64-encoded V2 keystore) and `GOOGLE_SERVICES_JSON` (the updated config,
@@ -81,8 +82,31 @@ firebase deploy --only firestore:rules --project <project-id>
 ```
 
 where `<project-id>` is the `project_id` in `app/google-services.json`.
-`firebase emulators:start` runs the Auth and Firestore emulators configured in
-`firebase.json`, and the Firestore emulator enforces the same rules.
+`firebase emulators:start` runs the Auth, Firestore and Storage emulators configured in
+`firebase.json`. The Firestore emulator enforces `firestore.rules` and the Storage emulator
+enforces `storage.rules`.
+
+### Profile picture storage
+Profile pictures are stored in Cloud Storage as `profilePictures/{uid}_a.jpg` or
+`profilePictures/{uid}_b.jpg`; the download URL is saved in the user's profile document. A new
+picture is uploaded to the slot the profile does not point to, because replacing a file invalidates
+its old URL: if saving the new URL then fails, the profile still points to a picture that loads.
+`storage.rules` is the source of truth for who can read and
+write them: only the owner can upload (only a JPEG under 1 MB) or delete them. Change the rules in
+a PR, never in the console, since the next deploy overwrites console edits.
+
+Before the feature works on a real Firebase project, a maintainer must:
+
+1. Enable Storage in the Firebase console (Build → Storage → Get started). Check the project's
+   plan first: Firebase may require the Blaze plan for new default buckets.
+2. Deploy the rules, with the same CLI setup as for Firestore:
+
+```bash
+firebase deploy --only storage --project <project-id>
+```
+
+Until both are done, picture uploads fail or follow whatever rules the bucket currently has. The
+local Storage emulator needs neither step (port 9199, see *Running backend tests*).
 
 ### Private event persistence
 
@@ -128,13 +152,14 @@ are still restricted to the current signed-in owner. No custom sync engine is us
 #### Running backend tests
 
 Keep the existing in-memory/unit tests and run the separate real-SDK suite with an Android
-emulator plus Firebase Auth and Firestore emulators (ports 9099 and 8080). Tests create isolated
-named Firebase apps pointing only to `demo-didyoustudy`, accessed through Android's `10.0.2.2`.
-A debug-only network policy permits HTTP to that emulator host; release policy is unchanged.
+emulator plus the Firebase Auth, Firestore and Storage emulators (ports 9099, 8080 and 9199).
+Tests create isolated named Firebase apps pointing only to `demo-didyoustudy`, accessed through
+Android's `10.0.2.2`. A debug-only network policy permits HTTP to that emulator host; release
+policy is unchanged.
 
 ```bash
 ./gradlew check ktfmtCheck
-firebase emulators:exec --only auth,firestore --project demo-didyoustudy \
+firebase emulators:exec --only auth,firestore,storage --project demo-didyoustudy \
   './gradlew connectedDebugAndroidTest'
 ```
 
@@ -144,7 +169,20 @@ it does not simulate forcibly killing the Android process or clearing app data.
 
 #### Publishing rules and indexes
 
-In Firebase Console, open **Build → Firestore Database → Rules**, replace the editor contents
+**Deploying the rules from GitHub Actions.** `firestore.rules` and `storage.rules` are deployed by
+the manual **Deploy Firebase rules** workflow (`.github/workflows/deploy-rules.yml`). Merging does
+not deploy them. Open **Actions → Deploy Firebase rules → Run workflow**, keep `main` selected
+(any other ref is skipped), tick **dry_run** to only validate auth, roles and rule compilation, and
+wait for a required reviewer to approve the `production` environment. The workflow does not deploy
+`firestore.indexes.json`. To roll back, revert the change on `main` and run the workflow again.
+Maintainers must create the `production` environment with a required reviewer and add the
+`FIREBASE_SERVICE_ACCOUNT` (full service-account JSON) and `FIREBASE_PROJECT_ID` secrets to it.
+The service account has these roles: Firebase Rules Admin (deploys the rules), Service Usage Viewer
+(the CLI checks that the Firestore and Storage APIs are enabled) and Reader (lets the CLI look up the
+default Storage bucket; Firebase Viewer was not enough). Prove any role change with a dry run before
+relying on it.
+
+The manual steps below remain a fallback. In Firebase Console, open **Build → Firestore Database → Rules**, replace the editor contents
 with the **entire repository `firestore.rules` file**, and click **Publish**. It includes the existing
 profile/preferences permissions as well as event/subject permissions; do not paste only the new
 matches. Keep any subsequent edits in this repository too.
@@ -161,8 +199,9 @@ Wait for it to become enabled, then smoke-test the query against the project. Th
 does not prove that production indexes have been deployed. `firestore.indexes.json` also disables
 unneeded single-field indexing for the subject catalog map and event tasks.
 
-No manual collection creation, new sign-in provider, Cloud Function or Storage setup is required.
-The parent `users/{uid}` document need not exist. Deployment is a maintainer step, not performed
+No manual collection creation, new sign-in provider or Cloud Function is required for events and
+subjects; profile pictures do need Storage (see *Profile picture storage*). The parent
+`users/{uid}` document need not exist. Deployment is a maintainer step, not performed
 by the test suite.
 
 ## App name
