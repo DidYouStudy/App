@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.android.sample.model.notification.NotificationPermissionStore
 import com.android.sample.model.notification.SessionNotificationChannel
 
 /**

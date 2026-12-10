@@ -40,6 +40,7 @@ import com.android.sample.BuildConfig
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.notification.NotificationPermissionStore
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfilePictureRepository
@@ -48,7 +49,6 @@ import com.android.sample.model.settings.AppSettings
 import com.android.sample.model.settings.AppSettingsRepository
 import com.android.sample.model.settings.InMemoryAppSettingsRepository
 import com.android.sample.model.settings.ThemeMode
-import com.android.sample.ui.notification.NotificationPermissionStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

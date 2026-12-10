@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
-package com.android.sample.ui.notification
+package com.android.sample.model.notification
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
