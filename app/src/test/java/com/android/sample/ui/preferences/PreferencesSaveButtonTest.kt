@@ -143,7 +143,9 @@ class PreferencesSaveButtonTest {
     composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
   }
 
-  /** Renders the disabled preview so its wrapper passes the disabled state to the shared content. */
+  /**
+   * Renders the disabled preview so its wrapper passes the disabled state to the shared content.
+   */
   @Test
   fun disabledSaveButtonPreviewIsDisabled() {
     composeTestRule.setContent { PreferencesScreenSaveDisabledPreview() }
