@@ -16,6 +16,11 @@
          the device is offline. A normal permission: granted at install, no prompt. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Session notifications (start, breaks, planned end). A runtime permission from Android 13:
+         the user is asked when they turn on session reminders. Before that it is granted at
+         install and this line has no effect. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Keep authentication state and private Firestore data out of system backups. -->
     <application
         android:allowBackup="false"
