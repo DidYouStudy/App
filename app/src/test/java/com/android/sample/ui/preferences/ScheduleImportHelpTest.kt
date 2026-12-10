@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.preferences
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,7 +30,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.R
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferencesRepository
@@ -55,6 +58,12 @@ import org.robolectric.annotation.GraphicsMode
 class ScheduleImportHelpTest {
   @get:Rule val composeRule = createComposeRule()
 
+  private val helpButtonDescription =
+      ApplicationProvider.getApplicationContext<Context>()
+          .getString(R.string.preferences_import_schedule_help_description)
+  private val helpLink =
+      ApplicationProvider.getApplicationContext<Context>()
+          .getString(R.string.preferences_import_help_link)
   private val userId = "import-help-user"
 
   @After
@@ -67,7 +76,7 @@ class ScheduleImportHelpTest {
   fun helpButton_isRightOfImportAtSameHeight() {
     renderStateless()
     val import = composeRule.onNodeWithTag(Tags.IMPORT_SCHEDULE_BUTTON)
-    val help = composeRule.onNodeWithContentDescription("Help with importing your schedule")
+    val help = composeRule.onNodeWithContentDescription(helpButtonDescription)
     help.assertIsDisplayed().assertHasClickAction()
     val importBounds = import.getBoundsInRoot()
     val helpBounds = help.getBoundsInRoot()
@@ -98,22 +107,43 @@ class ScheduleImportHelpTest {
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_ICON, true).assertIsDisplayed()
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_STEPS, true).assertIsDisplayed()
-    composeRule.onNodeWithText("How to import your schedule", true).assertIsDisplayed()
+    composeRule
+        .onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_title),
+            true,
+        )
+        .assertIsDisplayed()
     val steps =
         listOf(
-            "Open isa.epfl.ch in your browser and login with your EPFL account.",
-            "On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.",
-            "Come back to DidYouStudy and click on “Import…” in preferences.",
-            "A new Files window appears. Click on the newly downloaded .ics file to import it.",
-            "A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.",
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_step_one, helpLink),
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_step_two),
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_step_three),
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_step_four),
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_step_five),
         )
     steps.forEachIndexed { index, text ->
       composeRule.onNodeWithTag(Tags.importHelpStep(index + 1), true).assertTextEquals(text)
       composeRule
-          .onNode(hasText("${index + 1}.") and hasAnyAncestor(hasTestTag(Tags.IMPORT_HELP_DIALOG)))
+          .onNode(
+              hasText(
+                  ApplicationProvider.getApplicationContext<Context>()
+                      .getString(R.string.preferences_import_help_step_number, index + 1)
+              ) and hasAnyAncestor(hasTestTag(Tags.IMPORT_HELP_DIALOG))
+          )
           .assertIsDisplayed()
     }
-    composeRule.onNodeWithTag(Tags.IMPORT_HELP_CONFIRM_BUTTON).assertTextEquals("Understood")
+    composeRule
+        .onNodeWithTag(Tags.IMPORT_HELP_CONFIRM_BUTTON)
+        .assertTextEquals(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.preferences_import_help_understood)
+        )
     assertEquals(0, imports)
   }
 
@@ -162,9 +192,7 @@ class ScheduleImportHelpTest {
   fun closedDialog_staysClosedAfterRotation() {
     val restoration = StateRestorationTester(composeRule)
     restoration.setContent { RenderStateless() }
-    composeRule
-        .onNodeWithContentDescription("Help with importing your schedule")
-        .assertIsDisplayed()
+    composeRule.onNodeWithContentDescription(helpButtonDescription).assertIsDisplayed()
     restoration.emulateSavedInstanceStateRestore()
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG).assertDoesNotExist()
   }
@@ -188,7 +216,7 @@ class ScheduleImportHelpTest {
     composeRule.onNodeWithTag(Tags.IMPORT_HELP_DIALOG, true).assertIsDisplayed()
   }
 
-  // The first step styles isa.epfl.ch as an underlined primary-color link with its label.
+  // The first step styles the schedule link as an underlined primary-color link with its label.
   @Test
   fun isaLink_hasPrimaryUnderlineAndAccessibilityLabel() {
     var primary = Color.Unspecified
@@ -201,13 +229,23 @@ class ScheduleImportHelpTest {
     openHelp()
     val config = composeRule.onNodeWithTag(Tags.importHelpStep(1), true).fetchSemanticsNode().config
     val text = config[SemanticsProperties.Text].first()
-    val linkStyle = text.spanStyles.single { it.start == 5 && it.end == 16 }
+    val stepOne =
+        ApplicationProvider.getApplicationContext<Context>()
+            .getString(R.string.preferences_import_help_step_one, helpLink)
+    val linkStart = stepOne.indexOf(helpLink)
+    val linkStyle =
+        text.spanStyles.single { it.start == linkStart && it.end == linkStart + helpLink.length }
     assertEquals(primary, linkStyle.item.color)
     assertEquals(TextDecoration.Underline, linkStyle.item.textDecoration)
-    assertEquals("Open isa.epfl.ch", config[SemanticsActions.OnClick].label)
+    assertEquals(
+        ApplicationProvider.getApplicationContext<Context>()
+            .getString(R.string.preferences_import_help_link_click_label),
+        config[SemanticsActions.OnClick].label,
+    )
   }
 
-  // The steps column is scrollable, step 5 can be scrolled to, and "Understood" stays displayed.
+  // The steps column is scrollable, step 5 can be scrolled to, and the confirmation stays
+  // displayed.
   // Real overflow at large fonts is not reproducible under Robolectric and is checked on the
   // emulator.
   @Test
@@ -261,9 +299,7 @@ class ScheduleImportHelpTest {
     composeRule.setContent {
       PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = null)
     }
-    composeRule
-        .onNodeWithContentDescription("Help with importing your schedule")
-        .assertIsDisplayed()
+    composeRule.onNodeWithContentDescription(helpButtonDescription).assertIsDisplayed()
   }
 
   // The stateful screen wires help in edit mode.
@@ -275,13 +311,11 @@ class ScheduleImportHelpTest {
     composeRule.setContent {
       PreferencesScreen(viewModel = viewModel, onImportClick = {}, onSaved = {}, onBack = {})
     }
-    composeRule
-        .onNodeWithContentDescription("Help with importing your schedule")
-        .assertIsDisplayed()
+    composeRule.onNodeWithContentDescription(helpButtonDescription).assertIsDisplayed()
   }
 
   private fun openHelp() {
-    composeRule.onNodeWithContentDescription("Help with importing your schedule").performClick()
+    composeRule.onNodeWithContentDescription(helpButtonDescription).performClick()
   }
 
   private fun renderStateless(
