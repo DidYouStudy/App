@@ -25,18 +25,12 @@ enum class ThemeMode {
  * shared between devices.
  *
  * @property themeMode Appearance chosen by the user.
- * @property notificationsEnabled Whether study-session reminders are turned on.
  * @property reminderLeadMinutes How many minutes before a session starts the reminder is due; 0
  *   means at the start.
- * @property timerSoundEnabled Whether the study timer plays a sound when it ends.
- * @property timerVibrationEnabled Whether the device vibrates when the study timer ends.
  */
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val notificationsEnabled: Boolean = true,
     val reminderLeadMinutes: Int = DEFAULT_REMINDER_LEAD_MINUTES,
-    val timerSoundEnabled: Boolean = true,
-    val timerVibrationEnabled: Boolean = true,
 ) {
   companion object {
     /** Reminder lead time, in minutes, used until the user picks another one. */

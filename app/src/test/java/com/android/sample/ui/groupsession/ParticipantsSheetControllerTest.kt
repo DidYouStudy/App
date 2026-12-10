@@ -60,7 +60,7 @@ class ParticipantsSheetControllerTest {
           setUsername("member-1", "Alice")
         }
     val sessions = mutableMapOf("gs-1" to session())
-    var currentSheet: GroupSessionParticipantsSheet? = null
+    var currentSheet: GroupSessionParticipantsSheetState? = null
     var profileUpdates = 0
 
     val controller =
@@ -102,7 +102,7 @@ class ParticipantsSheetControllerTest {
           enqueue("member-1", Result.success(null))
         }
     val sessions = mutableMapOf("gs-1" to session())
-    var currentSheet: GroupSessionParticipantsSheet? = null
+    var currentSheet: GroupSessionParticipantsSheetState? = null
 
     val controller =
         ParticipantsSheetController(
@@ -134,7 +134,7 @@ class ParticipantsSheetControllerTest {
         }
     val sessions = mutableMapOf("gs-1" to session())
     var signedInUser: String? = "member-1"
-    var currentSheet: GroupSessionParticipantsSheet? = null
+    var currentSheet: GroupSessionParticipantsSheetState? = null
 
     val controller =
         ParticipantsSheetController(
@@ -168,7 +168,7 @@ class ParticipantsSheetControllerTest {
           setUsername("member-1", "Alice")
         }
     val sessions = mutableMapOf("gs-1" to session())
-    var currentSheet: GroupSessionParticipantsSheet? = null
+    var currentSheet: GroupSessionParticipantsSheetState? = null
 
     val controller =
         ParticipantsSheetController(

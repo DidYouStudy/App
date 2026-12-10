@@ -128,6 +128,8 @@ class PreferencesViewModelSubjectsTest {
   @Test
   fun addSubject_alreadyTrackedSubject_changesNothing() = runTest {
     tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    // A stored priority, so there is no default left to store.
+    tracked.savePriority(userId, "Algebra", 3)
     val vm = viewModel()
 
     assertTrue(vm.addSubject("algebra"))
@@ -167,6 +169,8 @@ class PreferencesViewModelSubjectsTest {
   @Test
   fun toggleSubject_twice_goesBackToUnchanged() = runTest {
     tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    // A stored priority, so there is no default left to store.
+    tracked.savePriority(userId, "Algebra", 3)
     val vm = viewModel()
 
     vm.toggleSubject("Algebra")

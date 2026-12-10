@@ -1934,9 +1934,9 @@ class GroupSessionsViewModelTest {
     assertFalse(sheet.hasError)
   }
 
-  /** Switching or dismissing the roster prevents late results from changing the selected sheet. */
+  /** A read started for one roster cannot change the roster opened after it. */
   @Test
-  fun lateParticipantReadCannotReplaceAnotherRosterOrReopenIt() = runTest {
+  fun lateParticipantReadCannotReplaceAnotherRoster() = runTest {
     authRepository.currentUser.value = account(ALICE)
     val departing = CompletableDeferred<Result<UserProfile?>>()
     profileRepository.hold("departing", departing)
@@ -1958,9 +1958,28 @@ class GroupSessionsViewModelTest {
         listOf("Bob"),
         viewModel.uiState.value.participantsSheet?.rows?.map { it.username },
     )
+  }
+
+  /** A read that finishes after the roster was closed does not bring it back. */
+  @Test
+  fun lateParticipantReadCannotReopenADismissedRoster() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val pending = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold("pending", pending)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("first", BOB, listOf(BOB, "pending"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
 
     viewModel.dismissParticipants()
     runCurrent()
+    pending.complete(Result.success(UserProfile("pending", "Pending")))
+    runCurrent()
+
     assertNull(viewModel.uiState.value.participantsSheet)
   }
 

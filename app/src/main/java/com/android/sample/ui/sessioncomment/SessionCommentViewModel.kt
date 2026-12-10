@@ -73,6 +73,8 @@ data class SessionCommentUiState(
     val loadError: SessionCommentError? = null,
     val saveError: SessionCommentError? = null,
     val isSaved: Boolean = false,
+    /** True after a dictated phrase was cut at the comment limit, until the screen says so. */
+    val isDictationTruncated: Boolean = false,
 ) {
   /** True when the trimmed draft differs from the trimmed saved comment. */
   val hasUnsavedChanges: Boolean
@@ -208,6 +210,29 @@ class SessionCommentViewModel(
     _uiState.update {
       it.copy(draft = applyTextLimit(it.draft, text, StudyLogLimits.COMMENT), saveError = null)
     }
+  }
+
+  /**
+   * Appends [spoken] text up to the comment limit, and flags
+   * [SessionCommentUiState.isDictationTruncated] when part of it did not fit. Ignored while saving.
+   */
+  fun onDictationResult(spoken: String) {
+    _uiState.update {
+      if (it.isSaving) return@update it
+      val capped = appendDictation(it.draft, spoken, StudyLogLimits.COMMENT)
+      // The speech app has no length option, so the cut can only be detected after the fact.
+      val isTruncated = capped.length < appendDictation(it.draft, spoken, Int.MAX_VALUE).length
+      it.copy(
+          draft = capped,
+          saveError = null,
+          isDictationTruncated = it.isDictationTruncated || isTruncated,
+      )
+    }
+  }
+
+  /** Clears [SessionCommentUiState.isDictationTruncated] once the screen has shown the message. */
+  fun onDictationTruncationShown() {
+    _uiState.update { it.copy(isDictationTruncated = false) }
   }
 
   /** Saves the trimmed draft, or clears the comment when it is blank. Ignored unless canSave. */

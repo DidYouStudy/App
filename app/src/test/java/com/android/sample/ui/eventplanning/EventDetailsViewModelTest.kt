@@ -17,10 +17,14 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.profile.FakeProfileRepository
 import com.android.sample.model.profile.ProfileError
 import com.android.sample.model.profile.ProfileException
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -66,6 +70,7 @@ class EventDetailsViewModelTest {
   private lateinit var eventsRepository: EventsRepository
   private lateinit var groupSessionsRepository: InMemoryGroupSessionsRepository
   private lateinit var profileRepository: FakeProfileRepository
+  private val notificationRecorder = FakeSessionNotificationScheduler()
 
   private val zone = ZoneId.of("Europe/Berlin")
   private val now = Instant.parse("2026-11-02T10:00:00Z")
@@ -117,15 +122,21 @@ class EventDetailsViewModelTest {
   @After
   fun tearDown() {
     Dispatchers.resetMain()
+    SessionNotificationSchedulerProvider.setScheduler(null)
   }
 
-  private fun createViewModel(groups: GroupSessionsRepository = groupSessionsRepository) =
+  private fun createViewModel(
+      groups: GroupSessionsRepository = groupSessionsRepository,
+      notificationScheduler: SessionNotificationScheduler? = notificationRecorder,
+  ) =
       EventDetailsViewModel(
           authRepository,
           eventsRepository,
           groups,
           profileRepository,
+          InMemoryStudyLogRepository(),
           clock,
+          notificationScheduler,
       )
 
   @Test
@@ -317,6 +328,52 @@ class EventDetailsViewModelTest {
     assertEquals(sampleEvent, state.event)
     assertFalse(state.isDeleting)
     assertEquals(EventPlanningError.FAILED_TO_DELETE_EVENT, state.error)
+  }
+
+  /** A deleted event's notifications are cancelled, and nothing is scheduled. */
+  @Test
+  fun deleteEvent_success_cancelsNotifications() = runTest {
+    whenever(eventsRepository.getEvent("user123", "event-123"))
+        .thenReturn(Result.success(sampleEvent))
+    whenever(eventsRepository.deleteEvent("user123", "event-123")).thenReturn(Result.success(Unit))
+
+    val viewModel = createViewModel()
+    viewModel.loadEvent("event-123")
+    viewModel.deleteEvent()
+
+    assertEquals(listOf("event-123"), notificationRecorder.cancelledEventIds)
+    assertTrue(notificationRecorder.scheduled.isEmpty())
+  }
+
+  /** If the delete fails the event stays, so its notifications stay too. */
+  @Test
+  fun deleteEvent_failure_keepsNotifications() = runTest {
+    whenever(eventsRepository.getEvent("user123", "event-123"))
+        .thenReturn(Result.success(sampleEvent))
+    whenever(eventsRepository.deleteEvent("user123", "event-123"))
+        .thenReturn(Result.failure(EventsException(EventsError.PERMISSION_DENIED)))
+
+    val viewModel = createViewModel()
+    viewModel.loadEvent("event-123")
+    viewModel.deleteEvent()
+
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
+  }
+
+  /** Without an injected scheduler, the one installed in the provider later is used. */
+  @Test
+  fun deleteEvent_usesTheSharedSchedulerInstalledLater() = runTest {
+    whenever(eventsRepository.getEvent("user123", "event-123"))
+        .thenReturn(Result.success(sampleEvent))
+    whenever(eventsRepository.deleteEvent("user123", "event-123")).thenReturn(Result.success(Unit))
+    val viewModel = createViewModel(notificationScheduler = null)
+    viewModel.loadEvent("event-123")
+    val shared = FakeSessionNotificationScheduler()
+    SessionNotificationSchedulerProvider.setScheduler(shared)
+
+    viewModel.deleteEvent()
+
+    assertEquals(listOf("event-123"), shared.cancelledEventIds)
   }
 
   @Test
@@ -841,6 +898,7 @@ class EventDetailsViewModelTest {
     assertFalse(state.isDeleting)
     verify(eventsRepository, never()).deleteEvent(any(), any())
     assertEquals(session, groupSessionsRepository.getSession(SESSION_ID).getOrThrow())
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
   }
 
   /** Toggling a task while a group session is shown does nothing. */
@@ -866,6 +924,7 @@ class EventDetailsViewModelTest {
             eventsRepository,
             groupSessionsRepository,
             profileRepository,
+            InMemoryStudyLogRepository(),
             clock,
         )
     val viewModel = factory.create(EventDetailsViewModel::class.java)
@@ -880,6 +939,7 @@ class EventDetailsViewModelTest {
             eventsRepository,
             groupSessionsRepository,
             profileRepository,
+            InMemoryStudyLogRepository(),
             clock,
         )
     val exception =

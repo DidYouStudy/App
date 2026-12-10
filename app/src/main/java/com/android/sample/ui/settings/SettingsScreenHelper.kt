@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.android.sample.R
 import com.android.sample.model.settings.ThemeMode
+import com.android.sample.ui.notification.NotificationSettingsIntents
 import com.android.sample.ui.preferences.SectionLabel
 import com.android.sample.ui.sharedComponents.AvatarPicture
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
@@ -122,11 +124,10 @@ object SettingsScreenTestTags {
   const val REMINDER_LEAD_5_MIN = "settings_reminder_lead_5_min"
   const val REMINDER_LEAD_10_MIN = "settings_reminder_lead_10_min"
   const val REMINDER_LEAD_15_MIN = "settings_reminder_lead_15_min"
-
-  // Timer feedback section
-  const val TIMER_FEEDBACK_TITLE = "settings_timer_feedback_title"
-  const val TIMER_SOUND_SWITCH = "settings_timer_sound_switch"
-  const val TIMER_VIBRATION_SWITCH = "settings_timer_vibration_switch"
+  const val CHANNEL_SETTINGS_BUTTON = "settings_channel_settings_button"
+  const val REMINDERS_DIALOG = "settings_reminders_dialog"
+  const val REMINDERS_DIALOG_CONFIRM_BUTTON = "settings_reminders_dialog_confirm_button"
+  const val REMINDERS_DIALOG_CANCEL_BUTTON = "settings_reminders_dialog_cancel_button"
 
   // Account section
   const val ACCOUNT_TITLE = "settings_account_title"
@@ -375,6 +376,68 @@ internal fun RemovePictureDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 /**
+ * Explains that the "Session reminders" switch is changed in Android's settings, and offers to open
+ * them.
+ *
+ * The dialog only reports the answer; showing and hiding it is up to the caller.
+ *
+ * @param dialog Which explanation to show.
+ * @param onConfirm Called when the user taps the button that leads to Android's settings.
+ * @param onDismiss Called when the user taps "Cancel", outside the dialog, or goes back.
+ */
+@Composable
+internal fun ReminderSettingsDialog(
+    dialog: ReminderDialog,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+  val (titleRes, messageRes, confirmRes) =
+      when (dialog) {
+        ReminderDialog.OPEN_SETTINGS ->
+            Triple(
+                R.string.settings_reminders_open_title,
+                R.string.settings_reminders_open_message,
+                R.string.settings_reminders_open_confirm,
+            )
+        ReminderDialog.CHANNEL_OFF ->
+            Triple(
+                R.string.settings_reminders_channel_title,
+                R.string.settings_reminders_channel_message,
+                R.string.settings_reminders_channel_confirm,
+            )
+        ReminderDialog.TURN_OFF ->
+            Triple(
+                R.string.settings_reminders_off_title,
+                R.string.settings_reminders_off_message,
+                R.string.settings_reminders_off_confirm,
+            )
+      }
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG),
+      shape = RoundedCornerShape(Dimens.cornerMedium),
+      title = { Text(stringResource(titleRes)) },
+      text = { Text(stringResource(messageRes)) },
+      confirmButton = {
+        TextButton(
+            onClick = onConfirm,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG_CONFIRM_BUTTON),
+        ) {
+          Text(stringResource(confirmRes))
+        }
+      },
+      dismissButton = {
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG_CANCEL_BUTTON),
+        ) {
+          Text(stringResource(R.string.cancel))
+        }
+      },
+  )
+}
+
+/**
  * Displays the generic person icon used as the avatar placeholder. It has no description of its
  * own: the avatar it sits in describes both the placeholder and the picture.
  */
@@ -439,6 +502,7 @@ internal fun SmallEditButton(
  * @param text Button label.
  * @param onClick Action invoked when tapped.
  * @param testTag Test tag applied for UI tests.
+ * @param enabled Whether the button can be tapped; when false it is dimmed and ignores taps.
  */
 @Composable
 internal fun SettingsPillButton(
@@ -446,19 +510,25 @@ internal fun SettingsPillButton(
     text: String,
     onClick: () -> Unit,
     testTag: String,
+    enabled: Boolean = true,
 ) {
   Button(
       onClick = onClick,
+      enabled = enabled,
       modifier =
           Modifier.fillMaxWidth()
               .padding(horizontal = Dimens.settingsHorizontalPadding)
               .height(Dimens.settingsPillButtonHeight)
+              .alpha(if (enabled) 1f else Dimens.SETTINGS_DISABLED_ALPHA)
               .testTag(testTag),
       shape = CircleShape,
+      // The disabled colors are the enabled ones: the dimming above is what shows the state.
       colors =
           ButtonDefaults.buttonColors(
               containerColor = MaterialTheme.colorScheme.secondaryContainer,
               contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+              disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+              disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
           ),
       elevation = null,
   ) {
@@ -621,6 +691,24 @@ internal fun ReminderLeadSelector(
 }
 
 /**
+ * Displays the button that opens the system page where the user chooses the sound and vibration of
+ * the reminders.
+ *
+ * @param enabled Whether the button can be tapped; when false it is dimmed and ignores taps.
+ * @param onClick Called when the button is tapped.
+ */
+@Composable
+internal fun NotificationChannelButton(enabled: Boolean, onClick: () -> Unit) {
+  SettingsPillButton(
+      icon = Icons.Outlined.Notifications,
+      text = stringResource(R.string.settings_notification_channel),
+      onClick = onClick,
+      testTag = SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON,
+      enabled = enabled,
+  )
+}
+
+/**
  * Displays a labelled switch; the whole row can be tapped to toggle it.
  *
  * @param text Label of the setting.
@@ -734,11 +822,41 @@ private const val PACKAGE_URI_SCHEME = "package"
  * @param context Context used to start the screen.
  */
 internal fun openAppPermissionsSettings(context: Context) {
-  val intent =
+  startSettingsScreen(
+      context,
       Intent(
           Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
           Uri.fromParts(PACKAGE_URI_SCHEME, context.packageName, null),
-      )
+      ),
+  )
+}
+
+/**
+ * Opens Android's notification settings page of the session reminders channel, where the user
+ * chooses its sound and vibration.
+ *
+ * Does nothing when the device has no screen that handles the request.
+ *
+ * @param context Context used to start the screen.
+ */
+internal fun openChannelNotificationSettings(context: Context) {
+  startSettingsScreen(context, NotificationSettingsIntents.channelSettings(context))
+}
+
+/**
+ * Opens Android's notification settings page of this app, where the user turns its notifications on
+ * or off.
+ *
+ * Does nothing when the device has no screen that handles the request.
+ *
+ * @param context Context used to start the screen.
+ */
+internal fun openAppNotificationSettings(context: Context) {
+  startSettingsScreen(context, NotificationSettingsIntents.appNotificationSettings(context))
+}
+
+/** Starts the Android settings screen of [intent]; does nothing if the device has none. */
+private fun startSettingsScreen(context: Context, intent: Intent) {
   try {
     context.startActivity(intent)
   } catch (_: ActivityNotFoundException) {
