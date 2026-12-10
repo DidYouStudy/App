@@ -2,16 +2,23 @@
 package com.android.sample.ui.sessioncomment
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,7 +70,7 @@ class DictationLauncherTest {
     return started.intent
   }
 
-  // A34
+  // A34: without a speech app, Dictate reports unavailable and launches nothing
   @Test
   fun noSpeechApp_reportsUnavailableAndLaunchesNothing() {
     setContent()
@@ -74,7 +81,7 @@ class DictationLauncherTest {
     assertNull(shadowOf(composeTestRule.activity).nextStartedActivityForResult)
   }
 
-  // A35
+  // A35: with a speech app, Dictate opens the free-form recognizer
   @Test
   fun speechApp_launchesFreeFormRecognizer() {
     installSpeechApp()
@@ -91,7 +98,7 @@ class DictationLauncherTest {
     assertEquals(emptyList<String>(), events)
   }
 
-  // A35 result
+  // A35: only the first recognized phrase is passed on, once
   @Test
   fun recognizedText_isPassedOnOnce() {
     installSpeechApp()
@@ -111,7 +118,7 @@ class DictationLauncherTest {
     assertEquals(listOf("text:hello world"), events)
   }
 
-  // A35 empty result
+  // A35: an OK result without any phrase passes nothing
   @Test
   fun okWithoutAnyResult_passesNothing() {
     installSpeechApp()
@@ -126,7 +133,7 @@ class DictationLauncherTest {
     assertEquals(emptyList<String>(), events)
   }
 
-  // A35 blank result
+  // A35: a blank phrase or a result without data passes nothing
   @Test
   fun okWithBlankResultOrNoData_passesNothing() {
     installSpeechApp()
@@ -141,7 +148,7 @@ class DictationLauncherTest {
     assertEquals(emptyList<String>(), events)
   }
 
-  // A35 cancel
+  // A35: a cancelled recognition passes nothing
   @Test
   fun cancelledRecognition_passesNothing() {
     installSpeechApp()
@@ -153,5 +160,39 @@ class DictationLauncherTest {
     composeTestRule.waitForIdle()
 
     assertEquals(emptyList<String>(), events)
+  }
+
+  // A51: a speech app that disappears between the check and the launch reports unavailable
+  @Test
+  fun launchFailsAfterTheCheck_reportsUnavailable() {
+    installSpeechApp()
+    val failingOwner =
+        object : ActivityResultRegistryOwner {
+          override val activityResultRegistry =
+              object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ) {
+                  throw ActivityNotFoundException()
+                }
+              }
+        }
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides failingOwner) {
+        val dictate =
+            rememberDictationLauncher(
+                onText = { events += "text:$it" },
+                onUnavailable = { events += "unavailable" },
+            )
+        Button(onClick = dictate) { Text("dictate") }
+      }
+    }
+
+    clickDictate()
+
+    assertEquals(listOf("unavailable"), events)
   }
 }
