@@ -71,6 +71,12 @@ import kotlinx.coroutines.launch
 internal const val DEFAULT_TRACKED_SUBJECT_PRIORITY = 3
 
 /**
+ * Grace window allowing a newly created event's start time to be slightly before the current minute
+ * so the minute rolling over while the user fills in the form does not trigger a past-start error.
+ */
+internal val PAST_START_GRACE: Duration = Duration.ofMinutes(5)
+
+/**
  * State of the post-save prompt asking whether to track an unseen personal-event subject.
  *
  * @property subject trimmed display spelling of the newly saved subject.
@@ -774,10 +780,11 @@ class EventPlanningViewModel(
       fail(EventPlanningError.INVALID_TIME_RANGE)
       return null
     }
-    // Compare at minute precision because the time picker selects hours and minutes (seconds = 0),
-    // so an event starting during the current minute is allowed while earlier minutes are rejected.
-    val currentMinute = clock.instant().truncatedTo(ChronoUnit.MINUTES)
-    if (!isEditing && startsAt.isBefore(currentMinute)) {
+    // Compare at minute precision with a short grace window: the time picker selects hours and
+    // minutes (seconds = 0), and the minute may roll over while the user fills in the form.
+    val earliestAllowedStart =
+        clock.instant().minus(PAST_START_GRACE).truncatedTo(ChronoUnit.MINUTES)
+    if (!isEditing && startsAt.isBefore(earliestAllowedStart)) {
       fail(EventPlanningError.EVENT_IN_PAST)
       return null
     }
