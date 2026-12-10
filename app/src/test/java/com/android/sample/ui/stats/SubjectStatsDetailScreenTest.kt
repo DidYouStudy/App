@@ -139,6 +139,7 @@ class SubjectStatsDetailScreenTest {
     setContent(state(isLoading = true))
 
     composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.LOADING).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.OVERVIEW).assertDoesNotExist()
     composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.EMPTY_WEEK).assertDoesNotExist()
     // The chips stay, so the user can pick another week while one loads.
     composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.WEEK_CHIPS).assertIsDisplayed()

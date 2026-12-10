@@ -79,7 +79,6 @@
     <string name="subject_stats_week_range">%1$s – %2$s</string>
     <!-- %1$s: week range such as "26 Oct – 1 Nov" -->
     <string name="subject_stats_week_chip_description">Week of %1$s</string>
-    <string name="subject_stats_weeks_label">Weeks</string>
     <string name="subject_stats_sessions_title">Sessions &amp; feedback</string>
     <string name="subject_stats_empty_week">No study sessions this week.</string>
     <string name="subject_stats_load_error">Could not load the statistics of this subject.</string>

@@ -140,8 +140,8 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
 
 /**
  * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the
- * overview of the selected week, and one card per session with its focus ring and a feedback
- * placeholder.
+ * overview of the selected week, and one card per session with its focus ring and the student's
+ * text feedback, or a placeholder when none was left.
  *
  * @param uiState what to show.
  * @param onBackClick called when the user taps the back button.
