@@ -133,6 +133,14 @@ enum class DashboardActionError {
   SAVE_TASKS_FAILED,
 }
 
+/** Explains why a personal current session cannot record study time. */
+enum class UntrackedReason {
+  /** The event's subject is not enabled for tracking in preferences. */
+  SUBJECT,
+  /** The event's type (e.g. Course, Exam) is not enabled for tracking in preferences. */
+  EVENT_TYPE,
+}
+
 /**
  * A dashboard session currently covering the injected clock time and its ring state.
  *
@@ -140,6 +148,8 @@ enum class DashboardActionError {
  * @property ring computed study or break ring state.
  * @property canRecord whether time tracking can be started for this session (true for personal
  *   events whose subject and event type are both tracked).
+ * @property untrackedReason why [canRecord] is false for a personal event, or null when recordable
+ *   or not a personal event.
  * @property isBlockedByOtherRunning true if another card is actively tracking time, disabling start
  *   tracking.
  * @property isRecording true if an interval is currently running for this session.
@@ -152,6 +162,7 @@ data class CurrentSession(
     val session: DashboardSession,
     val ring: RingState,
     val canRecord: Boolean = false,
+    val untrackedReason: UntrackedReason? = null,
     val isBlockedByOtherRunning: Boolean = false,
     val isRecording: Boolean = false,
     val studiedSeconds: Long = 0L,
@@ -823,10 +834,15 @@ class DashboardViewModel(
           StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
       val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
       val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
-      val canRecord =
-          event is PersonalEvent &&
-              event.details.type in latestPreferences.trackedEventTypes &&
-              latestSubjectDecisions.isTracked(event.details.subject)
+      val isEventTypeTracked = event.details.type in latestPreferences.trackedEventTypes
+      val isSubjectTracked = latestSubjectDecisions.isTracked(event.details.subject)
+      val canRecord = event is PersonalEvent && isEventTypeTracked && isSubjectTracked
+      val untrackedReason =
+          when {
+            event !is PersonalEvent || canRecord -> null
+            !isEventTypeTracked -> UntrackedReason.EVENT_TYPE
+            else -> UntrackedReason.SUBJECT
+          }
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
@@ -840,6 +856,7 @@ class DashboardViewModel(
                   effectiveBreakLength,
               ),
           canRecord = canRecord,
+          untrackedReason = untrackedReason,
           isBlockedByOtherRunning = false,
           isRecording = log?.isRunning == true,
           studiedSeconds = log?.studiedSeconds ?: 0L,

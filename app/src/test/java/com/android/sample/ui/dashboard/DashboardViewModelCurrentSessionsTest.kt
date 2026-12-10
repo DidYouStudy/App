@@ -607,8 +607,11 @@ class DashboardViewModelCurrentSessionsTest {
     val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
 
     assertTrue(cards.getValue("math-1").canRecord)
+    assertNull(cards.getValue("math-1").untrackedReason)
     assertFalse(cards.getValue("history-1").canRecord)
+    assertEquals(UntrackedReason.SUBJECT, cards.getValue("history-1").untrackedReason)
     assertFalse(cards.getValue("group-1").canRecord)
+    assertNull(cards.getValue("group-1").untrackedReason)
   }
 
   /**
@@ -637,12 +640,19 @@ class DashboardViewModelCurrentSessionsTest {
     val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
 
     assertTrue(cards.getValue("event-STUDY_SESSION").canRecord)
+    assertNull(cards.getValue("event-STUDY_SESSION").untrackedReason)
     assertTrue(cards.getValue("event-EXERCISE_SESSION").canRecord)
+    assertNull(cards.getValue("event-EXERCISE_SESSION").untrackedReason)
     assertTrue(cards.getValue("event-LAB").canRecord)
+    assertNull(cards.getValue("event-LAB").untrackedReason)
     assertTrue(cards.getValue("event-PROJECT").canRecord)
+    assertNull(cards.getValue("event-PROJECT").untrackedReason)
     assertFalse(cards.getValue("event-COURSE").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-COURSE").untrackedReason)
     assertFalse(cards.getValue("event-EXAM").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-EXAM").untrackedReason)
     assertFalse(cards.getValue("event-OTHER").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-OTHER").untrackedReason)
 
     // Attempting to start recording on an untracked event type is a no-op.
     viewModel.startRecording("event-COURSE")
@@ -709,6 +719,10 @@ class DashboardViewModelCurrentSessionsTest {
     val viewModel = createViewModel()
     testScheduler.advanceUntilIdle()
     assertFalse(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertEquals(
+        UntrackedReason.EVENT_TYPE,
+        viewModel.uiState.value.currentSessions.single().untrackedReason,
+    )
 
     preferencesRepository.result =
         Result.success(
@@ -721,6 +735,7 @@ class DashboardViewModelCurrentSessionsTest {
     testScheduler.advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertNull(viewModel.uiState.value.currentSessions.single().untrackedReason)
   }
 
   /** Starting and pausing recording updates isRecording and logs. */

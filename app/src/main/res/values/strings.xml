@@ -33,6 +33,7 @@
     <string name="dashboard_end_event_dialog_confirm">End event</string>
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Your stats</string>
@@ -414,4 +415,11 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
+    <string name="event_type_study_session_plural">Study sessions</string>
+    <string name="event_type_course_plural">Courses</string>
+    <string name="event_type_exercise_session_plural">Exercise sessions</string>
+    <string name="event_type_lab_plural">Labs</string>
+    <string name="event_type_project_plural">Projects</string>
+    <string name="event_type_exam_plural">Exams</string>
+    <string name="event_type_other_plural">Other events</string>
 </resources>

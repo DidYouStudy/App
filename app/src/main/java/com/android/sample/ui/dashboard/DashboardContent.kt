@@ -85,6 +85,7 @@ import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
 import com.android.sample.ui.theme.onColor
+import com.android.sample.ui.theme.pluralLabel
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -395,8 +396,18 @@ fun CurrentSessionCard(
       )
 
       if (!currentSession.canRecord && currentSession.session.isClickable) {
+        val helperText =
+            when (currentSession.untrackedReason) {
+              UntrackedReason.EVENT_TYPE ->
+                  stringResource(
+                      R.string.dashboard_untracked_event_type_helper,
+                      currentSession.session.eventType.pluralLabel(),
+                  )
+              UntrackedReason.SUBJECT,
+              null -> stringResource(R.string.dashboard_untracked_helper)
+            }
         Text(
-            text = stringResource(R.string.dashboard_untracked_helper),
+            text = helperText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
