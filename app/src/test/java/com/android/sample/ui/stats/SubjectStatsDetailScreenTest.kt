@@ -8,8 +8,9 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -202,8 +203,8 @@ class SubjectStatsDetailScreenTest {
   }
 
   @Test
-  fun sessionCardShowsItsEventTypeAndItsFeedbackWhenProvided() {
-    setContent(state(sessions = listOf(perfect), textFeedback = mapOf("perfect" to "Good job.")))
+  fun sessionCardShowsItsEventTypeAndAFeedbackPlaceholder() {
+    setContent(state(sessions = listOf(perfect, half)))
 
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionCard("perfect"))
@@ -211,22 +212,15 @@ class SubjectStatsDetailScreenTest {
         .assertIsDisplayed()
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
-        .assertTextEquals("Good job.")
-    composeTestRule
-        .onNodeWithText(context.getString(R.string.event_type_study_session))
-        .assertIsDisplayed()
-  }
-
-  @Test
-  fun sessionWithoutFeedbackShowsNoFeedbackBlock() {
-    setContent(state(sessions = listOf(perfect, half), textFeedback = mapOf("perfect" to "  ")))
-
-    composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
-        .assertDoesNotExist()
+        .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("half"))
-        .assertDoesNotExist()
+        .performScrollTo()
+        .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
+    composeTestRule
+        .onAllNodesWithText(context.getString(R.string.event_type_study_session))
+        .onFirst()
+        .assertIsDisplayed()
   }
 
   @Test
@@ -340,14 +334,12 @@ class SubjectStatsDetailScreenTest {
       isLoading: Boolean = false,
       isSignedOut: Boolean = false,
       error: SubjectStatsDetailError? = null,
-      textFeedback: Map<String, String> = emptyMap(),
   ) =
       SubjectStatsDetailUiState(
           subject = "Algebra",
           weeks = weeks,
           selectedWeek = current,
           sessions = sessions,
-          textFeedback = textFeedback,
           isLoading = isLoading,
           isSignedOut = isSignedOut,
           error = error,

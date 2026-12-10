@@ -90,6 +90,7 @@
     <!-- %1$d: focus score percentage, %2$s: day of the session, %3$s: actual and planned focus (e.g. 40 min of 50 min) -->
     <string name="subject_stats_ring_description">%2$s: focus score %1$d%%, %3$s</string>
     <string name="subject_stats_feedback_label">Feedback</string>
+    <string name="subject_stats_feedback_placeholder">No feedback yet.</string>
     <string name="subject_stats_overview_title">Weekly overview</string>
     <!-- %1$s: total focus time of the week (e.g. 2 h 4 min) -->
     <string name="subject_stats_overview_studied">%1$s studied</string>

@@ -140,7 +140,8 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
 
 /**
  * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the
- * overview of the selected week, and one card per session with its focus ring and its feedback.
+ * overview of the selected week, and one card per session with its focus ring and a feedback
+ * placeholder.
  *
  * @param uiState what to show.
  * @param onBackClick called when the user taps the back button.
@@ -306,7 +307,7 @@ private fun SessionsSection(
               modifier = Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.SESSIONS),
               verticalArrangement = Arrangement.spacedBy(Spacing.medium),
           ) {
-            uiState.sessions.forEach { SessionCard(it, zoneId, uiState.textFeedback[it.eventId]) }
+            uiState.sessions.forEach { SessionCard(it, zoneId) }
           }
     }
   }
@@ -379,11 +380,11 @@ internal fun overviewPercent(studied: Duration, planned: Duration): Int =
     else (studied.toMillis() * FULL_PERCENT.toLong() / planned.toMillis()).toInt().coerceIn(0, 100)
 
 /**
- * One session: its ring, day, actual and planned focus and event type, then its feedback below a
- * divider when [feedback] is not blank.
+ * One session: its ring, day, actual and planned focus and event type, then its feedback block
+ * below a divider. The feedback is a placeholder until it is wired to the feedback data (#539).
  */
 @Composable
-private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId, feedback: String?) {
+private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId) {
   val locale = LocalConfiguration.current.locales[0]
   val day =
       DateTimeFormatter.ofPattern(DAY_WITH_NAME_PATTERN, locale)
@@ -441,27 +442,25 @@ private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId, feedback: Str
         )
       }
     }
-    if (!feedback.isNullOrBlank()) {
-      HorizontalDivider(
-          modifier = Modifier.padding(horizontal = Spacing.large),
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = Spacing.large),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DIVIDER_ALPHA),
+    )
+    Column(
+        modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium),
+        verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+    ) {
+      Text(
+          text = stringResource(R.string.subject_stats_feedback_label).uppercase(),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      Column(
-          modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium),
-          verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-      ) {
-        Text(
-            text = stringResource(R.string.subject_stats_feedback_label).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = feedback,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier =
-                Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
-        )
-      }
+      Text(
+          text = stringResource(R.string.subject_stats_feedback_placeholder),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
+      )
     }
   }
 }
@@ -517,7 +516,6 @@ private fun previewState(): SubjectStatsDetailUiState {
       weeks = List(4) { monday.minusWeeks(it.toLong()) },
       selectedWeek = monday,
       sessions = listOf(stat("a", 0, 50, 100), stat("b", 1, 25, 50)),
-      textFeedback = mapOf("a" to "Finished the proofs and felt confident."),
       isLoading = false,
   )
 }
