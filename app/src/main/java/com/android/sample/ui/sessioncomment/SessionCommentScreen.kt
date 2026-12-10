@@ -5,6 +5,7 @@ package com.android.sample.ui.sessioncomment
 import android.content.res.Configuration.UI_MODE_NIGHT_NO
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -303,10 +306,14 @@ private fun SessionCommentEditor(
     onDraftChange: (String) -> Unit,
     onDictate: () -> Unit,
 ) {
+  val focusManager = LocalFocusManager.current
   Column(
       modifier =
           Modifier.fillMaxSize()
               .verticalScroll(rememberScrollState())
+              // Tapping outside the field closes the keyboard, like the event form. A tap detector,
+              // unlike clickable, does not turn the whole editor into one button for TalkBack.
+              .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
               .padding(top = Dimens.contentTopSpacing),
       verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing),
   ) {

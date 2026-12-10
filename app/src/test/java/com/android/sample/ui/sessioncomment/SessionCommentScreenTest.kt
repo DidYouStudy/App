@@ -13,7 +13,9 @@ import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -571,6 +573,19 @@ class SessionCommentScreenTest {
     } finally {
       isDebugInspectorInfoEnabled = false
     }
+  }
+
+  // A47: tapping outside the field takes the focus away, which closes the keyboard
+  @Test
+  fun tapOutsideTheField_clearsItsFocus() {
+    composeTestRule.setContent { SessionCommentStateless(state = loadedState(), zone = zone) }
+    click(SessionCommentScreenTestTags.FIELD)
+    node(SessionCommentScreenTestTags.FIELD).assertIsFocused()
+
+    composeTestRule.onNodeWithText(string(R.string.session_comment_hint)).performClick()
+    settle()
+
+    node(SessionCommentScreenTestTags.FIELD).assertIsNotFocused()
   }
 }
 
