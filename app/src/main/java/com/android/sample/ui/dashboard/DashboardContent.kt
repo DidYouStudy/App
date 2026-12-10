@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -492,14 +493,15 @@ private fun CurrentSessionControls(
     onEndEvent: () -> Unit,
 ) {
   val canEndEvent = currentSession.session.isClickable
-  if (!currentSession.canRecord && !canEndEvent) return
+  val showTrackingToggle = currentSession.canRecord || currentSession.isRecording
+  if (!showTrackingToggle && !canEndEvent) return
 
   FlowRow(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
       verticalArrangement = Arrangement.spacedBy(Spacing.small),
   ) {
-    if (currentSession.canRecord) {
+    if (showTrackingToggle) {
       TrackingToggleButton(
           isRecording = currentSession.isRecording,
           isBlockedByOtherRunning = currentSession.isBlockedByOtherRunning,

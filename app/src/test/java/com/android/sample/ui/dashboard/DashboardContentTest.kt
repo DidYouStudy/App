@@ -1,6 +1,7 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -216,6 +217,41 @@ class DashboardContentTest {
         .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
         .assertDoesNotExist()
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /**
+   * Still shows the pause tracking button when an already-recording session becomes untracked
+   * (canRecord is false, isRecording is true).
+   */
+  @Test
+  fun showsPauseTrackingButtonWhenRecordingBecomesUntracked() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession("09:00", "10:30", "History", EventType.COURSE, isClickable = true),
+            ring = ring,
+            canRecord = false,
+            isRecording = true,
+        )
+
+    var pauseClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onPauseTracking = { pauseClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, pauseClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
   }
 
   /** Renders task checklist section and forwards task toggle clicks. */

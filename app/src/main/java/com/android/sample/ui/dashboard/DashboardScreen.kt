@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -84,11 +85,16 @@ fun DashboardScreen(
   val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  // Refresh today's date and sessions at midnight when resumed
+  // Refresh preferences on return and today's date/sessions at midnight when resumed
   DisposableEffect(lifecycleOwner, viewModel) {
+    var hasResumedOnce = false
     val refreshJob =
         lifecycleOwner.lifecycleScope.launch {
           lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (hasResumedOnce) {
+              viewModel.refreshPreferences()
+            }
+            hasResumedOnce = true
             while (isActive) {
               delay(uiState.midnightDelay)
               viewModel.updateToday()

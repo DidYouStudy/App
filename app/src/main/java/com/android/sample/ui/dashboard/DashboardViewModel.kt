@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.compose.runtime.Composable
@@ -137,8 +138,8 @@ enum class DashboardActionError {
  *
  * @property session dashboard display data for the current session.
  * @property ring computed study or break ring state.
- * @property canRecord whether time tracking can be started for this session (true for tracked
- *   personal events).
+ * @property canRecord whether time tracking can be started for this session (true for personal
+ *   events whose subject and event type are both tracked).
  * @property isBlockedByOtherRunning true if another card is actively tracking time, disabling start
  *   tracking.
  * @property isRecording true if an interval is currently running for this session.
@@ -225,6 +226,14 @@ class DashboardViewModel(
   /** Retries observing study sessions for today. */
   fun retry() {
     retryRequest.update { it + 1 }
+  }
+
+  /**
+   * Reloads the signed-in user's preferences and recomputes current sessions and weekly statistics.
+   */
+  fun refreshPreferences() {
+    val studentId = observedStudentId ?: return
+    launchPreferencesJob(studentId)
   }
 
   /** Clears any active user action error state. */
@@ -815,7 +824,9 @@ class DashboardViewModel(
       val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
       val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
       val canRecord =
-          event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
+          event is PersonalEvent &&
+              event.details.type in latestPreferences.trackedEventTypes &&
+              latestSubjectDecisions.isTracked(event.details.subject)
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
