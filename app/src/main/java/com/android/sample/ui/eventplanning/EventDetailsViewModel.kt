@@ -193,11 +193,21 @@ class EventDetailsViewModel(
     eventsRepository
         .getEvent(ownerId, eventId)
         .onSuccess { event ->
+          val isPast = event.details.endsAt <= clock.instant()
+          // Stop a running comment observer first, so it cannot put the old comment back.
+          if (!isPast) stopObservingComment()
+          // The comment is decided in the same update as the event: no state ever pairs a future
+          // event with the comment of its past version.
           _uiState.update {
-            it.copy(event = event, members = emptyList(), isLoading = false, error = null)
+            it.copy(
+                event = event,
+                members = emptyList(),
+                isLoading = false,
+                error = null,
+                comment = if (isPast) it.comment else EventCommentState.Hidden,
+            )
           }
-          if (event.details.endsAt <= clock.instant()) observeComment(ownerId, event.id)
-          else clearComment()
+          if (isPast) observeComment(ownerId, event.id)
         }
         .onFailure { exception -> publishLoadFailure(exception) }
   }
@@ -235,9 +245,14 @@ class EventDetailsViewModel(
 
   /** Stops observing and hides any comment from the previous event. */
   private fun clearComment() {
+    stopObservingComment()
+    _uiState.update { it.copy(comment = EventCommentState.Hidden) }
+  }
+
+  /** Cancels the comment observer, if any, without changing the published comment. */
+  private fun stopObservingComment() {
     commentJob?.cancel()
     commentJob = null
-    _uiState.update { it.copy(comment = EventCommentState.Hidden) }
   }
 
   /** Reads a group session, resolves its member usernames, and publishes both in one update. */

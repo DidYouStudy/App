@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -351,10 +353,15 @@ class EventDetailsViewModelCommentTest {
   // B25 (cold read): edited into the future, no state ever pairs the future event with a comment
   @Test
   fun refreshIntoTheFuture_neverShowsTheCommentWithTheFutureEvent() = runTest {
+    // A standard Main dispatcher lets the unconfined collector receive every update as it happens.
+    // Under the class's unconfined Main, back-to-back updates are merged and only the last is seen.
+    Dispatchers.setMain(StandardTestDispatcher(testScheduler))
     val past = personalEvent(PAST_ID, now.minusSeconds(60))
     saveComment(past, "Good")
     val viewModel = createViewModel()
     viewModel.loadEvent(PAST_ID)
+    advanceUntilIdle()
+    assertEquals(EventCommentState.Shown("Good"), viewModel.uiState.value.comment)
     val states = mutableListOf<EventDetailsUiState>()
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
       viewModel.uiState.toList(states)
@@ -362,6 +369,7 @@ class EventDetailsViewModelCommentTest {
     personalEvent(PAST_ID, now.plusSeconds(3600))
 
     viewModel.loadEvent(PAST_ID, refresh = true)
+    advanceUntilIdle()
 
     val futureWithComment = states.filter {
       val endsAt = (it.event as? PersonalEvent)?.details?.endsAt
