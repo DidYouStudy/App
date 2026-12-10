@@ -32,6 +32,7 @@ import com.android.sample.model.session.minuteTicks
 import com.android.sample.model.stats.StatsInput
 import com.android.sample.model.stats.StudyStatisticsCalculator
 import com.android.sample.model.stats.WeeklyStats
+import com.android.sample.model.stats.observeLogsWithMoved
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
@@ -640,16 +641,9 @@ class DashboardViewModel(
       events: List<PersonalEvent>,
       weekLogs: Map<String, StudyLog>,
   ) {
-    applyWeekData(events, weekLogs)
-    val missingLogs =
-        events
-            .filter { it.id !in weekLogs && it.canAffectStats() }
-            .map { studyLogRepository.observeLog(studentId, it.id) }
-    if (missingLogs.isEmpty()) return
-    combine(missingLogs) { results -> results.mapNotNull { it.getOrNull() } }
-        .collect { movedLogs ->
-          applyWeekData(events, weekLogs + movedLogs.associateBy { it.eventId })
-        }
+    studyLogRepository
+        .observeLogsWithMoved(studentId, events, weekLogs) { it.canAffectStats() }
+        .collect { logs -> applyWeekData(events, logs) }
   }
 
   /**
