@@ -57,6 +57,8 @@ object SubjectStatsDetailConstants {
  * @property weeks Mondays of the selectable weeks, the current week first, then earlier weeks.
  * @property selectedWeek Monday of the selected week; always one of [weeks].
  * @property sessions the subject's counted sessions of [selectedWeek], ordered by start.
+ * @property sessionFeedback the text feedback the student left, by event id; sessions without
+ *   feedback have no entry.
  * @property isLoading true until the selected week's data first arrives.
  * @property isSignedOut true when nobody is signed in, so there is nothing to show.
  * @property error the last load failure, cleared by the next successful load or a retry; the last
@@ -67,6 +69,7 @@ data class SubjectStatsDetailUiState(
     val weeks: List<LocalDate> = emptyList(),
     val selectedWeek: LocalDate,
     val sessions: List<SessionFocusStat> = emptyList(),
+    val sessionFeedback: Map<String, String> = emptyMap(),
     val isLoading: Boolean = true,
     val isSignedOut: Boolean = false,
     val error: SubjectStatsDetailError? = null,
@@ -173,6 +176,7 @@ class SubjectStatsDetailViewModel(
           selectedWeek = week,
           // Sessions of another week must not stay under this week's chip, even on failure.
           sessions = if (it.selectedWeek == week) it.sessions else emptyList(),
+          sessionFeedback = if (it.selectedWeek == week) it.sessionFeedback else emptyMap(),
           isLoading = true,
           isSignedOut = false,
           error = null,
@@ -239,7 +243,19 @@ class SubjectStatsDetailViewModel(
         StudyStatisticsCalculator.sessionStats(input, range, clock.instant()).filter {
           sameSubject(it.subject)
         }
-    _uiState.update { it.copy(sessions = sessions, isLoading = false, error = null) }
+    // The comment of each shown session's log; blank comments count as no feedback.
+    val feedback =
+        sessions
+            .mapNotNull { stat ->
+              input.logsByEventId[stat.eventId]
+                  ?.comment
+                  ?.takeIf { it.isNotBlank() }
+                  ?.let { stat.eventId to it }
+            }
+            .toMap()
+    _uiState.update {
+      it.copy(sessions = sessions, sessionFeedback = feedback, isLoading = false, error = null)
+    }
   }
 
   /** Builds the calculator input; the tracked event types come from the preferences. */

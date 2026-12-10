@@ -513,6 +513,29 @@ class SubjectStatsDetailViewModelTest {
   }
 
   @Test
+  fun exposesTheTextFeedbackOfEachSession() {
+    val commented = record(saveEvent("commented", "Math", CURRENT_WEEK_SESSION))
+    record(saveEvent("silent", "Math", "2026-10-27T14:00:00Z"))
+    comment(commented, "Hard but fun")
+
+    val state = createViewModel().uiState.value
+
+    assertEquals(2, state.sessions.size)
+    assertEquals(mapOf("commented" to "Hard but fun"), state.sessionFeedback)
+  }
+
+  @Test
+  fun clearsTheTextFeedbackWhenTheWeekChanges() {
+    comment(record(saveEvent("commented", "Math", CURRENT_WEEK_SESSION)), "Good")
+    val viewModel = createViewModel()
+    assertEquals(1, viewModel.uiState.value.sessionFeedback.size)
+
+    viewModel.selectWeek(PREVIOUS_MONDAY)
+
+    assertTrue(viewModel.uiState.value.sessionFeedback.isEmpty())
+  }
+
+  @Test
   fun switchingWeekWhileLoadingFailsDoesNotShowTheOtherWeeksSessions() {
     record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
     var failing = false
@@ -686,6 +709,19 @@ class SubjectStatsDetailViewModelTest {
       logs.stopInterval(OWNER, event.id, event.details.endsAt)
     }
     return event
+  }
+
+  /** Saves [text] as the feedback comment of the logged [event]. */
+  private fun comment(event: PersonalEvent, text: String) {
+    val target =
+        StudyLogTarget(
+            eventId = event.id,
+            eventType = event.details.type,
+            subject = event.details.subject,
+            plannedStart = event.details.startsAt,
+            plannedEnd = event.details.endsAt,
+        )
+    runBlocking { logs.saveComment(OWNER, target, text) }
   }
 
   private class MutableClock(var now: Instant, private val zoneId: ZoneId) : Clock() {
