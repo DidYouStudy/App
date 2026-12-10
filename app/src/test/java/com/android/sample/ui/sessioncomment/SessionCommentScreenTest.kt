@@ -607,6 +607,34 @@ class SessionCommentScreenTest {
     composeTestRule.mainClock.advanceTimeBy(6_000)
     composeTestRule.onNodeWithText(message).assertDoesNotExist()
   }
+
+  // A50: a full draft disables Dictate, since nothing spoken could be added
+  @Test
+  fun fullDraft_disablesDictate() {
+    composeTestRule.setContent {
+      SessionCommentStateless(state = loadedState().copy(draft = "a".repeat(500)), zone = zone)
+    }
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A49: a phrase cut at the limit says that only part of it fits
+  @Test
+  fun dictationCutAtTheLimit_showsTheTruncatedSnackbar() {
+    installFakeSpeechApp()
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("a".repeat(495))
+    composeTestRule.mainClock.autoAdvance = false
+
+    dictate("abcdefghij")
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
+    composeTestRule
+        .onNodeWithText(string(R.string.session_comment_dictation_truncated, 500))
+        .assertIsDisplayed()
+  }
 }
 
 /** Delegates to [delegate] but never finishes [saveComment], so the screen stays in "saving". */

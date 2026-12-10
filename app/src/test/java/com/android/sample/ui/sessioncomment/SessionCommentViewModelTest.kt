@@ -340,6 +340,31 @@ class SessionCommentViewModelTest {
     assertEquals("a".repeat(495) + " abcd", viewModel.uiState.value.draft)
   }
 
+  // A49: a phrase cut at the limit is flagged until the screen has shown the message
+  @Test
+  fun onDictationResult_cutAtTheLimit_flagsTheTruncationUntilShown() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("a".repeat(495))
+
+    viewModel.onDictationResult("abcdefghij")
+    assertTrue(viewModel.uiState.value.isDictationTruncated)
+
+    viewModel.onDictationTruncationShown()
+    assertFalse(viewModel.uiState.value.isDictationTruncated)
+  }
+
+  // A49 guard: a phrase that fits exactly is not flagged
+  @Test
+  fun onDictationResult_fittingExactly_isNotFlagged() = runTest {
+    val viewModel = loadedViewModel()
+    viewModel.onDraftChange("a".repeat(495))
+
+    viewModel.onDictationResult("abcd")
+
+    assertEquals(500, viewModel.uiState.value.draft.length)
+    assertFalse(viewModel.uiState.value.isDictationTruncated)
+  }
+
   // A12: blank speech leaves the draft unchanged
   @Test
   fun onDictationResult_blank_leavesTheDraftUnchanged() = runTest {

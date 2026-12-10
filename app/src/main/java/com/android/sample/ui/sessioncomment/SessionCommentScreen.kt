@@ -140,6 +140,15 @@ fun SessionCommentScreen(
       )
 
   LaunchedEffect(eventId) { viewModel.load(eventId) }
+  val truncatedMessage =
+      stringResource(R.string.session_comment_dictation_truncated, StudyLogLimits.COMMENT)
+  LaunchedEffect(state.isDictationTruncated) {
+    if (state.isDictationTruncated) {
+      viewModel.onDictationTruncationShown()
+      // Shown in the screen scope: clearing the flag restarts this effect, which would cancel it.
+      showMessage(truncatedMessage)
+    }
+  }
   LaunchedEffect(state.isSaved) {
     if (state.isSaved) {
       viewModel.onSavedHandled()
@@ -366,7 +375,8 @@ private fun SessionCommentEditor(
       FilledTonalButton(
           onClick = onDictate,
           modifier = Modifier.testTag(SessionCommentScreenTestTags.DICTATE_BUTTON),
-          enabled = !state.isSaving,
+          // A full draft has no room for speech: dictating would only drop it.
+          enabled = !state.isSaving && !isAtCommentLimit(state.draft.length),
       ) {
         Icon(imageVector = Icons.Default.Mic, contentDescription = null)
         Text(
