@@ -88,7 +88,7 @@ data class SessionNotificationPayload(
      * a damaged or foreign intent is ignored rather than crashing the receiver.
      */
     fun fromIntent(intent: Intent): SessionNotificationPayload? {
-      val eventId = intent.getStringExtra(EXTRA_EVENT_ID) ?: return null
+      val eventId = intent.getStringExtra(EXTRA_EVENT_ID)?.takeIf { it.isNotBlank() } ?: return null
       val typeName = intent.getStringExtra(EXTRA_TYPE)
       val type = EventType.entries.firstOrNull { it.name == typeName } ?: return null
       if (!intent.hasExtra(EXTRA_STARTS_AT)) return null

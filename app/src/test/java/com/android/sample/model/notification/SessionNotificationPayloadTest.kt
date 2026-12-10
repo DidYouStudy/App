@@ -150,4 +150,14 @@ class SessionNotificationPayloadTest {
     badType.putExtra("com.android.sample.notification.TYPE", "NOT_A_TYPE")
     assertNull(SessionNotificationPayload.fromIntent(badType))
   }
+
+  /** An empty or blank event ID names no event, so the intent is refused like a missing one. */
+  @Test
+  fun intentWithBlankEventIdIsIgnored() {
+    for (blankId in listOf("", "   ")) {
+      val intent = payload().copy(eventId = blankId).writeTo(Intent(), 0)
+
+      assertNull("ID \"$blankId\"", SessionNotificationPayload.fromIntent(intent))
+    }
+  }
 }
