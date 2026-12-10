@@ -181,6 +181,27 @@ class ScheduleImportViewModelTest {
     awaitSettled()
   }
 
+  /**
+   * The factory wires the importer, the signed-in user and the tracked subjects it was given, and
+   * the app-wide save signal that the reminders prompt listens to.
+   */
+  @Test
+  fun factory_createsViewModelWiredToItsDependencies() = runTest {
+    viewModel = factoryWith(trackedSubjects).create(ScheduleImportViewModel::class.java)
+
+    try {
+      viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+      awaitSettled()
+      assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+      assertEquals(listOf("Algebra"), decisions().trackedSubjects)
+      assertTrue(EventSavedSignal.shared.pending.value)
+    } finally {
+      // The shared signal outlives this test: leave it as the next test expects it.
+      EventSavedSignal.shared.clear()
+    }
+  }
+
   @Test
   fun factory_rejectsOtherViewModelClasses() {
     val factory = factoryWith(trackedSubjects)
