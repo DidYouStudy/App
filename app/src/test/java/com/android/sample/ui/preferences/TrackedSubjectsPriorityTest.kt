@@ -42,8 +42,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Checks the "Priority N of 5" label and the 1 to 5 priority buttons of [TrackedSubjectsSection] on
- * their own, with a small stand-in for the owner that keeps the draft like the ViewModel does.
+ * Checks what [TrackedSubjectsSection] does on its own with the priority label and buttons:
+ * selecting and reporting a priority, leaving the checkbox alone, accessibility, large fonts and
+ * the preview.
+ *
+ * What depends on the draft (the default priority, re-tracking restoring a priority, which cards
+ * show the buttons) is checked with the real ViewModel in [PreferencesScreenPriorityTest] and
+ * [PreferencesViewModelPriorityTest], not here.
  */
 @RunWith(AndroidJUnit4::class)
 class TrackedSubjectsPriorityTest {
@@ -57,7 +62,11 @@ class TrackedSubjectsPriorityTest {
     reported.clear()
   }
 
-  /** The section inside a scrollable column, holding the subjects as the screen's owner would. */
+  /**
+   * The section inside a scrollable column, with a minimal owner that applies each tapped priority
+   * and checkbox flip to the list it shows, so tests can see what a tap changes and whether a
+   * priority tap reaches the checkbox. It does not model what the ViewModel does with a draft.
+   */
   @Composable
   private fun SectionHarness(initial: List<TrackedSubjectItem>) {
     var items by remember { mutableStateOf(initial) }
@@ -125,28 +134,6 @@ class TrackedSubjectsPriorityTest {
   }
 
   @Test
-  fun trackedCard_showsTheLabelAndOneButtonPerPriority_withTheCurrentOneSelected() {
-    setSection(TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(4)))
-
-    priorityLabel("Algebra").performScrollTo().assertIsDisplayed().assertTextEquals(label(4))
-    composeTestRule.onNodeWithTag(Tags.subjectPriorityRow("Algebra")).assertIsDisplayed()
-    assertEquals(SubjectPriority.MAX, SubjectPriority.ALL.size)
-    SubjectPriority.ALL.forEach {
-      button("Algebra", it.value).performScrollTo().assertIsDisplayed()
-    }
-    assertOnlySelected("Algebra", 4)
-    notTrackedLabel("Algebra").assertDoesNotExist()
-  }
-
-  @Test
-  fun trackedCard_withTheDefaultPriority_showsPriorityThreeOfFive() {
-    setSection(TrackedSubjectItem("Algebra", tracked = true))
-
-    priorityLabel("Algebra").performScrollTo().assertTextEquals(label(3))
-    assertOnlySelected("Algebra", 3)
-  }
-
-  @Test
   fun tappingAButton_updatesTheLabelAndTheSelectedState_andReportsTheChoice() {
     setSection(TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(4)))
 
@@ -197,33 +184,6 @@ class TrackedSubjectsPriorityTest {
     priorityLabel("Biology").performScrollTo().assertTextEquals(label(2))
     assertOnlySelected("Algebra", 1)
     assertOnlySelected("Biology", 2)
-  }
-
-  @Test
-  fun untrackedCard_showsNotTracked_andHidesTheLabelAndTheButtons() {
-    setSection(TrackedSubjectItem("Algebra", tracked = false, priority = SubjectPriority(4)))
-
-    notTrackedLabel("Algebra").performScrollTo().assertIsDisplayed().assertTextEquals(notTracked)
-    priorityLabel("Algebra").assertDoesNotExist()
-    composeTestRule.onNodeWithTag(Tags.subjectPriorityRow("Algebra")).assertDoesNotExist()
-    SubjectPriority.ALL.forEach { button("Algebra", it.value).assertDoesNotExist() }
-  }
-
-  @Test
-  fun unticking_hidesTheButtons_andReticking_restoresThePreviousPriority() {
-    setSection(TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(5)))
-
-    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).tap()
-
-    notTrackedLabel("Algebra").assertTextEquals(notTracked)
-    priorityLabel("Algebra").assertDoesNotExist()
-    composeTestRule.onNodeWithTag(Tags.subjectPriorityRow("Algebra")).assertDoesNotExist()
-
-    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).tap()
-
-    priorityLabel("Algebra").performScrollTo().assertTextEquals(label(5))
-    notTrackedLabel("Algebra").assertDoesNotExist()
-    assertOnlySelected("Algebra", 5)
   }
 
   @Test
