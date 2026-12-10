@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -94,7 +95,7 @@ fun PreferencesScreen(
             onBackClick = onBack,
         )
       },
-      modifier = modifier.fillMaxSize(),
+      modifier = modifier.fillMaxSize().imePadding(),
       content = { pd ->
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
@@ -227,7 +228,8 @@ fun PreferencesScreen(
  *   (1 to 5) the student tapped.
  * @param subjectsSaveFailed Whether saving the subjects or their priorities failed.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
- *   selection cannot be saved).
+ *   selection cannot be saved). The pinned Save area is opaque and absorbs touches in both states,
+ *   so scrolled content never shows through it nor receives taps meant for it.
  */
 @Composable
 fun PreferenceScreenStateless(
@@ -388,9 +390,16 @@ fun PreferenceScreenStateless(
     }
 
     // Save button, with the subjects error right above it so a failure is seen wherever the
-    // student edited the list
+    // student edited the list. The area has a solid background so scrolled content is clipped
+    // above it, and a pointer handler so a disabled (non-clickable) Save button does not
+    // let taps through to the controls scrolled behind it.
     Column(
-        modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.large),
+        modifier =
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .consumePointerEvents()
+                .padding(Spacing.large),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
@@ -407,6 +416,7 @@ fun PreferenceScreenStateless(
           onClick = onSaveClick,
           testTag = Tags.SAVE_BUTTON,
           enabled = saveEnabled,
+          emphasized = true,
       )
     }
   }
@@ -494,7 +504,27 @@ private val UserPreferencesSaver: Saver<UserPreferences, Any> =
 
 @Preview(heightDp = 1350)
 @Composable
-private fun PreferencesScreenPreview() {
+internal fun PreferencesScreenPreview() {
+  PreferencesScreenPreviewContent(saveEnabled = true)
+}
+
+/**
+ * Preview of the edit mode with nothing to save yet, on a screen short enough for the content to
+ * scroll behind the disabled Save button, which must stay opaque.
+ */
+@Preview(heightDp = Dimens.PREFERENCES_DISABLED_SAVE_PREVIEW_HEIGHT_DP)
+@Composable
+internal fun PreferencesScreenSaveDisabledPreview() {
+  PreferencesScreenPreviewContent(saveEnabled = false)
+}
+
+/**
+ * Shared content of the previews, with the mockup's preferences and subjects.
+ *
+ * @param saveEnabled Whether the Save button is enabled.
+ */
+@Composable
+private fun PreferencesScreenPreviewContent(saveEnabled: Boolean) {
   MaterialTheme {
     PreferenceScreenStateless(
         selectedStudyTimes = listOf(StudyTime.MORNING, StudyTime.AFTERNOON),
@@ -510,6 +540,7 @@ private fun PreferencesScreenPreview() {
         onBreakFrequencySelect = {},
         onTrackedEventTypeToggle = {},
         onSaveClick = {},
+        saveEnabled = saveEnabled,
         subjects =
             listOf(
                 TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(5)),
