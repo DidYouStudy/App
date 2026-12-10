@@ -391,14 +391,20 @@ fun PreferenceScreenStateless(
 
     // Save button, with the subjects error right above it so a failure is seen wherever the
     // student edited the list. The area has a solid background so scrolled content is clipped
-    // above it, and an empty pointer handler so a disabled (non-clickable) Save button does not
+    // above it, and a pointer handler so a disabled (non-clickable) Save button does not
     // let taps through to the controls scrolled behind it.
     Column(
         modifier =
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .pointerInput(Unit) {}
+                .pointerInput(Unit) {
+                  awaitPointerEventScope {
+                    while (true) {
+                      awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                  }
+                }
                 .padding(Spacing.large),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.small),
