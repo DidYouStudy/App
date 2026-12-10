@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.settings
 
 import com.android.sample.R
@@ -18,6 +19,10 @@ class SettingsErrorTest {
     assertEquals(
         R.string.settings_error_failed_to_sign_out,
         SettingsError.SIGN_OUT_FAILED.toMessageRes(),
+    )
+    assertEquals(
+        R.string.settings_error_failed_to_remove_picture,
+        SettingsError.REMOVE_PICTURE_FAILED.toMessageRes(),
     )
   }
 

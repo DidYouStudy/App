@@ -1,17 +1,22 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: OpenAI Codex
 package com.android.sample.ui.groupsession
 
+import android.Manifest
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,8 +24,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.UserAccount
@@ -28,6 +33,11 @@ import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.groupsession.GroupSessionsRepository
+import com.android.sample.model.location.CampusLocation
+import com.android.sample.model.location.CampusLocationFilter
+import com.android.sample.model.location.CampusLocationRepository
+import com.android.sample.model.location.CampusLocationType
+import com.android.sample.model.location.Location
 import com.android.sample.model.location.LocationProvider
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
@@ -54,9 +64,29 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class GroupSessionScreenTest {
-  @get:Rule val composeTestRule = createComposeRule()
+  @get:Rule(order = 0)
+  val permissionRule: GrantPermissionRule =
+      GrantPermissionRule.grant(
+          Manifest.permission.ACCESS_FINE_LOCATION,
+          Manifest.permission.ACCESS_COARSE_LOCATION,
+      )
+
+  @get:Rule(order = 1) val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   private val context: Context = ApplicationProvider.getApplicationContext()
+
+  /**
+   * Triggers the system back action through the activity's back dispatcher.
+   *
+   * Unlike `Espresso.pressBack()`, this does not wait for a root window with focus, which a
+   * `ModalBottomSheet` (shown in its own window) can leave unavailable on the CI emulator.
+   */
+  private fun pressBack() {
+    composeTestRule.activityRule.scenario.onActivity { activity ->
+      activity.onBackPressedDispatcher.onBackPressed()
+    }
+    composeTestRule.waitForIdle()
+  }
 
   // Base instant captured when test class is instantiated and shifted forward
   // so group session end times stay in the future regardless of test execution date.
@@ -74,6 +104,7 @@ class GroupSessionScreenTest {
                           EventDetails(
                               type = EventType.STUDY_SESSION,
                               subject = "Software Architecture",
+                              location = "BC 01",
                               startsAt = testInstant.plus(Duration.ofHours(1)),
                               endsAt = testInstant.plus(Duration.ofHours(2)),
                           ),
@@ -363,7 +394,11 @@ class GroupSessionScreenTest {
         .assert(
             hasAnyDescendant(hasText(context.getString(R.string.group_session_location_fallback)))
         )
-        .assert(hasAnyDescendant(hasText("+1")))
+        .assert(hasAnyDescendant(hasContentDescription("View 3 participants")))
+    // Verify the total also appears visually inside the button.
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.sessionItem(3), useUnmergedTree = true)
+        .assert(hasAnyDescendant(hasText("3")))
   }
 
   @Test
@@ -575,23 +610,186 @@ class GroupSessionScreenTest {
     composeTestRule.onNodeWithText("In 5 min").assertIsDisplayed()
   }
 
+  @Test
+  fun view_switcher_pill_is_displayed_with_list_and_map_options() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.LIST_VIEW_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_VIEW_BUTTON).assertIsDisplayed()
+  }
+
+  @Test
+  fun toggling_view_mode_switches_between_list_and_map() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    // Initially in list view mode
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertDoesNotExist()
+
+    // Switch to map view mode
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_VIEW_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SEARCH).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.ALL_SESSIONS_FILTER)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MY_SESSIONS_FILTER).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.CENTER_LOCATION_BUTTON)
+        .assertIsDisplayed()
+
+    // Switch back to list view mode
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.LIST_VIEW_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertDoesNotExist()
+  }
+
+  @Test
+  fun location_badge_renders_room_name_only_when_distance_is_missing() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+        .performScrollToNode(hasTestTag(GroupSessionScreenTestTags.sessionItem(0)))
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.sessionItem(0))
+        .assert(hasAnyDescendant(hasText("BC 01")))
+  }
+
+  @Test
+  fun location_badge_renders_distance_when_coordinates_and_user_location_exist() {
+    val campusLocation =
+        CampusLocation(
+            name = "BC 01",
+            zone = "BC",
+            type = CampusLocationType.LECTURE_ROOM,
+            floor = 0,
+            location = Location(46.519, 6.565),
+        )
+    val locationProvider = LocationProvider { flowOf(Location(46.519, 6.565)) }
+    val campusLocationRepo = FakeCampusLocationRepository(listOf(campusLocation))
+    val viewModel =
+        createViewModel(
+            locationProvider = locationProvider,
+            campusLocationRepository = campusLocationRepo,
+        )
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      viewModel.uiState.value.sessions.firstOrNull()?.proximity?.formattedDistance != null
+    }
+
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+        .performScrollToNode(hasTestTag(GroupSessionScreenTestTags.sessionItem(0)))
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.sessionItem(0))
+        .assert(hasAnyDescendant(hasText("BC 01 • 0m")))
+  }
+
+  @Test
+  fun card_location_pill_click_switches_to_map_mode_and_selects_session() {
+    val campusLocation =
+        CampusLocation(
+            name = "BC 01",
+            zone = "BC",
+            type = CampusLocationType.LECTURE_ROOM,
+            floor = 0,
+            location = Location(46.519, 6.565),
+        )
+    val campusLocationRepo = FakeCampusLocationRepository(listOf(campusLocation))
+    val viewModel = createViewModel(campusLocationRepository = campusLocationRepo)
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.rooms.isNotEmpty() }
+
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+        .performScrollToNode(hasTestTag(GroupSessionScreenTestTags.sessionItem(0)))
+    composeTestRule.onNodeWithText("BC 01").performClick()
+
+    // Switches to map mode
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertDoesNotExist()
+    // Session sheet for BC 01 is opened on the map
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Software Architecture").assertIsDisplayed()
+    // View switcher is hidden while room session cards are shown, add button remains visible
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON).assertIsDisplayed()
+  }
+
+  @Test
+  fun initial_view_mode_map_renders_map_directly() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent {
+      GroupSessionScreen(
+          viewModel = viewModel,
+          initialViewMode = GroupSessionViewMode.MAP,
+      )
+    }
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertDoesNotExist()
+  }
+
   private fun createViewModel(
       repository: GroupSessionsRepository = repo,
       clock: Clock = Clock.systemUTC(),
+      locationProvider: LocationProvider = LocationProvider { flowOf(null) },
+      campusLocationRepository: CampusLocationRepository? = null,
   ): GroupSessionsViewModel =
       GroupSessionsViewModel(
           authRepository = authRepository,
           repository = repository,
           profileRepository = profileRepository,
           clock = clock,
-          locationProvider = LocationProvider { flowOf(null) },
+          locationProvider = locationProvider,
+          campusLocationRepository = campusLocationRepository,
       )
 
-  private class FakeAuthRepository(private val currentUserId: String) : AuthRepository {
-    override val currentUser = MutableStateFlow(UserAccount(currentUserId, null, "Alice", null))
+  private class FakeCampusLocationRepository(
+      private val locations: Result<List<CampusLocation>>,
+  ) : CampusLocationRepository {
+    constructor(locations: List<CampusLocation>) : this(Result.success(locations))
+
+    override suspend fun getAllLocations(): Result<List<CampusLocation>> = locations
+
+    override suspend fun search(filter: CampusLocationFilter): Result<List<CampusLocation>> =
+        locations.map { entries ->
+          entries.filter { location ->
+            (filter.query.isNullOrBlank() ||
+                location.name.contains(filter.query.trim(), ignoreCase = true)) &&
+                (filter.zone.isNullOrBlank() ||
+                    location.zone.equals(filter.zone.trim(), ignoreCase = true)) &&
+                (filter.types.isEmpty() || location.type in filter.types)
+          }
+        }
+
+    override suspend fun getZones(): Result<List<String>> = locations.map { entries ->
+      entries.map { it.zone }.distinct().sorted()
+    }
+  }
+
+  private class FakeAuthRepository(private val userId: String) : AuthRepository {
+    override val currentUser = MutableStateFlow(UserAccount(userId, null, "Alice", null))
+    override val isAuthenticated: Boolean
+      get() = true
+
+    override val currentUserId: String
+      get() = userId
 
     override suspend fun signInWithGoogle(idToken: String): UserAccount =
-        UserAccount(currentUserId, null, "Alice", null)
+        UserAccount(userId, null, "Alice", null)
 
     override suspend fun signOut() = Unit
   }
@@ -601,8 +799,14 @@ class GroupSessionScreenTest {
     override suspend fun getProfile(userId: String): Result<UserProfile?> =
         Result.success(profiles[userId])
 
+    override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
+
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.success(UserProfile(uid = userId))
+
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 
   private class FakeGroupSessionsRepository(

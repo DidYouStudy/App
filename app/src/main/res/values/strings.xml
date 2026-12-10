@@ -1,10 +1,15 @@
 <!-- Co-authored-by: GitHub Copilot -->
-<!-- Co-authored-by: Claude AI Agent -->
 <!-- Co-authored-by: Claude Opus 5.5 -->
+<!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
+<!-- Co-authored-by: Gemini <noreply@google.com> -->
 <resources>
     <string name="app_name">DidYouStudy</string>
+    <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
+    <string name="profile_picture_storage_folder" translatable="false">profilePictures</string>
+    <string name="profile_picture_content_type" translatable="false">image/jpeg</string>
     <string name="button_go_back">Back</string>
+    <string name="offline_banner_text">You\'re offline</string>
     <string name="not_implemented">(Not implemented)</string>
     <string name="toast_not_implemented">Not implemented yet</string>
     <string name="nav_tab_dashboard">Dashboard</string>
@@ -19,21 +24,73 @@
     <string name="sign_in_error_no_credential">No Google account found on this device. Add one in your device settings.</string>
     <string name="sign_in_error_unknown">Something went wrong. Please try again.</string>
     <string name="dashboard_title">Dashboard</string>
+    <string name="dashboard_current_event">Current event</string>
+    <string name="dashboard_start_tracking_time">Start tracking time</string>
+    <string name="dashboard_pause_tracking_time">Pause tracking time</string>
+    <string name="dashboard_end_event">End event</string>
+    <string name="dashboard_end_event_dialog_title">End event</string>
+    <string name="dashboard_end_event_dialog_message">Are you sure you want to end this event?</string>
+    <string name="dashboard_end_event_dialog_confirm">End event</string>
+    <string name="dashboard_end_event_dialog_cancel">Cancel</string>
+    <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
-    <string name="dashboard_your_stats">Stats</string>
+    <string name="dashboard_your_stats">Your stats</string>
     <string name="dashboard_no_sessions">No study sessions planned today.</string>
     <string name="dashboard_stats_placeholder">Study stats appear after your first session.</string>
     <string name="dashboard_stat_average_daily">Average daily study time</string>
-    <string name="dashboard_stat_total_sessions">Total sessions</string>
+    <string name="dashboard_stat_total_sessions">Total</string>
+    <!-- %1$d: number of counted sessions this week -->
+    <plurals name="dashboard_stat_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
     <string name="dashboard_stat_average_focus">Average focus duration</string>
+    <string name="dashboard_stat_focus_score">Focus score</string>
+    <string name="dashboard_stats_general">General</string>
+    <string name="dashboard_stat_focus_score_caption">This week\'s average</string>
+    <string name="dashboard_stats_more_options">View more options</string>
+    <string name="dashboard_stat_priority">Priority</string>
+    <!-- %1$d: saved priority, %2$d: highest possible priority -->
+    <string name="dashboard_stat_priority_value">%1$d / %2$d</string>
+    <!-- %1$d: hours, %2$d: minutes -->
+    <string name="dashboard_stat_duration_hours_minutes">%1$d h %2$d min</string>
+    <!-- %1$d: hours -->
+    <string name="dashboard_stat_duration_hours">%1$d h</string>
+    <!-- %1$d: minutes -->
+    <string name="dashboard_stat_duration_minutes">%1$d min</string>
+    <!-- %1$d: percentage from 0 to 100 -->
+    <string name="dashboard_stat_percent">%1$d%%</string>
     <!-- Placeholder shown when a stat has no value yet -->
     <string name="dashboard_stat_empty_value" translatable="false">&#8212;</string>
     <string name="dashboard_add_description">Add</string>
     <string name="dashboard_fab_event">Event</string>
     <string name="dashboard_fab_group_session">Group session</string>
+    <string name="dashboard_load_sessions_error">Could not load study sessions.</string>
+    <string name="dashboard_error_start_recording">Could not start tracking time. Please try again.</string>
+    <string name="dashboard_error_pause_recording">Could not pause tracking time. Please try again.</string>
+    <string name="dashboard_error_end_event">Could not end the event. Please try again.</string>
+    <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
+    <string name="dashboard_retry_button">Retry</string>
+    <string name="dashboard_break_time">Break time!</string>
+    <string name="dashboard_time_to_focus">Time to focus!</string>
+    <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
+    <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
+    <string name="dashboard_until_next_focus_period">until next focus period</string>
+    <string name="dashboard_until_next_break">until next break</string>
+    <string name="dashboard_until_session_ends">until session ends</string>
+    <string name="dashboard_overtime">Overtime</string>
+    <string name="dashboard_past_planned_end">past planned end</string>
+    <string name="dashboard_ring_mode_study">Study</string>
+    <string name="dashboard_ring_mode_break">Break</string>
+    <!-- %1$s: ring mode label (Study, Break, or Overtime); %2$d: progress percentage -->
+    <string name="dashboard_ring_content_description">%1$s, %2$d%%</string>
     <string name="default_username">User</string>
     <string name="settings_error_failed_to_load_profile">Failed to load user profile.</string>
     <string name="settings_error_failed_to_sign_out">Failed to sign out.</string>
+    <string name="settings_error_failed_to_upload_picture">Failed to update your profile picture.</string>
+    <string name="settings_error_failed_to_remove_picture">Failed to remove your profile picture. Try again.</string>
     <string name="profile_button_description">Open profile</string>
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today_label">Today</string>
@@ -41,12 +98,25 @@
     <string name="calendar_next_week_description">Next week</string>
     <string name="calendar_load_events_error">Could not load calendar events.</string>
     <string name="calendar_retry_button">Retry</string>
+    <string name="calendar_group_session_description">Group session</string>
+    <string name="calendar_loading_description">Loading calendar events</string>
     <string name="preferences_header">Complete your profile</string>
     <string name="preferences_edit_header">Modify your preferences</string>
     <string name="preferences_retry_button_on_error">Retry</string>
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
@@ -61,10 +131,39 @@
     <string name="preferences_import_schedule_failure">Could not import this schedule. Choose a valid .ics file.</string>
     <string name="preferences_add_study_locations_label">Add your study locations</string>
     <string name="preferences_add_study_locations_button">Add&#8230;</string>
+    <string name="preferred_locations_dialog_title">Add study locations</string>
+    <string name="preferred_locations_favorites">Favorites</string>
+    <string name="preferred_locations_empty">No favorites yet. Search for a location to add it.</string>
+    <string name="preferred_locations_remove">Remove</string>
+    <string name="preferred_locations_remove_description">Remove %1$s</string>
+    <string name="preferred_locations_done">Done</string>
+    <plurals name="preferred_locations_limit_message">
+        <item quantity="one">You can save up to %1$d favorite. Remove one to add another.</item>
+        <item quantity="other">You can save up to %1$d favorites. Remove one to add another.</item>
+    </plurals>
     <string name="preferences_study_time_label">When do you prefer to study?</string>
     <string name="preferences_session_length_label">How long do you want your study sessions to be?</string>
     <string name="preferences_break_duration_label">How much break time do you prefer?</string>
     <string name="preferences_break_frequency_label">How often would you like to take breaks?</string>
+    <string name="preferences_subjects_label">Choose subjects to track</string>
+    <string name="preferences_subjects_subtitle">Add subjects anytime, with or without a calendar import.</string>
+    <string name="preferences_subjects_input_hint">Enter subject name</string>
+    <string name="preferences_subjects_add_button">Add</string>
+    <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <!-- %1$d: priority chosen for the subject, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_label">Priority %1$d of %2$d</string>
+    <!-- Spoken by screen readers for a priority button; %1$d: priority it sets, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_option_description">Set priority %1$d of %2$d</string>
+    <plurals name="preferences_subjects_limit_reached">
+        <item quantity="one">You can have up to %1$d subject.</item>
+        <item quantity="other">You can have up to %1$d subjects.</item>
+    </plurals>
+    <string name="preferences_subjects_save_failed">Could not save your subjects or their priorities. Try saving again.</string>
+    <plurals name="preferences_subjects_counter">
+        <item quantity="one">%1$d of %2$d subject tracked</item>
+        <item quantity="other">%1$d of %2$d subjects tracked</item>
+    </plurals>
+    <string name="preferences_tracked_event_types_label">Choose event types to track</string>
     <string name="preferences_save_button">Save</string>
     <string name="preferences_error_no_signed_in_user">No signed-in user.</string>
     <string name="preferences_error_load_failed">Failed to load preferences.</string>
@@ -74,9 +173,48 @@
     <!-- %1$s: the user's display name -->
     <string name="settings_greeting">Hello, %1$s!</string>
     <string name="settings_edit_username">Edit username</string>
+    <string name="settings_username_dialog_title">Edit username</string>
+    <string name="settings_username_field_label">Username</string>
+    <string name="settings_username_save">Save</string>
+    <string name="settings_username_cancel">Cancel</string>
+    <string name="settings_username_error_too_short">Use at least 3 characters.</string>
+    <string name="settings_username_error_too_long">Use at most 20 characters.</string>
+    <string name="settings_username_error_invalid_characters">Start with a letter or digit, then use only letters, digits, _ . or -.</string>
+    <string name="settings_username_error_taken">This username is already taken.</string>
+    <string name="settings_username_error_profile_unavailable">Your profile could not be found. Sign out and back in, then try again.</string>
+    <string name="settings_username_error_failure">Could not save your username. Check your connection and try again.</string>
+    <string name="settings_username_error_offline">You\'re offline. Connect to the internet and try again.</string>
+    <string name="settings_edit_profile_picture">Edit profile picture</string>
     <string name="settings_change_profile_picture">Change profile picture</string>
+    <string name="settings_remove_profile_picture">Remove profile picture</string>
+    <string name="settings_remove_picture_dialog_title">Remove profile picture?</string>
+    <string name="settings_remove_picture_dialog_message">Your uploaded photo will be deleted.</string>
+    <string name="settings_remove_picture_confirm">Remove</string>
+    <string name="settings_remove_picture_cancel">Cancel</string>
     <string name="settings_preferences_button">Modify your preferences</string>
-    <string name="settings_friends_button">Manage friends list</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_notifications_title">Notifications &amp; reminders</string>
+    <string name="settings_session_reminders">Session reminders</string>
+    <string name="settings_reminder_lead_at_start">At start</string>
+    <string name="settings_reminder_lead_5_min">5 min</string>
+    <string name="settings_reminder_lead_10_min">10 min</string>
+    <string name="settings_reminder_lead_15_min">15 min</string>
+    <string name="settings_timer_feedback_title">Timer feedback</string>
+    <string name="settings_timer_sound">Timer sound</string>
+    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_account_title">Account</string>
+    <string name="settings_account_email_label">Google email</string>
+    <!-- Shown in place of the email when nobody is signed in -->
+    <string name="settings_account_signed_out">Not signed in</string>
+    <string name="settings_system_info_title">System &amp; info</string>
+    <string name="settings_app_permissions">App permissions</string>
+    <!-- %1$s: the app version name, for example 1.0 -->
+    <string name="settings_app_version">Version %1$s</string>
+    <!-- Shown as the version name when it cannot be read -->
+    <string name="settings_version_unknown">unknown</string>
     <string name="settings_logout_button">Log out</string>
 
     <!-- Event Planning -->
@@ -98,8 +236,14 @@
     <string name="event_planning_location_placeholder">Select location&#8230;</string>
     <string name="event_planning_description_optional_label">Description (optional)</string>
     <string name="event_planning_description_placeholder">Enter description&#8230;</string>
+    <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <string name="event_planning_add_task_content_description">Add task</string>
+    <plurals name="event_planning_tasks_limit_reached">
+        <item quantity="one">You can add up to %1$d task.</item>
+        <item quantity="other">You can add up to %1$d tasks.</item>
+    </plurals>
     <string name="event_planning_delete_task_content_description">Delete task</string>
     <string name="event_planning_select_subject_title">Select subject</string>
     <string name="location_picker_dialog_title">Select location</string>
@@ -109,12 +253,13 @@
     <string name="clear_field_content_description">Clear</string>
     <string name="event_planning_subject_search_placeholder">Search or type new subject&#8230;</string>
     <string name="event_planning_ends_next_day_warning">Event ends the following day</string>
-    <string name="event_planning_error_required_fields">Please fill in all required fields.</string>
-    <string name="event_planning_error_save_failed">Failed to save event. Please try again.</string>
     <string name="event_planning_error_task_actions_required">taskActions must be provided when form is used for a personal event</string>
     <string name="event_planning_error_failed_to_observe_user">Failed to observe signed-in user</string>
     <string name="event_planning_error_no_signed_in_user">No signed-in user</string>
-    <string name="event_planning_error_date_and_times_required">Event date, start time and end time are required</string>
+    <string name="event_planning_error_required_fields">Please fill in all required fields.</string>
+    <string name="event_planning_error_invalid_time_range">Start and end times must be different.</string>
+    <string name="event_planning_error_event_in_past">An event cannot start in the past.</string>
+    <string name="event_planning_error_event_too_long">An event cannot last longer than 24 hours.</string>
     <string name="event_planning_error_no_event_to_edit">No event loaded to edit</string>
     <string name="event_planning_error_failed_to_add_event">Failed to add event</string>
     <string name="event_planning_error_failed_to_edit_event">Failed to edit event</string>
@@ -125,6 +270,18 @@
     <string name="event_planning_error_permission_denied">You are not allowed to change this event</string>
     <string name="event_planning_error_invalid_event_data">The stored event is corrupted</string>
     <string name="event_planning_error_storage_failure">Your events could not be stored on this device</string>
+    <!-- Group session writes need the server, so they are blocked while the device is offline -->
+    <string name="event_planning_error_offline">You\'re offline. Group sessions can only be saved or deleted when you are online.</string>
+    <!-- Shown when the connection drops, or the server does not answer, in the middle of a group session save or delete -->
+    <string name="event_planning_error_connection_lost">Connection lost. Your change may not have been saved. Check your connection and try again.</string>
+    <!-- Shown on the group session form while offline, in place of an error -->
+    <string name="event_planning_offline_message">You\'re offline. Reconnect to save changes to this group session.</string>
+    <!-- Post-save prompt asking whether to track an unseen personal-event subject -->
+    <string name="event_planning_track_subject_title">Would you like to start tracking %1$s?</string>
+    <string name="event_planning_track_subject_message">This action will start tracking this subject at priority level %1$d.</string>
+    <string name="event_planning_track_subject_confirm">Yes, track</string>
+    <string name="event_planning_track_subject_decline">No, don\'t track</string>
+    <string name="event_planning_error_failed_to_save_tracking_decision">Could not save subject tracking preference. Please try again.</string>
     <string name="confirm">OK</string>
     <string name="cancel">Cancel</string>
 
@@ -139,7 +296,38 @@
     <string name="event_details_description_fallback">No description</string>
     <string name="event_details_edit">Edit details</string>
     <string name="event_details_delete">Delete event</string>
+    <string name="event_details_group_session">Group session</string>
     <string name="event_details_not_found">This event could not be displayed</string>
+
+    <!-- Session comment screen -->
+    <string name="session_comment_title">Session comment</string>
+    <string name="session_comment_back_description">Back</string>
+    <string name="session_comment_context">%1$s · %2$s, %3$s – %4$s</string>
+    <string name="session_comment_subject_fallback">Untitled event</string>
+    <string name="session_comment_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="session_comment_duration_minutes">%1$dm</string>
+    <string name="session_comment_focused">%1$s focused</string>
+    <string name="session_comment_planned">of %1$s planned</string>
+    <string name="session_comment_no_focus">No focus time recorded</string>
+    <string name="session_comment_hint">How did this session go? Type or dictate a few words.</string>
+    <string name="session_comment_field_label">Your comment</string>
+    <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_dictate">Dictate</string>
+    <string name="session_comment_dictation_prompt">Say your comment</string>
+    <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
+    <plurals name="session_comment_dictation_truncated">
+        <item quantity="one">Only part of what you said fits (%1$d character max)</item>
+        <item quantity="other">Only part of what you said fits (%1$d characters max)</item>
+    </plurals>
+    <string name="session_comment_save">Save</string>
+    <string name="session_comment_cancel">Cancel</string>
+    <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
+    <string name="session_comment_error_load">Couldn\'t load this session</string>
+    <string name="session_comment_error_signed_out">Sign in to add a comment</string>
+    <string name="session_comment_discard_title">Discard changes?</string>
+    <string name="session_comment_discard_text">Your comment hasn\'t been saved.</string>
+    <string name="session_comment_discard_confirm">Discard</string>
+    <string name="session_comment_discard_keep">Keep editing</string>
 
     <!-- Group Sessions Screen -->
     <string name="group_session_title">Group sessions</string>
@@ -152,24 +340,43 @@
     <string name="group_session_error_location_load">Could not load locations. Please try again.</string>
     <string name="group_session_error_join">Could not join session. Please try again.</string>
     <string name="group_session_error_leave">Could not leave session. Please try again.</string>
+    <!-- Shown when a join, leave, create or edit is attempted without a connection -->
+    <string name="group_session_error_offline">You\'re offline. Reconnect to join, leave, create or edit group sessions.</string>
+    <!-- Shown when the connection drops, or the server does not answer, in the middle of a join or leave -->
+    <string name="group_session_error_connection_lost">Connection lost. Your change may not have been saved. Check your connection and try again.</string>
     <string name="group_session_search_icon_description">Search</string>
     <string name="group_session_filter_icon_description">Filter sessions</string>
     <string name="group_session_search_placeholder">Search group sessions</string>
     <string name="group_session_filter_title">Filter sessions</string>
     <string name="group_session_filter_reset_all">Reset all</string>
+    <string name="group_session_filter_session_type_title">SESSION TYPE</string>
+    <string name="group_session_filter_starting_time_title">STARTING TIME</string>
     <string name="group_session_filter_distance_title">DISTANCE FROM ME</string>
     <string name="group_session_filter_zone_title">ZONE</string>
     <string name="group_session_filter_room_type_title">ROOM TYPE</string>
+    <string name="group_session_filter_availability_title">AVAILABILITY</string>
+    <string name="group_session_filter_type_study">Study</string>
+    <string name="group_session_filter_type_course">Course</string>
+    <string name="group_session_filter_type_exercise">Exercise</string>
+    <string name="group_session_filter_type_lab">Lab</string>
+    <string name="group_session_filter_type_project">Project</string>
+    <string name="group_session_filter_type_exam">Exam</string>
+    <string name="group_session_filter_type_other">Other</string>
+    <string name="group_session_filter_time_anytime">Anytime</string>
+    <string name="group_session_filter_time_within_one_hour">In under 1h</string>
+    <string name="group_session_filter_time_today">Today</string>
+    <string name="group_session_filter_time_this_week">This week</string>
     <string name="group_session_filter_any">Any</string>
-    <string name="group_session_filter_radius_250">&lt; 250m</string>
-    <string name="group_session_filter_radius_500">&lt; 500m</string>
-    <string name="group_session_filter_radius_1000">&lt; 1km</string>
+    <string name="group_session_filter_radius_100">&lt; 100m</string>
+    <string name="group_session_filter_radius_200">&lt; 200m</string>
+    <string name="group_session_filter_radius_350">&lt; 350m</string>
     <string name="group_session_filter_zone_co">CO</string>
     <string name="group_session_filter_zone_cm">CM</string>
     <string name="group_session_filter_zone_bc">BC</string>
     <string name="group_session_filter_view_more">View more…</string>
     <string name="group_session_filter_show_labs">Show “Lab” room type</string>
-    <string name="group_session_filter_permission_rationale">Allow location access to filter by distance</string>
+    <string name="group_session_filter_hide_full_sessions">Hide full sessions</string>
+    <string name="group_session_filter_hide_full_sessions_subtitle">Only show sessions with open spots</string>
     <plurals name="group_session_filter_show_sessions">
         <item quantity="one">Show %d session</item>
         <item quantity="other">Show %d sessions</item>
@@ -178,8 +385,25 @@
     <string name="group_session_filter_my">My sessions</string>
     <string name="group_session_active_sessions_title">Active sessions</string>
     <string name="group_session_host_unknown">Unknown host</string>
+    <plurals name="group_session_view_participants">
+        <item quantity="one">View %1$d participant</item>
+        <item quantity="other">View %1$d participants</item>
+    </plurals>
+    <string name="group_session_participants_title">Participants (%1$d)</string>
+    <string name="group_session_participants_host">Host</string>
+    <string name="group_session_participants_you">You</string>
+    <string name="group_session_participants_search">Search participants</string>
+    <string name="group_session_participants_no_matches">No matching participants</string>
+    <string name="group_session_participants_unknown">Unknown</string>
+    <string name="group_session_participants_unavailable">Unavailable</string>
+    <string name="group_session_participants_loading">Loading participants&#8230;</string>
+    <string name="group_session_participants_error">Some usernames could not be loaded.</string>
+    <string name="group_session_participants_close">Close participants</string>
     <string name="group_session_loading">Loading sessions&#8230;</string>
     <string name="group_session_empty">No active sessions</string>
+    <!-- Shown on the Group sessions screen while the device has no internet connection -->
+    <!-- Also tells the student why join, leave, create and edit are disabled -->
+    <string name="group_session_offline_indicator">No internet connection. Showing only saved sessions; joining, leaving, creating and editing are unavailable.</string>
     <string name="group_session_subject_fallback">Other</string>
     <string name="group_session_host_self">Your session (Host)</string>
     <!-- %1$s: display name of the session host -->
@@ -207,10 +431,29 @@
     <string name="group_session_action_leave">Leave</string>
     <string name="group_session_action_joined">Joined</string>
     <string name="group_session_action_join">Join</string>
+    <string name="group_session_action_joining">Joining&#8230;</string>
+    <string name="group_session_action_leaving">Leaving&#8230;</string>
     <!-- %1$s: day ("Today" or a weekday), %2$s: start time, %3$s: end time -->
     <string name="group_session_date_time_range">%1$s · %2$s – %3$s</string>
-    <!-- Number of members not shown as an avatar in the participants pill -->
-    <string name="group_session_extra_members">+%1$d</string>
+    <string name="group_session_participant_count">%1$d</string>
+    <string name="group_session_view_mode_list">List view</string>
+    <string name="group_session_view_mode_map">Map view</string>
+    <string name="group_session_center_location_description">Center on user location</string>
+    <string name="group_session_user_location_placeholder">User location marker</string>
+    <string name="group_session_filter_radius_label">Pins in this area</string>
+    <!-- %1$d: active distance filter radius in metres -->
+    <string name="group_session_filter_radius_placeholder">Filter radius: %1$d m</string>
+    <string name="group_session_precise_location_title">Use precise location</string>
+    <string name="group_session_precise_location_message">This app needs precise location to show your position on the map and filter nearby sessions. Approximate or disabled location acts as if no location was shared.</string>
+    <string name="group_session_precise_location_confirm">Continue</string>
+    <string name="group_session_precise_settings_title">Enable precise location in Settings</string>
+    <string name="group_session_precise_settings_message">Precise location is required for map and distance features. Open Settings, choose \"Allow only while using the app\", and enable \"Use precise location\".</string>
+    <string name="group_session_precise_settings_open">Open Settings</string>
+    <string name="group_session_precise_settings_dismiss">OK</string>
+    <string name="group_session_filter_location_permission_rationale">Precise location is needed to filter by distance.</string>
+    <string name="group_session_filter_precise_denied_hint">Precise location is disabled. Enable it in Settings to filter by distance.</string>
+    <!-- %1$s: location room name, %2$s: formatted distance from user -->
+    <string name="group_session_location_with_distance">%1$s • %2$s</string>
     <string name="event_type_study_session">Study session</string>
     <string name="event_type_course">Course</string>
     <string name="event_type_exercise_session">Exercise session</string>
@@ -218,4 +461,33 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
+    <string name="event_type_study_session_plural">Study sessions</string>
+    <string name="event_type_course_plural">Courses</string>
+    <string name="event_type_exercise_session_plural">Exercise sessions</string>
+    <string name="event_type_lab_plural">Labs</string>
+    <string name="event_type_project_plural">Projects</string>
+    <string name="event_type_exam_plural">Exams</string>
+    <string name="event_type_other_plural">Other events</string>
+    <!-- Session notifications (start, breaks, planned end) -->
+    <!-- The four channels differ only in sound and vibration; the app picks one from the
+         "Timer sound" and "Timer vibration" settings. The names show in the system settings. -->
+    <string name="notification_channel_name">Session reminders</string>
+    <string name="notification_channel_name_sound">Session reminders (sound only)</string>
+    <string name="notification_channel_name_vibration">Session reminders (vibration only)</string>
+    <string name="notification_channel_name_silent">Session reminders (silent)</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end. The app uses the channel that matches your Timer sound and Timer vibration settings.</string>
+    <string name="notification_title_start_soon">Starting soon</string>
+    <string name="notification_title_break_start">Break time!</string>
+    <string name="notification_title_break_end">Time to focus!</string>
+    <string name="notification_title_session_end">Session over</string>
+    <!-- %1$s: the event's subject (or its type when it has none), %2$s: its start time in the
+         device's format, such as "14:00" or "2:00 PM". A clock time rather than "in N minutes",
+         so the text stays right when the reminder is late or read later. -->
+    <string name="notification_text_start_soon">%1$s starts at %2$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_start">Take a rest from %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_end">The break is over. Back to %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_session_end">%1$s reached its planned end. Remember to end your session!</string>
 </resources>

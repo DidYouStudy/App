@@ -1,6 +1,8 @@
 // Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini AI Agent
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample
 
 import android.content.Context
@@ -15,14 +17,17 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToLog
 import androidx.credentials.ClearCredentialStateRequest
@@ -36,11 +41,15 @@ import com.android.sample.model.groupsession.GroupSessionsRepositoryFirestore
 import com.android.sample.model.preferences.PreferencesRepositoryFirestore
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.ProfilePictureRepositoryStorage
 import com.android.sample.model.profile.ProfileRepositoryFirestore
+import com.android.sample.model.studylog.StudyLogRepositoryFirestore
+import com.android.sample.model.subject.TrackedSubjectRepositoryFirestore
 import com.android.sample.testing.FakeGoogleCredentialManager
 import com.android.sample.testing.RepositoryOverridesRule
 import com.android.sample.ui.auth.SignInScreenTestTags
 import com.android.sample.ui.calendar.CalendarTestTags
+import com.android.sample.ui.dashboard.DashboardContentTestTags
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as EventTags
 import com.android.sample.ui.groupsession.GroupSessionScreenTestTags
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -53,14 +62,21 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.google.firebase.storage.FirebaseStorage
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalTime
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -73,8 +89,8 @@ import org.junit.rules.RuleChain
 /**
  * End-to-end tests driving the real [MainActivity] through the whole user journey (sign-in,
  * first-time preferences, dashboard tabs, settings, logout) against the real Firebase SDKs talking
- * to the local Firebase emulators (Auth on 9099, Firestore on 8080, reached from the Android
- * emulator at 10.0.2.2).
+ * to the local Firebase emulators (Auth on 9099, Firestore on 8080, Storage on 9199, reached from
+ * the Android emulator at 10.0.2.2).
  *
  * Sign-in goes through the app's real flow: the Google button, the account picker (replaced by
  * [FakeGoogleCredentialManager], which returns a fake ID token), `AuthRepositoryFirebase` and the
@@ -82,7 +98,7 @@ import org.junit.rules.RuleChain
  * directly on the emulator server. Each test uses a uniquely named Firebase app and user, and
  * removes everything it created, so runs are repeatable and never touch production data.
  *
- * Requires: `firebase emulators:start --only auth,firestore` running on the host.
+ * Requires: `firebase emulators:start --only auth,firestore,storage` running on the host.
  */
 class EndToEndTest {
   private val email = "e2e-${UUID.randomUUID()}@example.test"
@@ -92,6 +108,7 @@ class EndToEndTest {
   private val app: FirebaseApp = initializeEmulatorApp("e2e")
   private val auth = FirebaseAuth.getInstance(app).apply { useEmulator(HOST, AUTH_PORT) }
   private val db = FirebaseFirestore.getInstance(app).apply { useEmulator(HOST, FIRESTORE_PORT) }
+  private val storage = FirebaseStorage.getInstance(app).apply { useEmulator(HOST, STORAGE_PORT) }
   private val composeRule = createAndroidComposeRule<MainActivity>()
 
   // Installs emulator-backed repositories and the fake picker before MainActivity launches. Every
@@ -106,8 +123,15 @@ class EndToEndTest {
                       },
                   preferences = PreferencesRepositoryFirestore(db),
                   profile = ProfileRepositoryFirestore(db),
+                  profilePicture =
+                      ProfilePictureRepositoryStorage(
+                          ApplicationProvider.getApplicationContext(),
+                          storage,
+                      ),
                   events = EventsRepositoryFirestore(db, auth),
                   groupSessions = GroupSessionsRepositoryFirestore(db, auth),
+                  trackedSubjects = TrackedSubjectRepositoryFirestore(db, auth),
+                  studyLogs = StudyLogRepositoryFirestore(db, auth),
                   credentialManager = picker,
               )
           )
@@ -141,6 +165,17 @@ class EndToEndTest {
   /** Returns the app's string resource [id], so tests follow the UI texts instead of literals. */
   private fun string(@StringRes id: Int): String =
       ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+  /**
+   * Taps [hour] on the open time picker's clock face.
+   *
+   * The picker opens on the current time. When [hour] is also the current hour, the dial exposes
+   * two nodes with the same "N hours" description, so `onNodeWithContentDescription` fails with
+   * "found 2 nodes" whenever CI runs during that hour. Tapping the first match works in both cases.
+   */
+  private fun clickPickerHour(hour: Int) {
+    composeRule.onAllNodesWithContentDescription("$hour hours").onFirst().performClick()
+  }
 
   /** Waits until a node with [tag] exists; on timeout logs the UI tree (tag `E2EDUMP`). */
   private fun waitForTag(tag: String) {
@@ -184,6 +219,7 @@ class EndToEndTest {
 
   /** Logs out from the settings screen and waits for the sign-in screen. */
   private fun logOutFromSettings() {
+    composeRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performScrollTo()
     composeRule.onNodeWithTag(SettingsScreenTestTags.LOGOUT_BUTTON).performClick()
     waitForTag(SignInScreenTestTags.SCREEN)
     composeRule.onNodeWithTag(SignInScreenTestTags.SCREEN).assertIsDisplayed()
@@ -223,6 +259,9 @@ class EndToEndTest {
       withSeedClient(picker) { uid, seedDb, _ ->
         val stored = preferences(uid)
         PreferencesRepositoryFirestore(seedDb).savePreferences(stored).getOrThrow()
+        // The save returns once the write is in the local cache. Wait for the server before the
+        // seed client is torn down, otherwise the queued write is discarded and never stored.
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { seedDb.waitForPendingWrites().await() }
         stored
       }
 
@@ -301,6 +340,8 @@ class EndToEndTest {
     composeRule.onNodeWithTag(PrefTags.SAVE_BUTTON).performClick()
     assertOnDashboard()
     composeRule.onNodeWithTag(PrefTags.PREFERENCE_SCREEN).assertDoesNotExist()
+    // The save returns once the write is local, so wait until it reaches the server.
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) { storedPreferences(uid) != null }
     assertEquals(
         UserPreferences(
             userId = uid,
@@ -391,6 +432,10 @@ class EndToEndTest {
     // Saving persists the edit in Firestore and lands back on Settings, not on the dashboard.
     waitForTag(SettingsScreenTestTags.SCREEN)
     composeRule.onNodeWithTag(PrefTags.PREFERENCE_SCREEN).assertDoesNotExist()
+    // The save returns once the write is local, so wait until the edit reaches the server.
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+      storedPreferences(uid)?.sessionLengthMinutes == 120
+    }
     assertEquals(120, storedPreferences(uid)?.sessionLengthMinutes)
 
     // Back from Settings reaches the dashboard: Preferences was not left on the back stack.
@@ -416,29 +461,38 @@ class EndToEndTest {
   @Test
   fun returningUser_createsEventFromCalendar_andItIsStoredInFirestore() {
     val uid = seedReturningUser { UserPreferences(userId = it) }.userId
+    val tomorrow = LocalDate.now(ZoneOffset.UTC).plusDays(1)
+    val tomorrowDescription =
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
+            .withLocale(Locale.getDefault())
+            .format(tomorrow)
     signInThroughUi()
     assertOnDashboard()
     assertTrue("No event stored yet", storedEvents(uid).isEmpty())
 
-    // The calendar's add button opens the event form.
+    // The calendar's add menu opens the event form via "Event".
     composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
     assertTopBarTitle(string(R.string.calendar_title))
     composeRule.onNodeWithTag(CalendarTestTags.ADD_BUTTON).performClick()
+    composeRule.onNodeWithTag(DashboardContentTestTags.FAB_MENU_EVENT_BUTTON).performClick()
     waitForTag(EventTags.SCREEN_CONTAINER)
 
-    // "Other" needs no subject. Date and start time keep the pickers' defaults (today, now).
+    // "Other" needs no subject. Date and start time keep the pickers' defaults (tomorrow, now).
     composeRule.onNodeWithTag(EventTags.TYPE_SELECTOR).performClick()
     composeRule.onNodeWithText(string(R.string.event_type_other)).performClick()
     composeRule.onNodeWithTag(EventTags.DATE_SELECTOR).performClick()
+    if (tomorrow.dayOfMonth == 1) {
+      composeRule.onNodeWithContentDescription("Change to next month").performClick()
+    }
+    composeRule.onNodeWithText(tomorrowDescription).performClick()
     composeRule.onNodeWithText(string(R.string.confirm)).performClick()
     composeRule.onNodeWithTag(EventTags.START_TIME_SELECTOR).performClick()
-    composeRule.onNodeWithContentDescription("8 hours").performClick()
+    clickPickerHour(8)
     composeRule.onNodeWithText(string(R.string.confirm)).performClick()
-    // The end time must differ from the start: tap the next hour on the picker's clock face
-    // (an end before the start is accepted too, it ends the next day).
+    // The end time must differ from the start (equal times are rejected), so use a fixed hour.
+    // Deriving it from the current hour made the test fail whenever CI ran between 7:00 and 7:59.
     composeRule.onNodeWithTag(EventTags.END_TIME_SELECTOR).performClick()
-    val nextHour = (LocalTime.now().hour + 1) % 24
-    composeRule.onNodeWithContentDescription("$nextHour hours").performClick()
+    clickPickerHour(10)
     composeRule.onNodeWithText(string(R.string.confirm)).performClick()
     // The location is picked from the campus locations: search, then tap the matching row.
     // Scroll first: on a small screen the selector is below the fold and a tap would be lost.
@@ -485,7 +539,11 @@ class EndToEndTest {
     assertEquals(listOf(hostId), storedMemberIds(session.id))
 
     // Joining adds the user to the session in Firestore and the card now offers Leave.
-    composeRule.onNodeWithText(string(R.string.group_session_action_join)).performClick()
+    val joinMatcher = hasText(string(R.string.group_session_action_join))
+    composeRule
+        .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+        .performScrollToNode(joinMatcher)
+    composeRule.onNode(joinMatcher).assertIsDisplayed().performClick()
     composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
       composeRule
           .onAllNodesWithText(string(R.string.group_session_action_leave))
@@ -495,7 +553,11 @@ class EndToEndTest {
     assertEquals(listOf(hostId, uid), storedMemberIds(session.id))
 
     // Leaving removes the user again and the card goes back to Join.
-    composeRule.onNodeWithText(string(R.string.group_session_action_leave)).performClick()
+    val leaveMatcher = hasText(string(R.string.group_session_action_leave))
+    composeRule
+        .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+        .performScrollToNode(leaveMatcher)
+    composeRule.onNode(leaveMatcher).assertIsDisplayed().performClick()
     composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
       composeRule
           .onAllNodesWithText(string(R.string.group_session_action_join))
@@ -542,6 +604,7 @@ class EndToEndTest {
     const val HOST = "10.0.2.2"
     const val AUTH_PORT = 9099
     const val FIRESTORE_PORT = 8080
+    const val STORAGE_PORT = 9199
     const val PROJECT_ID = "demo-didyoustudy"
     const val TIMEOUT_MILLIS = 30_000L
 

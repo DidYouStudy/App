@@ -3,51 +3,42 @@
 // Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
+
+/**
+ * Consumes pointer events so controls behind a pinned surface cannot receive them.
+ *
+ * @return This modifier with pointer input consumed.
+ */
+internal fun Modifier.consumePointerEvents(): Modifier =
+    pointerInput(Unit) {
+      awaitPointerEventScope {
+        while (true) {
+          awaitPointerEvent().changes.forEach { it.consume() }
+        }
+      }
+    }
 
 // ---------------------------------------------------------------------------
 // Building blocks / Helper methods
 // ---------------------------------------------------------------------------
-
-/**
- * Displays the preferences screen title.
- *
- * @param modifier Modifier applied to the title.
- * @param title Text of the title (onboarding or edit-mode wording).
- */
-@Composable
-internal fun PreferencesHeader(title: String, modifier: Modifier = Modifier) {
-  Text(
-      text = title,
-      style = MaterialTheme.typography.displaySmall,
-      fontWeight = FontWeight.Bold,
-      modifier = modifier.fillMaxWidth().testTag(Tags.PREFERENCE_TITLE),
-  )
-}
 
 /**
  * Displays a bold label for a preference section.
@@ -69,10 +60,18 @@ internal fun SectionLabel(text: String, testTag: String, modifier: Modifier = Mo
 /**
  * Displays a full-width pill-shaped button.
  *
+ * The disabled container is fully opaque: Material's default disabled container is translucent,
+ * which lets anything scrolled behind a floating button show through. The default disabled color is
+ * therefore composited over the screen background, which keeps the usual grayed-out Material 3 look
+ * (in light and dark themes) while hiding what is behind the button.
+ *
  * @param text Text shown inside the button.
  * @param onClick Action invoked when the button is clicked.
  * @param testTag Test tag applied to the button for UI tests.
  * @param modifier Modifier applied to the button.
+ * @param enabled Whether the button accepts taps. A disabled button keeps an opaque container.
+ * @param emphasized Whether the button uses the primary container color, for the main action of a
+ *   screen, instead of the tonal one used by secondary actions.
  */
 @Composable
 internal fun WidePillButton(
@@ -81,10 +80,17 @@ internal fun WidePillButton(
     testTag: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    emphasized: Boolean = false,
 ) {
+  val background = MaterialTheme.colorScheme.background
+  val defaultColors =
+      if (emphasized) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+  val opaqueDisabledContainer = defaultColors.disabledContainerColor.compositeOver(background)
+  val colors = defaultColors.copy(disabledContainerColor = opaqueDisabledContainer)
   FilledTonalButton(
       onClick = onClick,
       enabled = enabled,
+      colors = colors,
       shape = CircleShape,
       modifier =
           modifier.fillMaxWidth().height(Dimens.preferencesWideButtonHeight).testTag(testTag),
@@ -140,31 +146,6 @@ internal fun <T : PreferenceOption> SingleChoiceRow(
     )
 
 /**
- * Returns the shape for an option segment based on its position and selection state.
- *
- * @param index Zero-based position of the segment in the row.
- * @param count Number of segments in the row.
- * @param selected Whether the segment is selected.
- * @return A circular shape for selected segments, or a shape with rounded outer corners otherwise.
- */
-@Composable
-internal fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
-  if (selected) return CircleShape
-
-  val full = CornerSize(50)
-  val small = CornerSize(Dimens.cornerExtraSmall)
-  val isFirst = index == 0
-  val isLast = index == count - 1
-
-  return RoundedCornerShape(
-      topStart = if (isFirst) full else small,
-      bottomStart = if (isFirst) full else small,
-      topEnd = if (isLast) full else small,
-      bottomEnd = if (isLast) full else small,
-  )
-}
-
-/**
  * Displays selectable options with selection semantics and a role.
  *
  * @param options Options shown in the row.
@@ -181,38 +162,13 @@ internal fun <T : PreferenceOption> ChoiceRow(
     role: Role,
     modifier: Modifier = Modifier,
 ) {
-  Row(
-      modifier = modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
-  ) {
-    options.forEachIndexed { index, option ->
-      val selected = isSelected(option)
-      Box(
-          modifier =
-              Modifier.weight(1f)
-                  .height(Dimens.preferencesChoiceHeight)
-                  .clip(segmentShape(index, options.size, selected))
-                  .background(
-                      if (selected) MaterialTheme.colorScheme.secondary
-                      else MaterialTheme.colorScheme.secondaryContainer
-                  )
-                  .selectable(
-                      selected = selected,
-                      role = role,
-                      onClick = { onClick(option) },
-                  )
-                  .testTag(option.testTag),
-          contentAlignment = Alignment.Center,
-      ) {
-        Text(
-            text = option.label,
-            maxLines = 1,
-            style = MaterialTheme.typography.labelLarge,
-            color =
-                if (selected) MaterialTheme.colorScheme.onSecondary
-                else MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-      }
-    }
-  }
+  SegmentedChoiceRow(
+      items = options,
+      isSelected = isSelected,
+      onClick = onClick,
+      label = { it.label },
+      testTag = { it.testTag },
+      role = role,
+      modifier = modifier,
+  )
 }

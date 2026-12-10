@@ -1,9 +1,15 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: OpenAI Codex
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.groupsession
 
 import androidx.lifecycle.viewModelScope
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.connectivity.ConnectionLostException
+import com.android.sample.model.connectivity.ConnectivityObserver
+import com.android.sample.model.connectivity.FakeConnectivityObserver
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsError
@@ -35,6 +41,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -328,6 +335,31 @@ class GroupSessionsViewModelTest {
     assertEquals(listOf("own-math", "joined-biology", "not-joined-biology"), visibleIds(viewModel))
   }
 
+  /** Visible sessions with known campus rooms are grouped into [RoomSessions]. */
+  @Test
+  fun resolvedRooms_groupsVisibleSessionsIntoRooms() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val s1 = session("s1", ALICE, location = "CM 1")
+    val s2 = session("s2", BOB, location = "cm 1")
+    val s3 = session("s3", BOB, location = "BC 2")
+    val s4 = session("s4", BOB, location = "Unknown room")
+    val campusLocations = listOf(campusLocation("CM 1"), campusLocation("BC 2"))
+    val viewModel =
+        createViewModel(
+            sessionsRepository =
+                FlowGroupSessionsRepository(flowOf(Result.success(listOf(s1, s2, s3, s4)))),
+            campusLocationRepository = FakeCampusLocationRepository(campusLocations),
+        )
+    observe(viewModel)
+
+    val rooms = viewModel.uiState.value.rooms
+    assertEquals(2, rooms.size)
+    assertEquals("CM 1", rooms[0].room.name)
+    assertEquals(listOf("s1", "s2"), rooms[0].items.map { it.session.id })
+    assertEquals("BC 2", rooms[1].room.name)
+    assertEquals(listOf("s3"), rooms[1].items.map { it.session.id })
+  }
+
   /** Without a GPS fix, selecting a radius keeps sessions and exposes no distance. */
   @Test
   fun radiusFilter_isBypassedWhenLocationIsUnavailable() = runTest {
@@ -602,6 +634,347 @@ class GroupSessionsViewModelTest {
 
     viewModel.leave(target.id)
     assertFalse(viewModel.uiState.value.sessions.single().isMember)
+  }
+
+  @Test
+  fun joinOffline_doesNotCallRepository() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val connectivity = FakeConnectivityObserver(initialOnline = false)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("target", BOB, listOf(BOB))))
+    val viewModel =
+        createViewModel(
+            sessionsRepository = sessionsRepository,
+            connectivityObserver = connectivity,
+        )
+    observe(viewModel)
+    runCurrent()
+
+    viewModel.join("target")
+
+    assertEquals(GroupSessionsError.OFFLINE, viewModel.uiState.value.error)
+    assertEquals(0, sessionsRepository.joinCalls)
+  }
+
+  @Test
+  fun leaveOffline_doesNotCallRepository() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val connectivity = FakeConnectivityObserver(initialOnline = false)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(
+            listOf(session("target", BOB, listOf(BOB, ALICE))),
+        )
+    val viewModel =
+        createViewModel(
+            sessionsRepository = sessionsRepository,
+            connectivityObserver = connectivity,
+        )
+    observe(viewModel)
+    runCurrent()
+
+    viewModel.leave("target")
+
+    assertEquals(GroupSessionsError.OFFLINE, viewModel.uiState.value.error)
+    assertEquals(0, sessionsRepository.leaveCalls)
+  }
+
+  @Test
+  fun joinConnectionLostReportsConnectionLostAndClearsProgress() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val connectivity = FakeConnectivityObserver(initialOnline = true)
+    val viewModel =
+        createViewModel(
+            sessionsRepository = sessionsRepository,
+            connectivityObserver = connectivity,
+        )
+    observe(viewModel)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    sessionsRepository.joinResult.complete(Result.failure(ConnectionLostException()))
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.sessions.single().isActionInProgress)
+    assertEquals(GroupSessionsError.CONNECTION_LOST, viewModel.uiState.value.error)
+  }
+
+  /** Marks only the requested session while joining and clears progress after success. */
+  @Test
+  fun join_marksOnlyTargetInProgressUntilSuccess() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(
+            listOf(session("a", BOB, listOf(BOB)), session("b", BOB, listOf(BOB))),
+        )
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    assertTrue(sessionsRepository.joinStarted.isCompleted)
+    assertTrue(viewModel.uiState.value.sessions.single { it.session.id == "a" }.isActionInProgress)
+    assertFalse(viewModel.uiState.value.sessions.single { it.session.id == "b" }.isActionInProgress)
+
+    sessionsRepository.joinResult.complete(Result.success(Unit))
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.sessions.single { it.session.id == "a" }.isActionInProgress)
+  }
+
+  /** Marks only the requested member session while leaving and clears progress after success. */
+  @Test
+  fun leave_marksOnlyTargetInProgressUntilSuccess() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(
+            listOf(
+                session("a", BOB, listOf(BOB, ALICE)),
+                session("b", BOB, listOf(BOB, ALICE)),
+            ),
+        )
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.leave("a")
+    runCurrent()
+    assertTrue(sessionsRepository.leaveStarted.isCompleted)
+    assertTrue(viewModel.uiState.value.sessions.single { it.session.id == "a" }.isActionInProgress)
+    assertFalse(viewModel.uiState.value.sessions.single { it.session.id == "b" }.isActionInProgress)
+
+    sessionsRepository.leaveResult.complete(Result.success(Unit))
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.sessions.single { it.session.id == "a" }.isActionInProgress)
+  }
+
+  /** Clears join progress and reports JOIN_FAILED after a failed request. */
+  @Test
+  fun join_clearsProgressAndReportsFailure() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    assertTrue(viewModel.uiState.value.sessions.single().isActionInProgress)
+    sessionsRepository.joinResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+    assertFalse(viewModel.uiState.value.sessions.single().isActionInProgress)
+    assertEquals(GroupSessionsError.JOIN_FAILED, viewModel.uiState.value.error)
+    sessionsRepository.refreshedSessions.complete(Result.success(listOf(session("a", BOB))))
+    runCurrent()
+  }
+
+  /** Clears leave progress and reports LEAVE_FAILED after a failed request. */
+  @Test
+  fun leave_clearsProgressAndReportsFailure() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB, ALICE))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.leave("a")
+    runCurrent()
+    assertTrue(viewModel.uiState.value.sessions.single().isActionInProgress)
+    sessionsRepository.leaveResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+    assertFalse(viewModel.uiState.value.sessions.single().isActionInProgress)
+    assertEquals(GroupSessionsError.LEAVE_FAILED, viewModel.uiState.value.error)
+    sessionsRepository.refreshedSessions.complete(
+        Result.success(listOf(session("a", BOB, listOf(BOB, ALICE)))),
+    )
+    runCurrent()
+  }
+
+  /** Ignores a second join tap while the first request is pending. */
+  @Test
+  fun secondJoinWhilePending_callsRepositoryOnce() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    viewModel.join("a")
+    runCurrent()
+
+    assertEquals(1, sessionsRepository.joinCalls)
+    sessionsRepository.joinResult.complete(Result.success(Unit))
+    runCurrent()
+  }
+
+  /** Ignores a second leave tap while the first request is pending. */
+  @Test
+  fun secondLeaveWhilePending_callsRepositoryOnce() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB, ALICE))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.leave("a")
+    runCurrent()
+    viewModel.leave("a")
+    runCurrent()
+
+    assertEquals(1, sessionsRepository.leaveCalls)
+    sessionsRepository.leaveResult.complete(Result.success(Unit))
+    runCurrent()
+  }
+
+  /** Ignores leave while a join for the same session is pending. */
+  @Test
+  fun leaveWhileJoinPending_callsOnlyJoin() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB, ALICE))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    viewModel.leave("a")
+    runCurrent()
+
+    assertEquals(1, sessionsRepository.joinCalls)
+    assertEquals(0, sessionsRepository.leaveCalls)
+    sessionsRepository.joinResult.complete(Result.success(Unit))
+    runCurrent()
+  }
+
+  /** Re-observes after join failure and keeps loading until the refreshed list arrives. */
+  @Test
+  fun failedJoin_reobservesUntilRefreshedListArrives() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+    assertEquals(1, sessionsRepository.observationCount)
+
+    viewModel.join("a")
+    runCurrent()
+    sessionsRepository.joinResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+
+    assertEquals(2, sessionsRepository.observationCount)
+    assertTrue(viewModel.uiState.value.isLoading)
+
+    sessionsRepository.refreshedSessions.complete(Result.success(listOf(session("a", BOB))))
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /** A successful join leaves the existing session observation intact. */
+  @Test
+  fun successfulJoin_doesNotReobserveSessions() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.join("a")
+    runCurrent()
+    sessionsRepository.joinResult.complete(Result.success(Unit))
+    runCurrent()
+
+    assertEquals(1, sessionsRepository.observationCount)
+  }
+
+  /** Re-observes after leave failure and keeps loading until the refreshed list arrives. */
+  @Test
+  fun failedLeave_reobservesUntilRefreshedListArrives() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB, ALICE))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+    assertEquals(1, sessionsRepository.observationCount)
+
+    viewModel.leave("a")
+    runCurrent()
+    sessionsRepository.leaveResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+
+    assertEquals(2, sessionsRepository.observationCount)
+    assertTrue(viewModel.uiState.value.isLoading)
+
+    sessionsRepository.refreshedSessions.complete(
+        Result.success(listOf(session("a", BOB, listOf(BOB, ALICE)))),
+    )
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /** A successful leave leaves the existing session observation intact. */
+  @Test
+  fun successfulLeave_doesNotReobserveSessions() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB, ALICE))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+
+    viewModel.leave("a")
+    runCurrent()
+    sessionsRepository.leaveResult.complete(Result.success(Unit))
+    runCurrent()
+
+    assertEquals(1, sessionsRepository.observationCount)
+  }
+
+  /** A pending join failure after sign-out leaves no error or progress state. */
+  @Test
+  fun pendingJoinFailureAfterSignOut_doesNotChangeState() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+    viewModel.join("a")
+    runCurrent()
+
+    authRepository.currentUser.value = null
+    runCurrent()
+    sessionsRepository.joinResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+
+    assertNull(viewModel.uiState.value.error)
+    assertTrue(viewModel.uiState.value.sessions.isEmpty())
+    assertTrue(viewModel.uiState.value.sessions.none { it.isActionInProgress })
+  }
+
+  /** A pending join failure after switching users leaves no error or progress state. */
+  @Test
+  fun pendingJoinFailureAfterUserChange_doesNotChangeState() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val sessionsRepository =
+        PendingActionGroupSessionsRepository(listOf(session("a", BOB, listOf(BOB))))
+    val viewModel = createViewModel(sessionsRepository)
+    runCurrent()
+    viewModel.join("a")
+    runCurrent()
+
+    authRepository.currentUser.value = account(BOB)
+    runCurrent()
+    sessionsRepository.joinResult.complete(Result.failure(IllegalStateException()))
+    runCurrent()
+
+    assertNull(viewModel.uiState.value.error)
+    assertTrue(viewModel.uiState.value.sessions.none { it.isActionInProgress })
+    sessionsRepository.refreshedSessions.complete(Result.success(listOf(session("a", BOB))))
+    runCurrent()
   }
 
   /**
@@ -1134,6 +1507,7 @@ class GroupSessionsViewModelTest {
     val sessions =
         listOf(
             session("blank", "blank-host"),
+            session("same-blank-host", "blank-host"),
             session("failed", "failed-host"),
             session("missing", "missing-host"),
         )
@@ -1146,6 +1520,7 @@ class GroupSessionsViewModelTest {
         setOf("blank-host", "failed-host", "missing-host"),
         profileRepository.getProfileUserIds.toSet(),
     )
+    assertEquals(1, profileRepository.getProfileUserIds.count { it == "blank-host" })
     assertTrue(viewModel.uiState.value.sessions.all { it.hostName == null })
     assertNull(viewModel.uiState.value.error)
     assertFalse(viewModel.uiState.value.isLoading)
@@ -1304,6 +1679,536 @@ class GroupSessionsViewModelTest {
     assertEquals(signedOutState, viewModel.uiState.value)
   }
 
+  /** When currentUser becomes null, userLocation is preserved in uiState. */
+  @Test
+  fun currentUserBecomesNull_preservesUserLocation() = runTest {
+    val location = Location(46.52, 6.56)
+    val customProvider = LocationProvider { flowOf(location) }
+    val viewModel = createViewModel(locationProvider = customProvider)
+    val collector = observe(viewModel)
+    runCurrent()
+
+    assertEquals(location, viewModel.uiState.value.userLocation)
+
+    authRepository.currentUser.value = null
+    runCurrent()
+
+    assertEquals(location, viewModel.uiState.value.userLocation)
+    collector.cancel()
+  }
+
+  /** Calling refreshLocation restarts observing the location provider. */
+  @Test
+  fun refreshLocation_restartsCollectionOnLocationProvider() = runTest {
+    var collectionCount = 0
+    val customProvider = LocationProvider {
+      collectionCount++
+      flowOf(Location(46.52, 6.56))
+    }
+    val viewModel = createViewModel(locationProvider = customProvider)
+    observe(viewModel)
+    runCurrent()
+    val initialCollections = collectionCount
+    assertTrue(initialCollections >= 1)
+
+    viewModel.refreshLocation()
+    runCurrent()
+
+    assertTrue(collectionCount > initialCollections)
+  }
+
+  /**
+   * A transient null location within [LOCATION_LOSS_GRACE] keeps the previous position and
+   * radius-filtered rooms, and a new fix cancels the pending null.
+   */
+  @Test
+  fun transientNullLocation_withinGracePeriod_retainsPreviousLocationAndFilteredRooms() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val nearRoom = session("near", ALICE, location = "CM 1")
+    val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+    val userLocation = MutableStateFlow<Location?>(Location(0.0, 0.0))
+    val viewModel =
+        createViewModel(
+            sessionsRepository =
+                FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+            locationProvider = LocationProvider { userLocation },
+            campusLocationRepository =
+                FakeCampusLocationRepository(
+                    listOf(
+                        campusLocation("CM 1", longitude = 0.001),
+                        campusLocation("BC 2", longitude = 0.005),
+                    ),
+                ),
+        )
+    val collector = observe(viewModel)
+    viewModel.onRadiusFilterSelected(250)
+    assertEquals(listOf("near"), visibleIds(viewModel))
+
+    userLocation.value = null
+    advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds - 1)
+    runCurrent()
+
+    assertEquals(Location(0.0, 0.0), viewModel.uiState.value.userLocation)
+    assertEquals(listOf("near"), visibleIds(viewModel))
+    assertEquals(listOf("CM 1"), viewModel.uiState.value.rooms.map { it.room.name })
+
+    val updatedLocation = Location(0.0, 0.004)
+    userLocation.value = updatedLocation
+    advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds)
+    runCurrent()
+
+    assertEquals(updatedLocation, viewModel.uiState.value.userLocation)
+    assertEquals(listOf("far"), visibleIds(viewModel))
+    collector.cancel()
+  }
+
+  /**
+   * A sustained null location past [LOCATION_LOSS_GRACE] clears userLocation and stops distance
+   * filtering in both sessions and rooms.
+   */
+  @Test
+  fun sustainedNullLocation_pastGracePeriod_clearsUserLocationAndStopsDistanceFiltering() =
+      runTest {
+        authRepository.currentUser.value = account(ALICE)
+        val nearRoom = session("near", ALICE, location = "CM 1")
+        val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+        val userLocation = MutableStateFlow<Location?>(Location(0.0, 0.0))
+        val viewModel =
+            createViewModel(
+                sessionsRepository =
+                    FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+                locationProvider = LocationProvider { userLocation },
+                campusLocationRepository =
+                    FakeCampusLocationRepository(
+                        listOf(
+                            campusLocation("CM 1", longitude = 0.001),
+                            campusLocation("BC 2", longitude = 0.005),
+                        ),
+                    ),
+            )
+        val collector = observe(viewModel)
+        viewModel.onRadiusFilterSelected(250)
+        assertEquals(listOf("near"), visibleIds(viewModel))
+
+        userLocation.value = null
+        advanceTimeBy(LOCATION_LOSS_GRACE.inWholeMilliseconds)
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.userLocation)
+        assertEquals(listOf("near", "far"), visibleIds(viewModel))
+        assertEquals(listOf("CM 1", "BC 2"), viewModel.uiState.value.rooms.map { it.room.name })
+        collector.cancel()
+      }
+
+  /** Selecting a radius updates selectedRadiusMeters and rooms in the same state emission. */
+  @Test
+  fun onRadiusFilterSelected_updatesRadiusAndRoomsAtomically() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val nearRoom = session("near", ALICE, location = "CM 1")
+    val farRoom = session("far", BOB, location = "BC 2", startsAt = now.plusSeconds(120))
+    val viewModel =
+        createViewModel(
+            sessionsRepository =
+                FlowGroupSessionsRepository(flowOf(Result.success(listOf(nearRoom, farRoom)))),
+            locationProvider = LocationProvider { flowOf(Location(0.0, 0.0)) },
+            campusLocationRepository =
+                FakeCampusLocationRepository(
+                    listOf(
+                        campusLocation("CM 1", longitude = 0.001),
+                        campusLocation("BC 2", longitude = 0.005),
+                    ),
+                ),
+        )
+    val emittedStates = mutableListOf<GroupSessionsUiState>()
+    val collector =
+        backgroundScope.launch(testDispatcher) { viewModel.uiState.collect(emittedStates::add) }
+    runCurrent()
+
+    emittedStates.clear()
+    viewModel.onRadiusFilterSelected(250)
+    runCurrent()
+
+    assertTrue(emittedStates.isNotEmpty())
+    assertTrue(
+        emittedStates.none { state ->
+          state.selectedRadiusMeters == 250 && state.rooms.any { it.room.name == "BC 2" }
+        },
+    )
+    assertEquals(listOf("CM 1"), viewModel.uiState.value.rooms.map { it.room.name })
+    collector.cancel()
+  }
+
+  /** The roster shares the pending host read and loads only the selected session's members. */
+  @Test
+  fun participantsShowHostFirstAndDistinguishUnknownFromFailedReads() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val host = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold(BOB, host)
+    profileRepository.enqueue(ALICE, Result.success(UserProfile(ALICE, "Alice")))
+    profileRepository.enqueue("blank", Result.success(UserProfile("blank", "  ")))
+    profileRepository.enqueue("failed", Result.failure(IllegalStateException("Unavailable")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB, listOf(ALICE, BOB, "blank", "missing", "failed"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    assertEquals(listOf(BOB), profileRepository.getProfileUserIds)
+
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    assertTrue(requireNotNull(viewModel.uiState.value.participantsSheet).isLoading)
+    assertEquals(1, profileRepository.getProfileUserIds.count { it == BOB })
+
+    host.complete(Result.success(UserProfile(BOB, "Bob")))
+    runCurrent()
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(sheet.isLoading)
+    assertTrue(sheet.hasError)
+    assertEquals(listOf(BOB, ALICE, "blank", "missing", "failed"), sheet.rows.map { it.userId })
+    assertEquals(listOf("Bob", "Alice", null, null, null), sheet.rows.map { it.username })
+    assertTrue(sheet.rows.first().isHost)
+    assertEquals("Biology", sheet.sessionSubject)
+    assertEquals(listOf(ALICE), sheet.rows.filter { it.isCurrentUser }.map { it.userId })
+    assertEquals(listOf("failed"), sheet.rows.filter { it.isUnavailable }.map { it.userId })
+    assertEquals("Bob", viewModel.uiState.value.sessions.single().hostName)
+  }
+
+  /** New membership snapshots drive an open roster and ignore late reads for departed members. */
+  @Test
+  fun participantsFollowMembershipAndCloseWhenSessionDisappears() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    val departing = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold("departing", departing)
+    profileRepository.enqueue("joining", Result.success(UserProfile("joining", "Joining")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB, listOf(BOB, "departing"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    assertTrue(requireNotNull(viewModel.uiState.value.participantsSheet).isLoading)
+
+    emissions.emit(Result.success(listOf(session.copy(memberIds = listOf(BOB, "joining")))))
+    runCurrent()
+    departing.complete(Result.failure(IllegalStateException("Late error")))
+    runCurrent()
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(sheet.isLoading)
+    assertFalse(sheet.hasError)
+    assertEquals(listOf("Bob", "Joining"), sheet.rows.map { it.username })
+    // Once for the card and once on opening the roster; membership changes add no read.
+    assertEquals(2, profileRepository.getProfileUserIds.count { it == BOB })
+
+    emissions.emit(Result.success(emptyList()))
+    runCurrent()
+    assertNull(viewModel.uiState.value.participantsSheet)
+  }
+
+  /** A member who rejoins can recover from a failed profile read in the same open roster. */
+  @Test
+  fun participantsRetryFailedProfileWhenMemberRejoins() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    profileRepository.enqueue("member", Result.failure(IllegalStateException("Unavailable")))
+    profileRepository.enqueue("member", Result.success(UserProfile("member", "Member")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB, listOf(BOB, "member"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    assertTrue(requireNotNull(viewModel.uiState.value.participantsSheet).hasError)
+
+    emissions.emit(Result.success(listOf(session.copy(memberIds = listOf(BOB)))))
+    runCurrent()
+    assertFalse(requireNotNull(viewModel.uiState.value.participantsSheet).hasError)
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertEquals(2, profileRepository.getProfileUserIds.count { it == "member" })
+    assertEquals(listOf("Bob", "Member"), sheet.rows.map { it.username })
+    assertFalse(sheet.hasError)
+  }
+
+  /** A read started for one roster cannot change the roster opened after it. */
+  @Test
+  fun lateParticipantReadCannotReplaceAnotherRoster() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val departing = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold("departing", departing)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val first = session("first", BOB, listOf(BOB, "departing"))
+    val second = session("second", BOB)
+    emissions.emit(Result.success(listOf(first, second)))
+    runCurrent()
+    viewModel.openParticipants(first.id)
+    runCurrent()
+    viewModel.openParticipants(second.id)
+    runCurrent()
+
+    departing.complete(Result.success(UserProfile("departing", "Departing")))
+    runCurrent()
+    assertEquals(
+        listOf("Bob"),
+        viewModel.uiState.value.participantsSheet?.rows?.map { it.username },
+    )
+  }
+
+  /** A read that finishes after the roster was closed does not bring it back. */
+  @Test
+  fun lateParticipantReadCannotReopenADismissedRoster() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val pending = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold("pending", pending)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("first", BOB, listOf(BOB, "pending"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
+
+    viewModel.dismissParticipants()
+    runCurrent()
+    pending.complete(Result.success(UserProfile("pending", "Pending")))
+    runCurrent()
+
+    assertNull(viewModel.uiState.value.participantsSheet)
+  }
+
+  /**
+   * Participant rows and the host line get the URL from the profile read for the username. There is
+   * no URL when it is missing or blank, or when the member has no username.
+   */
+  @Test
+  fun pictureUrlsReachParticipantRowsAndHostLine() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    listOf(
+            UserProfile(uid = BOB, username = "Bob", profilePictureUrl = "bob.jpg"),
+            UserProfile(uid = ALICE, username = "Alice", profilePictureUrl = "alice.jpg"),
+            UserProfile(uid = "none", username = "None"),
+            UserProfile(uid = "blank", username = "Blank", profilePictureUrl = "  "),
+            UserProfile(uid = "nameless", username = " ", profilePictureUrl = "nameless.jpg"),
+        )
+        .forEach { profileRepository.enqueue(it.uid, Result.success(it)) }
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val members = listOf(BOB, ALICE, "none", "blank", "nameless")
+    val session = session("roster", BOB, members)
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
+
+    val rows = requireNotNull(viewModel.uiState.value.participantsSheet).rows
+    assertEquals(
+        mapOf(
+            BOB to "bob.jpg",
+            ALICE to "alice.jpg",
+            "none" to null,
+            "blank" to null,
+            "nameless" to null,
+        ),
+        rows.associate { it.userId to it.profilePictureUrl },
+    )
+    assertEquals("bob.jpg", viewModel.uiState.value.sessions.single().hostPictureUrl)
+    // The host, already read for the card, is read once more on opening the roster.
+    assertEquals((members + BOB).sorted(), profileRepository.getProfileUserIds.sorted())
+  }
+
+  /** Opening a roster reads every member again, so changed pictures show on rows and card. */
+  @Test
+  fun openingTheRosterReadsEveryMemberAgain() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    listOf(BOB to "bob", ALICE to "alice").forEach { (uid, name) ->
+      listOf("old", "new").forEach { version ->
+        profileRepository.enqueue(
+            uid,
+            Result.success(UserProfile(uid, name, "$name-$version.jpg")),
+        )
+      }
+    }
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB, listOf(BOB, ALICE))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    // The host was read for the card. This first opening reads Bob again and Alice once.
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    viewModel.dismissParticipants()
+    runCurrent()
+
+    viewModel.openParticipants(session.id)
+    runCurrent()
+
+    val rows = requireNotNull(viewModel.uiState.value.participantsSheet).rows
+    assertEquals(listOf("bob-new.jpg", "alice-new.jpg"), rows.map { it.profilePictureUrl })
+    assertEquals("bob-new.jpg", viewModel.uiState.value.sessions.single().hostPictureUrl)
+    assertEquals(3, profileRepository.getProfileUserIds.count { it == BOB })
+    assertEquals(2, profileRepository.getProfileUserIds.count { it == ALICE })
+  }
+
+  /** The earlier profile stays on screen while it is read again, and if that read fails. */
+  @Test
+  fun rosterKeepsTheEarlierProfileWhileReadingAgainAndWhenThatFails() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "bob.jpg")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB)
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    val secondRead = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold(BOB, secondRead)
+
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    val whileReading = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(whileReading.isLoading)
+    assertEquals("bob.jpg", whileReading.rows.single().profilePictureUrl)
+
+    secondRead.complete(Result.failure(IllegalStateException("Unavailable")))
+    runCurrent()
+    val afterFailure = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(afterFailure.hasError)
+    assertEquals("Bob", afterFailure.rows.single().username)
+    assertEquals("bob.jpg", afterFailure.rows.single().profilePictureUrl)
+    assertEquals("bob.jpg", viewModel.uiState.value.sessions.single().hostPictureUrl)
+  }
+
+  /** A profile that no longer has a username replaces the earlier one. */
+  @Test
+  fun rosterDropsTheEarlierProfileWhenThereIsNoUsernameAnyMore() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "bob.jpg")))
+    profileRepository.enqueue(BOB, Result.success(null))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB)
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+
+    viewModel.openParticipants(session.id)
+    runCurrent()
+
+    val row = requireNotNull(viewModel.uiState.value.participantsSheet).rows.single()
+    assertNull(row.username)
+    assertNull(row.profilePictureUrl)
+    assertNull(viewModel.uiState.value.sessions.single().hostName)
+    assertNull(viewModel.uiState.value.sessions.single().hostPictureUrl)
+  }
+
+  /** Coming back to the screen reads other hosts again; the first observation adds no read. */
+  @Test
+  fun returningToTheScreenReadsOtherHostsAgain() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "old.jpg")))
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "new.jpg")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    emissions.emit(Result.success(listOf(session("hosted", BOB), session("own", ALICE))))
+    runCurrent()
+    val firstVisit = observe(viewModel)
+    runCurrent()
+    assertEquals(listOf(BOB), profileRepository.getProfileUserIds)
+
+    firstVisit.cancel()
+    runCurrent()
+    observe(viewModel)
+    runCurrent()
+
+    assertEquals(listOf(BOB, BOB), profileRepository.getProfileUserIds)
+    val hosted = viewModel.uiState.value.sessions.first { it.session.id == "hosted" }
+    assertEquals("new.jpg", hosted.hostPictureUrl)
+  }
+
+  /** If the screen is reopened while a host's profile is still loading, it is not read twice. */
+  @Test
+  fun reopeningTheScreenDoesNotReadALoadingHostTwice() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    val pending = CompletableDeferred<Result<UserProfile?>>()
+    profileRepository.hold(BOB, pending)
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    emissions.emit(Result.success(listOf(session("hosted", BOB))))
+    runCurrent()
+    val firstVisit = observe(viewModel)
+    runCurrent()
+    firstVisit.cancel()
+    runCurrent()
+
+    val secondVisit = observe(viewModel)
+    runCurrent()
+    assertEquals(listOf(BOB), profileRepository.getProfileUserIds)
+
+    // The running read still applies, and once it has finished, reopening reads the host again.
+    pending.complete(Result.success(UserProfile(BOB, "Bob", "bob.jpg")))
+    runCurrent()
+    assertEquals("bob.jpg", viewModel.uiState.value.sessions.single().hostPictureUrl)
+    secondVisit.cancel()
+    runCurrent()
+    observe(viewModel)
+    runCurrent()
+    assertEquals(listOf(BOB, BOB), profileRepository.getProfileUserIds)
+  }
+
+  /** A session you created has no host picture URL, even once your own profile is cached. */
+  @Test
+  fun ownSessionCardHasNoHostPictureUrl() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(
+        ALICE,
+        Result.success(UserProfile(uid = ALICE, username = "Alice", profilePictureUrl = "a.jpg")),
+    )
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val own = session("own", ALICE)
+    emissions.emit(Result.success(listOf(own)))
+    runCurrent()
+    viewModel.openParticipants(own.id)
+    runCurrent()
+    // A new snapshot rebuilds the cards after the profile has been cached.
+    emissions.emit(Result.success(listOf(own)))
+    runCurrent()
+
+    val row = requireNotNull(viewModel.uiState.value.participantsSheet).rows.single()
+    assertEquals("a.jpg", row.profilePictureUrl)
+    assertNull(viewModel.uiState.value.sessions.single().hostPictureUrl)
+  }
+
+  /** Refresh reads the host profile again, so a removed picture is not shown from the cache. */
+  @Test
+  fun refreshDropsAPictureUrlTheHostRemoved() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(
+        BOB,
+        Result.success(UserProfile(uid = BOB, username = "Bob", profilePictureUrl = "bob.jpg")),
+    )
+    profileRepository.enqueue(BOB, Result.success(UserProfile(uid = BOB, username = "Bob")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val hosted = session("hosted", BOB)
+    emissions.emit(Result.success(listOf(hosted)))
+    runCurrent()
+    assertEquals("bob.jpg", viewModel.uiState.value.sessions.single().hostPictureUrl)
+
+    viewModel.refresh()
+    runCurrent()
+    emissions.emit(Result.success(listOf(hosted)))
+    runCurrent()
+
+    assertEquals("Bob", viewModel.uiState.value.sessions.single().hostName)
+    assertNull(viewModel.uiState.value.sessions.single().hostPictureUrl)
+  }
+
   /** Collects the state like a visible screen does, until the test ends or the job is cancelled. */
   private fun TestScope.observe(viewModel: GroupSessionsViewModel) =
       backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
@@ -1314,6 +2219,7 @@ class GroupSessionsViewModelTest {
       campusLocationRepository: CampusLocationRepository? = null,
       profiles: FakeProfileRepository = profileRepository,
       clock: Clock = MutableTestClock(now),
+      connectivityObserver: ConnectivityObserver? = null,
   ): GroupSessionsViewModel =
       GroupSessionsViewModel(
           authRepository = authRepository,
@@ -1322,6 +2228,7 @@ class GroupSessionsViewModelTest {
           locationProvider = locationProvider,
           campusLocationRepository = campusLocationRepository,
           profileRepository = profiles,
+          connectivityObserver = connectivityObserver,
       )
 
   private fun visibleIds(viewModel: GroupSessionsViewModel): List<String> =
@@ -1478,6 +2385,59 @@ class GroupSessionsViewModelTest {
     }
   }
 
+  /** Repository fake for holding actions while exposing and counting session observations. */
+  private class PendingActionGroupSessionsRepository(
+      private val initialSessions: List<GroupSession>,
+  ) : GroupSessionsRepository {
+    val refreshedSessions = CompletableDeferred<Result<List<GroupSession>>>()
+    val joinStarted = CompletableDeferred<Unit>()
+    val leaveStarted = CompletableDeferred<Unit>()
+    val joinResult = CompletableDeferred<Result<Unit>>()
+    val leaveResult = CompletableDeferred<Result<Unit>>()
+    var observationCount = 0
+      private set
+
+    var joinCalls = 0
+      private set
+
+    var leaveCalls = 0
+      private set
+
+    override fun observeSessions(endingAfter: Instant): Flow<Result<List<GroupSession>>> = flow {
+      observationCount += 1
+      emit(
+          if (observationCount == 1) {
+            Result.success(initialSessions)
+          } else {
+            refreshedSessions.await()
+          },
+      )
+    }
+
+    override fun newSessionId(): String = "unused"
+
+    override suspend fun getSession(sessionId: String): Result<GroupSession> =
+        Result.failure(UnsupportedOperationException("Not used in this test"))
+
+    override suspend fun saveSession(userId: String, session: GroupSession): Result<Unit> =
+        Result.success(Unit)
+
+    override suspend fun deleteSession(userId: String, sessionId: String): Result<Unit> =
+        Result.success(Unit)
+
+    override suspend fun joinSession(userId: String, sessionId: String): Result<Unit> {
+      joinCalls += 1
+      joinStarted.complete(Unit)
+      return joinResult.await()
+    }
+
+    override suspend fun leaveSession(userId: String, sessionId: String): Result<Unit> {
+      leaveCalls += 1
+      leaveStarted.complete(Unit)
+      return leaveResult.await()
+    }
+  }
+
   private class FakeProfileRepository : ProfileRepository {
     val getProfileUserIds = mutableListOf<String>()
     private val outcomes = mutableMapOf<String, MutableList<Result<UserProfile?>>>()
@@ -1497,11 +2457,22 @@ class GroupSessionsViewModelTest {
         return withContext(NonCancellable) { pending.await() }
       }
       val configured = outcomes[userId]
-      return if (configured.isNullOrEmpty()) Result.success(null) else configured.removeAt(0)
+      // The last answer repeats, as a stored profile does when it is read again.
+      return when {
+        configured.isNullOrEmpty() -> Result.success(null)
+        configured.size > 1 -> configured.removeAt(0)
+        else -> configured.single()
+      }
     }
+
+    override suspend fun updateUsername(userId: String, username: String): Result<UserProfile> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
 
     override suspend fun createProfile(userId: String): Result<UserProfile> =
         Result.success(UserProfile(uid = userId))
+
+    override suspend fun updateProfilePictureUrl(userId: String, url: String?): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Not needed in this test"))
   }
 
   private companion object {

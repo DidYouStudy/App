@@ -14,20 +14,84 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // A username is valid when it follows UsernamePolicy.kt (keep both in sync).
+    function validUsername(name) {
+      return name is string && name.matches('[A-Za-z0-9][A-Za-z0-9_.-]{2,19}');
+    }
+
+    // True when, after the write, usernames/{lowercase name} exists and belongs to userId. Used
+    // so a profile can only carry a username its owner has reserved.
+    function ownsUsernameAfter(userId, name) {
+      return validUsername(name)
+        && existsAfter(/databases/$(database)/documents/usernames/$(name.lower()))
+        && getAfter(/databases/$(database)/documents/usernames/$(name.lower())).data.uid == userId;
+    }
+
     match /profiles/{userId} {
       // Everything in a profile is readable by signed-in users; do not store private data here.
       allow get: if request.auth != null;
-      allow write: if isOwner(userId);
+      // A profile may start without a username; a non-blank one must be reserved by its owner.
+      allow create: if isOwner(userId)
+        && (request.resource.data.get('username', '') == ''
+            || ownsUsernameAfter(userId, request.resource.data.username));
+      // Other fields (for example the avatar) can change freely; a changed username must be
+      // reserved by its owner in the same transaction.
+      allow update: if isOwner(userId)
+        && (request.resource.data.get('username', '') == resource.data.get('username', '')
+            || ownsUsernameAfter(userId, request.resource.data.get('username', '')));
+      allow delete: if isOwner(userId);
+    }
+
+    // One reservation per lowercase username, created and released by its owner in the same
+    // transaction as the profile update. Reservations are never updated, and can be fetched by
+    // name but not listed.
+    match /usernames/{key} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && key.matches('[a-z0-9][a-z0-9_.-]{2,19}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
     match /preferences/{userId} {
       allow read, write: if isOwner(userId);
     }
 
+    // Named limits shared by several rules. Keep them in sync with the Kotlin constants named in
+    // each comment.
+    // EventType.kt
+    function eventTypes() {
+      return ['STUDY_SESSION', 'COURSE', 'EXERCISE_SESSION', 'LAB', 'PROJECT', 'EXAM', 'OTHER'];
+    }
+    function maxEventDuration() {
+      return duration.value(24, 'h');
+    }
+    // GroupSession.MAX_MEMBERS
+    function maxMembers() {
+      return 30;
+    }
+    // EventTextLimits.SUBJECT, LOCATION and DESCRIPTION
+    function maxSubjectLength() {
+      return 100;
+    }
+    function maxLocationLength() {
+      return 100;
+    }
+    function maxDescriptionLength() {
+      return 500;
+    }
+
     // Top-level schema checks complement the domain mapper's nested task validation.
     function optionalText(data, field, nonblank) {
       return data.get(field, null) == null
         || (data[field] is string && (!nonblank || data[field].matches('.*[^\\s].*')));
+    }
+
+    // Like optionalText, and a present value has at most maxLength characters.
+    function boundedText(data, field, nonblank, maxLength) {
+      return optionalText(data, field, nonblank)
+        && (data.get(field, null) == null || data[field].size() <= maxLength);
     }
 
     function validEvent(userId) {
@@ -37,16 +101,17 @@ service cloud.firestore {
                             'createdAt', 'updatedAt', 'location', 'description', 'tasks',
                             'importKey'])
         && d.ownerId == userId
-        && d.type in ['STUDY_SESSION', 'COURSE', 'EXERCISE_SESSION', 'LAB', 'PROJECT', 'EXAM', 'OTHER']
+        && d.type in eventTypes()
         && optionalText(d, 'subject', true)
         && (d.type == 'OTHER' || d.get('subject', null) != null)
         && optionalText(d, 'location', true)
         && optionalText(d, 'description', false)
         && optionalText(d, 'importKey', true)
         && d.startsAt is timestamp && d.endsAt is timestamp
-        && d.endsAt > d.startsAt && d.endsAt - d.startsAt <= duration.value(24, 'h')
+        && d.endsAt > d.startsAt && d.endsAt - d.startsAt <= maxEventDuration()
         && d.createdAt is timestamp && d.updatedAt is timestamp
-        && d.get('tasks', []) is list;
+        && d.get('tasks', []) is list
+        && d.get('tasks', []).size() <= 50;
     }
 
     match /users/{userId}/events/{eventId} {
@@ -63,7 +128,122 @@ service cloud.firestore {
         && request.resource.data.subjects is map;
     }
 
-    // Checks the complete stored schema and schedule constraints for a shared session.
+    // Each entry is {spelling, tracked, priority?}, where priority is an integer from 1 to 5 (keep
+    // in sync with SubjectPriority.kt). Rules cannot loop over map entries whose keys are dynamic, so
+    // the entry contents are not checked here: the priority range is enforced by SubjectPriority
+    // when the app writes, and the Android mapper rejects malformed entries when it reads.
+    match /users/{userId}/meta/trackedSubjects {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['subjects'])
+        && request.resource.data.subjects is map;
+    }
+
+    // Checks one interval's complete map shape and time ordering.
+    function validInterval(interval) {
+      return interval is map
+        && interval.keys().hasAll(['startedAt'])
+        && interval.keys().hasOnly(['startedAt', 'endedAt'])
+        && interval.startedAt is timestamp
+        && (interval.get('endedAt', null) == null
+            || (interval.endedAt is timestamp && interval.endedAt > interval.startedAt));
+    }
+
+    // Checks that an interval is open, with no end timestamp.
+    function validOpenInterval(interval) {
+      return validInterval(interval) && interval.get('endedAt', null) == null;
+    }
+
+    // Checks the complete stored study-log schema and scalar constraints.
+    function validStudyLog() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['eventType', 'plannedStart', 'plannedEnd', 'intervals', 'tasks'])
+        && d.keys().hasOnly(['eventType', 'subject', 'plannedStart', 'plannedEnd',
+                             'intervals', 'tasks', 'comment'])
+        && d.eventType in ['STUDY_SESSION', 'COURSE', 'EXERCISE_SESSION', 'LAB', 'PROJECT',
+                           'EXAM', 'OTHER']
+        && optionalText(d, 'subject', true)
+        && d.plannedStart is timestamp
+        && d.plannedEnd is timestamp
+        && d.plannedEnd > d.plannedStart
+        && d.intervals is list
+        && d.intervals.size() <= 50
+        && d.tasks is list
+        && d.tasks.size() <= 50
+        // RE2's (?s) flag lets the non-whitespace check accept line breaks.
+        && (d.get('comment', null) == null
+            || (d.comment is string && d.comment.matches('(?s).*[^\\s].*')))
+        && (d.get('comment', null) == null || d.comment.size() <= 500);
+    }
+
+    // Checks that every interval before the last one is unchanged.
+    function unchangedEarlierIntervals() {
+      return request.resource.data.intervals.size() == 1
+        || request.resource.data.intervals[0:request.resource.data.intervals.size() - 1]
+             == resource.data.intervals[0:resource.data.intervals.size() - 1];
+    }
+
+    // Checks an update that leaves the interval history unchanged.
+    function unchangedStudyLogIntervals() {
+      return request.resource.data.intervals == resource.data.intervals;
+    }
+
+    // Checks an update that appends one open interval after a closed interval.
+    function appendsStudyLogInterval() {
+      let oldIntervals = resource.data.intervals;
+      let newIntervals = request.resource.data.intervals;
+      return newIntervals.size() == oldIntervals.size() + 1
+        && validOpenInterval(newIntervals[newIntervals.size() - 1])
+        && (oldIntervals.size() == 0
+            || (oldIntervals[oldIntervals.size() - 1].get('endedAt', null) != null
+                && newIntervals[0:oldIntervals.size()] == oldIntervals
+                && newIntervals[newIntervals.size() - 1].startedAt
+                     >= oldIntervals[oldIntervals.size() - 1].endedAt));
+    }
+
+    // Checks an update that closes the existing last open interval.
+    function closesStudyLogInterval() {
+      let oldIntervals = resource.data.intervals;
+      let newIntervals = request.resource.data.intervals;
+      return oldIntervals.size() > 0
+        && newIntervals.size() == oldIntervals.size()
+        && unchangedEarlierIntervals()
+        && oldIntervals[oldIntervals.size() - 1].get('endedAt', null) == null
+        && validInterval(newIntervals[newIntervals.size() - 1])
+        && newIntervals[newIntervals.size() - 1].endedAt != null
+        && newIntervals[newIntervals.size() - 1].startedAt
+             == oldIntervals[oldIntervals.size() - 1].startedAt;
+    }
+
+    // Checks the allowed create and update interval transitions.
+    function validStudyLogIntervals(isCreate) {
+      let intervals = request.resource.data.intervals;
+      return isCreate
+        ? (intervals.size() == 0
+           || (intervals.size() == 1 && validOpenInterval(intervals[0])))
+        : (unchangedStudyLogIntervals()
+           || appendsStudyLogInterval()
+           || closesStudyLogInterval());
+    }
+
+    // Study-log task contents are validated by the Android mapper, like event tasks.
+    // Keep limits and event types in sync with StudyLogLimits.kt and EventType.kt.
+    match /users/{userId}/studyLogs/{eventId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && validStudyLog()
+        && validStudyLogIntervals(true);
+      allow update: if isOwner(userId)
+        && validStudyLog()
+        && request.resource.data.eventType == resource.data.eventType
+        && request.resource.data.get('subject', null) == resource.data.get('subject', null)
+        && request.resource.data.plannedStart == resource.data.plannedStart
+        && request.resource.data.plannedEnd == resource.data.plannedEnd
+        && validStudyLogIntervals(false);
+    }
+
+    // Checks the complete stored schema and schedule constraints for a shared session. Every member
+    // reads these values, so text lengths are bounded too.
     function validGroupSession() {
       let d = request.resource.data;
       return d.keys().hasAll(['createdBy', 'memberIds', 'type', 'startsAt', 'endsAt',
@@ -72,18 +252,27 @@ service cloud.firestore {
                              'endsAt', 'createdAt', 'updatedAt', 'location', 'description'])
         && optionalText(d, 'createdBy', true)
         && d.memberIds is list
-        && d.memberIds.size() >= 1 && d.memberIds.size() <= 30
+        && d.memberIds.size() >= 1 && d.memberIds.size() <= maxMembers()
         && d.memberIds.toSet().size() == d.memberIds.size()
         && d.createdBy in d.memberIds
         && d.type is string
-        && d.type in ['STUDY_SESSION', 'COURSE', 'EXERCISE_SESSION', 'LAB', 'PROJECT', 'EXAM', 'OTHER']
+        && d.type in eventTypes()
         && optionalText(d, 'subject', true)
         && (d.type == 'OTHER' || d.get('subject', null) != null)
         && optionalText(d, 'location', true)
         && optionalText(d, 'description', false)
         && d.startsAt is timestamp && d.endsAt is timestamp
-        && d.endsAt > d.startsAt && d.endsAt - d.startsAt <= duration.value(24, 'h')
+        && d.endsAt > d.startsAt && d.endsAt - d.startsAt <= maxEventDuration()
         && d.createdAt is timestamp && d.updatedAt is timestamp;
+    }
+
+    // Length limits, checked only on create and creator edit. Join and leave can change only
+    // memberIds, so a stored session whose text predates the limits can still be joined and left.
+    function validGroupSessionText() {
+      let d = request.resource.data;
+      return boundedText(d, 'subject', true, maxSubjectLength())
+        && boundedText(d, 'location', true, maxLocationLength())
+        && boundedText(d, 'description', false, maxDescriptionLength());
     }
 
     // Allows a non-creator to toggle only their own membership without touching other data.
@@ -94,7 +283,7 @@ service cloud.firestore {
         && resource.data.memberIds is list
         && request.resource.data.memberIds is list
         && request.resource.data.memberIds.size() >= 1
-        && request.resource.data.memberIds.size() <= 30
+        && request.resource.data.memberIds.size() <= maxMembers()
         && after.size() == request.resource.data.memberIds.size()
         && after.difference(before).hasOnly([userId])
         && before.difference(after).hasOnly([userId])
@@ -106,17 +295,25 @@ service cloud.firestore {
 
     match /groupSessions/{sessionId} {
       allow read: if request.auth != null;
+      // The phone's clock is not trusted: creation and edit times must be the server's time, which
+      // the app writes with FieldValue.serverTimestamp().
       allow create: if request.auth != null
         && validGroupSession()
+        && validGroupSessionText()
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.memberIds == [request.auth.uid];
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      // Joining and leaving keep updatedAt unchanged (canChangeOwnMembership allows only memberIds).
       allow update: if request.auth != null
         && validGroupSession()
         && (
           (resource.data.createdBy == request.auth.uid
+            && validGroupSessionText()
             && request.resource.data.memberIds == resource.data.memberIds
             && request.resource.data.createdBy == resource.data.createdBy
-            && request.resource.data.createdAt == resource.data.createdAt)
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.updatedAt == request.time)
           || canChangeOwnMembership(request.auth.uid)
         );
       allow delete: if request.auth != null && (resource == null || resource.data.createdBy == request.auth.uid);

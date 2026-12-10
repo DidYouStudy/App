@@ -1,3 +1,5 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: GitHub Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
@@ -32,7 +34,10 @@ class GroupSessionsRepositoryFirestore(
   override fun observeSessions(endingAfter: Instant): Flow<Result<List<GroupSession>>> =
       observe { emit ->
         sessions()
-            .whereGreaterThan("endsAt", EventFirestoreMapper.timestamp(endingAfter))
+            .whereGreaterThan(
+                EventFirestoreMapper.ENDS_AT,
+                EventFirestoreMapper.timestamp(endingAfter),
+            )
             .addSnapshotListener { snapshot, error ->
               emit(
                   capture {
@@ -78,7 +83,12 @@ class GroupSessionsRepositoryFirestore(
     GroupSessionFirestoreMapper.decode(sessionId, requireNotNull(snapshot.data))
   }
 
-  /** Creates or edits a session atomically, waiting for the server transaction to finish. */
+  /**
+   * Creates or edits a session atomically, waiting for the server transaction to finish.
+   *
+   * The stored creation and edit times come from the server clock, because the security rules do
+   * not trust the phone's clock.
+   */
   override suspend fun saveSession(userId: String, session: GroupSession): Result<Unit> = execute {
     validateIds(userId, session.id, session.createdBy, *session.memberIds.toTypedArray())
     checkOwner(userId)
@@ -91,7 +101,7 @@ class GroupSessionsRepositoryFirestore(
             if (session.memberIds != listOf(session.createdBy)) {
               throw EventsException(EventsError.PERMISSION_DENIED)
             }
-            transaction.set(document, GroupSessionFirestoreMapper.encode(session))
+            transaction.set(document, createdFields(session))
           } else {
             val stored =
                 GroupSessionFirestoreMapper.decode(session.id, requireNotNull(snapshot.data))
@@ -114,7 +124,7 @@ class GroupSessionsRepositoryFirestore(
         .runTransaction { transaction ->
           val snapshot = transaction.get(document)
           if (snapshot.exists()) {
-            if (snapshot.getString("createdBy") != userId) {
+            if (snapshot.getString(GroupSessionFirestoreMapper.CREATED_BY) != userId) {
               throw EventsException(EventsError.PERMISSION_DENIED)
             }
             transaction.delete(document)
@@ -139,7 +149,11 @@ class GroupSessionsRepositoryFirestore(
             if (stored.memberIds.size >= GroupSession.MAX_MEMBERS) {
               throw EventsException(EventsError.PERMISSION_DENIED)
             }
-            transaction.update(document, "memberIds", FieldValue.arrayUnion(userId))
+            transaction.update(
+                document,
+                GroupSessionFirestoreMapper.MEMBER_IDS,
+                FieldValue.arrayUnion(userId),
+            )
           }
           Unit
         }
@@ -157,16 +171,29 @@ class GroupSessionsRepositoryFirestore(
           val stored = decodeExisting(sessionId, snapshot.data, snapshot.exists())
           if (userId == stored.createdBy) throw EventsException(EventsError.INVALID_ARGUMENT)
           if (userId in stored.memberIds) {
-            transaction.update(document, "memberIds", FieldValue.arrayRemove(userId))
+            transaction.update(
+                document,
+                GroupSessionFirestoreMapper.MEMBER_IDS,
+                FieldValue.arrayRemove(userId),
+            )
           }
           Unit
         }
         .await()
   }
 
-  /** Builds the only fields a creator is allowed to edit on an existing session. */
+  /** Builds a new session document whose creation and edit times are set by the server. */
+  private fun createdFields(session: GroupSession): Map<String, Any?> =
+      GroupSessionFirestoreMapper.encode(session) +
+          mapOf(
+              GroupSessionFirestoreMapper.CREATED_AT to FieldValue.serverTimestamp(),
+              GroupSessionFirestoreMapper.UPDATED_AT to FieldValue.serverTimestamp(),
+          )
+
+  /** Builds the only fields a creator may edit, with the edit time set by the server. */
   private fun editableFields(session: GroupSession): Map<String, Any?> =
-      GroupSessionFirestoreMapper.encode(session).filterKeys { it in EDITABLE_FIELDS }
+      GroupSessionFirestoreMapper.encode(session).filterKeys { it in EDITABLE_FIELDS } +
+          (GroupSessionFirestoreMapper.UPDATED_AT to FieldValue.serverTimestamp())
 
   /** Decodes a transaction read and reports a missing document as NOT_FOUND. */
   private fun decodeExisting(
@@ -269,6 +296,13 @@ class GroupSessionsRepositoryFirestore(
 
   private companion object {
     val EDITABLE_FIELDS =
-        setOf("type", "subject", "startsAt", "endsAt", "updatedAt", "location", "description")
+        setOf(
+            EventFirestoreMapper.TYPE,
+            EventFirestoreMapper.SUBJECT,
+            EventFirestoreMapper.STARTS_AT,
+            EventFirestoreMapper.ENDS_AT,
+            EventFirestoreMapper.LOCATION,
+            EventFirestoreMapper.DESCRIPTION,
+        )
   }
 }

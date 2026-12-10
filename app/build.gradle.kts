@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Codex AI Agent
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com>
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -30,7 +31,7 @@ android {
   compileSdk = 37
 
   defaultConfig {
-    applicationId = "com.android.sample"
+    applicationId = "com.didyoustudy.app"
     minSdk = 28
     targetSdk = 34
     versionCode = 1
@@ -70,7 +71,10 @@ android {
 
   testCoverage { jacocoVersion = "0.8.11" }
 
-  buildFeatures { compose = true }
+  buildFeatures {
+    compose = true
+    buildConfig = true
+  }
 
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -191,10 +195,9 @@ dependencies {
   implementation(libs.maps.compose)
   implementation(libs.play.services.maps)
 
-  // Coil3 library which handles image loading through URL's ---- currently are untrusted artifacts
-  // but they will be needed for future implementations
-  //  implementation(libs.coil.compose)
-  //  implementation(libs.coil.network.okhttp)
+  // Coil 3 loads and caches images from URLs (the profile picture)
+  implementation(libs.coil.compose)
+  implementation(libs.coil.network.okhttp)
 
   debugImplementation(libs.compose.tooling)
   debugImplementation(libs.compose.test.manifest)
@@ -220,6 +223,10 @@ dependencies {
 }
 
 tasks.withType<Test> {
+  // All Robolectric unit tests share one test JVM, and Gradle's default 512 MB heap ran out
+  // (OutOfMemoryError in CI) once the suite grew. CI runners have 16 GB of memory.
+  maxHeapSize = "2g"
+
   // Configure Jacoco for each tests
   configure<JacocoTaskExtension> {
     isIncludeNoLocationClasses = true
@@ -265,7 +272,7 @@ tasks.register("jacocoTestReport", JacocoReport::class) {
   executionData.setFrom(
       fileTree(layout.buildDirectory.get().asFile.absolutePath) {
         include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
-        include("outputs/code_coverage/debugAndroidTest/connected/*/*.ec")
+        include("outputs/code_coverage/**/debugAndroidTest/connected/*/*.ec")
       }
   )
 }

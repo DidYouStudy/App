@@ -123,6 +123,35 @@ class NavigationActionsTest {
     assertEquals("edit_event/{eventId}?kind={kind}", Screen.EditEvent.ROUTE)
   }
 
+  /** [Screen.EventDetails] carries the kind in its route and defaults to personal. */
+  @Test
+  fun eventDetailsRouteCarriesKindAndDefaultsToPersonal() {
+    assertEquals(EventKind.PERSONAL, Screen.EventDetails("e1").kind)
+    assertEquals("event_details/e1?kind=PERSONAL", Screen.EventDetails("e1").route)
+    assertEquals(
+        "event_details/e%2F1?kind=GROUP_SESSION",
+        Screen.EventDetails("e/1", EventKind.GROUP_SESSION).route,
+    )
+    assertEquals("event_details/{eventId}?kind={kind}", Screen.EventDetails.ROUTE)
+  }
+
+  /** [Screen.SessionComment] encodes the event ID as one path segment (A37). */
+  @Test
+  fun sessionCommentRouteEncodesTheEventId() {
+    assertEquals("session_comment/e1", Screen.SessionComment("e1").route)
+    assertEquals("session_comment/a%2Fb", Screen.SessionComment("a/b").route)
+    assertEquals("session_comment/{eventId}", Screen.SessionComment.ROUTE)
+  }
+
+  /** A missing or unknown kind argument falls back to personal. */
+  @Test
+  fun eventKindArgumentParsesKnownKindsAndFallsBackToPersonal() {
+    assertEquals(EventKind.GROUP_SESSION, eventKindArgument("GROUP_SESSION"))
+    assertEquals(EventKind.PERSONAL, eventKindArgument("PERSONAL"))
+    assertEquals(EventKind.PERSONAL, eventKindArgument(null))
+    assertEquals(EventKind.PERSONAL, eventKindArgument("NOT_A_KIND"))
+  }
+
   /** Verifies that [Screen.EditEvent] defaults to [EventKind.PERSONAL] when kind is omitted. */
   @Test
   fun editEventDefaultsToPersonalKind() {

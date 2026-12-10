@@ -1,17 +1,28 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.ui.navigation
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.DidYouStudyApp
 import com.android.sample.model.auth.AuthRepositoryProvider
@@ -22,6 +33,7 @@ import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
@@ -31,6 +43,10 @@ import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
+import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
+import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.calendar.CalendarTestTags
 import com.android.sample.ui.eventplanning.EventDetailsScreenTestTags as DetailsTags
@@ -50,7 +66,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** Exercises Calendar, Details, and Edit through the production navigation graph. */
 @RunWith(AndroidJUnit4::class)
@@ -67,6 +85,7 @@ class CalendarEventNavigationTest {
   private val selectedCardTag = CalendarTestTags.eventCard(selectedEvent.id, dayIndex = 1)
   private val otherCardTag = CalendarTestTags.eventCard(otherEvent.id, dayIndex = 0)
   private val events = TestEventsRepository(InMemoryEventsRepository())
+  private val groupSessions = InMemoryGroupSessionsRepository()
 
   /** Seeds two distinguishable cards and opens the week containing them. */
   @Before
@@ -74,16 +93,23 @@ class CalendarEventNavigationTest {
     val auth =
         TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
     val preferences = mock<PreferencesRepository>()
+    val trackedSubjects = InMemoryTrackedSubjectRepository()
     runBlocking {
       whenever(preferences.getPreferences(userId))
           .thenReturn(Result.success(UserPreferences(userId)))
       events.saveEvents(listOf(otherEvent, selectedEvent)).getOrThrow()
+      trackedSubjects
+          .saveDecisions(userId, mapOf("Linear algebra" to false, "Operating systems" to false))
+          .getOrThrow()
     }
     AuthRepositoryProvider.setRepository(auth)
     PreferencesRepositoryProvider.setRepository(preferences)
     ProfileRepositoryProvider.setRepository(mock<ProfileRepository>())
     EventsRepositoryProvider.setRepository(events)
-    GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
+    GroupSessionsRepositoryProvider.setRepository(groupSessions)
+    StudyLogRepositoryProvider.setRepository(InMemoryStudyLogRepository())
+    TrackedSubjectRepositoryProvider.setRepository(trackedSubjects)
+    reportValidatedInternet()
 
     composeRule.setContent { DidYouStudyApp() }
     composeRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
@@ -100,6 +126,188 @@ class CalendarEventNavigationTest {
     ProfileRepositoryProvider.setRepository(null)
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
+    TrackedSubjectRepositoryProvider.setRepository(null)
+  }
+
+  /** Hosted and joined cards appear in the open week; leaving removes only the joined card. */
+  @Test
+  fun groupSessionsUpdateInTheOpenCalendarWeek() {
+    val hosted =
+        GroupSession(
+            id = "hosted-session",
+            createdBy = userId,
+            memberIds = listOf(userId),
+            details = otherEvent.details,
+            createdAt = otherEvent.createdAt,
+        )
+    val joined =
+        hosted.copy(
+            id = "joined-session",
+            createdBy = "another-student",
+            memberIds = listOf("another-student", userId),
+            details = selectedEvent.details,
+        )
+    runBlocking {
+      groupSessions.saveSession(userId, hosted).getOrThrow()
+      groupSessions.saveSession(joined.createdBy, joined).getOrThrow()
+    }
+
+    val hostedCard = composeRule.onNodeWithTag(CalendarTestTags.eventCard(hosted.id, 0))
+    val joinedCard = composeRule.onNodeWithTag(CalendarTestTags.eventCard(joined.id, 1))
+    hostedCard.assertIsDisplayed().assertHasClickAction()
+    joinedCard.assertIsDisplayed().assertHasClickAction()
+    composeRule.onNodeWithTag(selectedCardTag).assertIsDisplayed()
+
+    runBlocking { groupSessions.leaveSession(userId, joined.id).getOrThrow() }
+
+    joinedCard.assertDoesNotExist()
+    hostedCard.assertIsDisplayed()
+    openDetails()
+  }
+
+  /** A joined group session card opens its Details as a group session; Back keeps the week. */
+  @Test
+  fun groupSessionCardOpensDetailsAndBackReturnsToTheSameWeek() {
+    val joined =
+        GroupSession(
+            id = "joined-session",
+            createdBy = "another-student",
+            memberIds = listOf("another-student", userId),
+            details = event("unused", previousMonday.plusDays(2), "Group revision").details,
+            createdAt = selectedEvent.createdAt,
+        )
+    runBlocking { groupSessions.saveSession(joined.createdBy, joined).getOrThrow() }
+    val joinedCard = CalendarTestTags.eventCard(joined.id, dayIndex = 2)
+
+    composeRule.onNodeWithTag(joinedCard).performTouchInput { click(center) }
+
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Group revision")
+    composeRule.onNodeWithTag(DetailsTags.NOT_FOUND).assertDoesNotExist()
+    composeRule.onNodeWithTag(DetailsTags.BACK_BUTTON).performClick()
+    assertCalendarWeekIsDisplayed()
+    composeRule.onNodeWithTag(joinedCard).assertIsDisplayed()
+  }
+
+  /** The host opens the group session editor from Details, and Details shows the saved change. */
+  @Test
+  fun hostEditsGroupSessionFromDetailsAndDetailsRefreshes() {
+    val hosted =
+        GroupSession(
+            id = "hosted-session",
+            createdBy = userId,
+            memberIds = listOf(userId),
+            details = event("unused", previousMonday.plusDays(2), "Hosted revision").details,
+            createdAt = selectedEvent.createdAt,
+        )
+    runBlocking { groupSessions.saveSession(userId, hosted).getOrThrow() }
+    composeRule
+        .onNodeWithTag(CalendarTestTags.eventCard(hosted.id, dayIndex = 2))
+        .performTouchInput { click(center) }
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Hosted revision")
+    composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).assertDoesNotExist()
+
+    composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).performClick()
+    composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Hosted revision")
+    replaceDescription("Bring past exams")
+    composeRule.onNodeWithTag(EditTags.SAVE_BUTTON).performClick()
+
+    composeRule.onNodeWithTag(DetailsTags.DESCRIPTION).assertTextContains("Bring past exams")
+    val stored = runBlocking { groupSessions.getSession(hosted.id).getOrThrow() }
+    assertEquals("Bring past exams", stored.details.description)
+    composeRule.onNodeWithTag(DetailsTags.BACK_BUTTON).performClick()
+    assertCalendarWeekIsDisplayed()
+  }
+
+  /** The host deletes a group session from its editor and lands back on the same Calendar week. */
+  @Test
+  fun hostDeletesGroupSessionInEditReturnsDirectlyToCalendar() {
+    val hosted =
+        GroupSession(
+            id = "hosted?kind=PERSONAL&x=1",
+            createdBy = userId,
+            memberIds = listOf(userId),
+            details = event("unused", previousMonday.plusDays(2), "Hosted revision").details,
+            createdAt = selectedEvent.createdAt,
+        )
+    runBlocking { groupSessions.saveSession(userId, hosted).getOrThrow() }
+    val card = CalendarTestTags.eventCard(hosted.id, dayIndex = 2)
+    composeRule.onNodeWithTag(card).performTouchInput { click(center) }
+    composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).performClick()
+    composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Hosted revision")
+
+    composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+
+    assertCalendarWeekIsDisplayed()
+    composeRule.onNodeWithTag(card).assertDoesNotExist()
+    // A further Back must not land on a stale Details entry for the deleted session.
+    pressSystemBack()
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertDoesNotExist()
+  }
+
+  /** A member who does not host the session gets no Edit or Delete in Details. */
+  @Test
+  fun memberSeesNoActionsOnGroupSessionDetails() {
+    val joined =
+        GroupSession(
+            id = "joined-session",
+            createdBy = "another-student",
+            memberIds = listOf("another-student", userId),
+            details = event("unused", previousMonday.plusDays(2), "Group revision").details,
+            createdAt = selectedEvent.createdAt,
+        )
+    runBlocking { groupSessions.saveSession(joined.createdBy, joined).getOrThrow() }
+
+    composeRule
+        .onNodeWithTag(CalendarTestTags.eventCard(joined.id, dayIndex = 2))
+        .performTouchInput { click(center) }
+
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Group revision")
+    composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).assertDoesNotExist()
+    composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).assertDoesNotExist()
+  }
+
+  /** Renders both halves of a joined session that crosses the selected week's boundary. */
+  @Test
+  fun joinedGroupSessionAppearsInBothWeeksWhenItCrossesSundayMidnight() {
+    val sunday = previousMonday.plusDays(6)
+    val monday = sunday.plusDays(1)
+    val zone = ZoneId.systemDefault()
+    val startsAt = sunday.atTime(23, 0).atZone(zone).toInstant()
+    val session =
+        GroupSession(
+            id = "overnight-group-session",
+            createdBy = "another-student",
+            memberIds = listOf("another-student", userId),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Overnight study",
+                    startsAt = startsAt,
+                    endsAt = monday.atTime(1, 0).atZone(zone).toInstant(),
+                ),
+            createdAt = startsAt,
+        )
+    runBlocking { groupSessions.saveSession(session.createdBy, session).getOrThrow() }
+
+    val sundayCard = composeRule.onNodeWithTag(CalendarTestTags.eventCard(session.id, dayIndex = 6))
+    val mondayCard = composeRule.onNodeWithTag(CalendarTestTags.eventCard(session.id, dayIndex = 0))
+    val timeline =
+        composeRule.onNode(
+            hasScrollAction() and hasAnyAncestor(hasTestTag(CalendarTestTags.TIME_GRID))
+        )
+    val range = timeline.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+    composeRule.onNodeWithTag(CalendarTestTags.dayNumber(sunday)).assertIsDisplayed()
+    timeline.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, range.maxValue()) }
+    sundayCard.assertIsDisplayed()
+    mondayCard.assertDoesNotExist()
+
+    composeRule.onNodeWithTag(CalendarTestTags.NEXT_WEEK).performClick()
+
+    composeRule.onNodeWithTag(CalendarTestTags.dayNumber(monday)).assertIsDisplayed()
+    timeline.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -range.maxValue()) }
+    mondayCard.assertIsDisplayed()
+    sundayCard.assertDoesNotExist()
   }
 
   /** Repeated card and Back taps still take a single trip to Details and back. */
@@ -243,10 +451,15 @@ class CalendarEventNavigationTest {
     composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).performClick()
     replaceDescription("Unsaved description")
 
+    composeRule.mainClock.autoAdvance = false
     composeRule.onNodeWithTag(EditTags.SAVE_BUTTON).performClick()
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag(EditTags.ERROR_TEXT).assertIsDisplayed()
     assertEquals(1, events.saveAttempts)
     composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.waitForIdle()
     composeRule.onNodeWithTag(EditTags.ERROR_TEXT).assertIsDisplayed()
     assertEquals(2, events.deleteAttempts)
 
@@ -273,6 +486,22 @@ class CalendarEventNavigationTest {
         .onNodeWithTag(EditTags.DESCRIPTION_INPUT)
         .performScrollTo()
         .performTextReplacement(value)
+  }
+
+  /**
+   * Robolectric's default network has no validated internet, so the app would treat the device as
+   * offline and block group session writes. Reports a validated connection instead.
+   */
+  private fun reportValidatedInternet() {
+    val connectivity =
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSystemService(ConnectivityManager::class.java)
+    val capabilities =
+        ShadowNetworkCapabilities.newInstance().also {
+          shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+          shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+    shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, capabilities)
   }
 
   /** Confirms Calendar kept its week and its unrelated event. */

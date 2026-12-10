@@ -1,5 +1,7 @@
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: Claude AI Agent
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.sharedComponents
 
 import android.content.res.Configuration
@@ -84,7 +86,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.location.CampusLocation
 import com.android.sample.ui.theme.AlphaTokens
 import com.android.sample.ui.theme.AnimationTokens
@@ -193,6 +197,7 @@ fun OutlinedInputField(
     testTag: String,
     modifier: Modifier = Modifier,
     minLines: Int = 1,
+    maxLength: Int = EventTextLimits.DESCRIPTION,
 ) {
   var isFocused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(Dimens.cornerPill)
@@ -200,7 +205,9 @@ fun OutlinedInputField(
   val coroutineScope = rememberCoroutineScope()
   TextField(
       value = value,
-      onValueChange = onValueChange,
+      onValueChange = {
+        onValueChange(applyTextLimit(current = value, newValue = it, limit = maxLength))
+      },
       placeholder = {
         Text(
             text = placeholder,
@@ -262,49 +269,82 @@ fun TaskRowItem(
   }
 }
 
-/** Pill button that triggers adding a checklist item. */
+/**
+ * Pill text field that triggers adding a checklist item.
+ *
+ * A task is submitted either with the keyboard Done action or by tapping the leading "+" button.
+ * Both paths share the same submission logic: the text is only reported when the field is [enabled]
+ * and not blank, and the field is cleared afterwards. The "+" button is disabled (and reported as
+ * such to accessibility services) while there is nothing to submit; its appearance is unchanged.
+ *
+ * @param onAddTask Called with non-blank text submitted via the keyboard action or the "+" button.
+ * @param testTag Test tag applied to the input field.
+ * @param submitButtonTestTag Test tag applied to the clickable "+" button.
+ * @param modifier Optional modifier for the input field.
+ * @param enabled Whether the user can type and submit new tasks.
+ */
 @Composable
 fun AddTaskInputField(
     onAddTask: (String) -> Unit,
     testTag: String,
+    submitButtonTestTag: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
   var text by rememberSaveable { mutableStateOf("") }
   var isFocused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(Dimens.cornerPill)
   val bringIntoViewRequester = remember { BringIntoViewRequester() }
   val coroutineScope = rememberCoroutineScope()
+  val canSubmit = enabled && text.isNotBlank()
+
+  // Single submission path shared by the keyboard Done action and the "+" button.
+  fun submitTask() {
+    if (canSubmit) {
+      onAddTask(text)
+      text = ""
+    }
+  }
 
   TextField(
       value = text,
-      onValueChange = { text = it },
+      onValueChange = {
+        text = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
+      },
+      enabled = enabled,
       placeholder = {
         Text(
             text = stringResource(R.string.event_planning_add_task_placeholder),
             color =
                 MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                    alpha = AlphaTokens.PLACEHOLDER
+                    alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
                 ),
         )
       },
       leadingIcon = {
-        Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
+        IconButton(
+            onClick = { submitTask() },
+            enabled = canSubmit,
+            modifier = Modifier.testTag(submitButtonTestTag),
+        ) {
+          Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription =
+                  stringResource(R.string.event_planning_add_task_content_description),
+              tint =
+                  if (enabled) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                        alpha = AlphaTokens.DISABLED
+                    )
+                  },
+          )
+        }
       },
       singleLine = true,
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-      keyboardActions =
-          KeyboardActions(
-              onDone = {
-                if (text.isNotBlank()) {
-                  onAddTask(text)
-                  text = ""
-                }
-              }
-          ),
+      keyboardActions = KeyboardActions(onDone = { submitTask() }),
       colors = formTextFieldColors(),
       shape = shape,
       modifier =
@@ -318,7 +358,7 @@ fun AddTaskInputField(
                 }
               }
               .then(
-                  if (isFocused) {
+                  if (isFocused && enabled) {
                     Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
                   } else {
                     Modifier
@@ -625,7 +665,14 @@ fun SubjectPickerDialogContent(
       Column(modifier = Modifier.fillMaxWidth().heightIn(max = Dimens.subjectPickerMaxHeight)) {
         OutlinedTextField(
             value = searchQuery,
-            onValueChange = { searchQuery = it },
+            onValueChange = {
+              searchQuery =
+                  applyTextLimit(
+                      current = searchQuery,
+                      newValue = it,
+                      limit = EventTextLimits.SUBJECT,
+                  )
+            },
             placeholder = {
               Text(stringResource(R.string.event_planning_subject_search_placeholder))
             },
@@ -719,12 +766,16 @@ private fun <T> LazyListScope.pickerListItems(
     items: List<T>,
     headline: (T) -> String,
     onItemClick: (T) -> Unit,
+    itemTestTag: ((T) -> String)? = null,
 ) {
   itemsIndexed(items) { index, item ->
     ListItem(
         headlineContent = { Text(headline(item)) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth().clickable { onItemClick(item) },
+        modifier =
+            Modifier.fillMaxWidth()
+                .then(itemTestTag?.let { Modifier.testTag(it(item)) } ?: Modifier)
+                .clickable { onItemClick(item) },
     )
     if (index < items.lastIndex) {
       HorizontalDivider(
@@ -738,8 +789,10 @@ private fun <T> LazyListScope.pickerListItems(
  * Location Picker Dialog content: a search field whose text is reported through
  * [onSearchQueryChange] so the caller's ViewModel can resolve [searchResults] via
  * [com.android.sample.model.location.CampusLocationRepository], which ranks matches (exact name
- * first). Tapping a row immediately reports the chosen name through [onConfirm]; there is no
- * custom-entry option, so the search text itself is never saved as a location.
+ * first). An empty query shows [preferredLocations] in saved order when available; non-blank
+ * queries show only search results. Tapping a row immediately reports the chosen name through
+ * [onConfirm]; there is no custom-entry option, so the search text itself is never saved as a
+ * location.
  */
 @Composable
 fun LocationPickerDialogContent(
@@ -747,6 +800,7 @@ fun LocationPickerDialogContent(
     onDismiss: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onConfirm: (String) -> Unit,
+    preferredLocations: List<String> = emptyList(),
 ) {
   var searchQuery by rememberSaveable { mutableStateOf("") }
 
@@ -764,7 +818,12 @@ fun LocationPickerDialogContent(
 
       Spacer(modifier = Modifier.height(Dimens.cornerLarge))
 
-      Column(modifier = Modifier.fillMaxWidth().heightIn(max = Dimens.locationPickerMaxHeight)) {
+      Column(
+          modifier =
+              Modifier.fillMaxWidth()
+                  .weight(1f, fill = false)
+                  .heightIn(max = Dimens.locationPickerMaxHeight)
+      ) {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = {
@@ -778,7 +837,13 @@ fun LocationPickerDialogContent(
 
         Spacer(modifier = Modifier.height(Dimens.cornerMedium))
 
-        if (searchResults.isEmpty()) {
+        if (searchQuery.isBlank() && preferredLocations.isNotEmpty()) {
+          FavoriteLocationPickerContent(
+              preferredLocations = preferredLocations,
+              onConfirm = onConfirm,
+              modifier = Modifier.fillMaxWidth().weight(1f),
+          )
+        } else if (searchResults.isEmpty()) {
           Text(
               text =
                   stringResource(
@@ -819,7 +884,46 @@ fun LocationPickerDialogContent(
 }
 
 /**
- * Location Picker Dialog wrapper. Selection happens by tapping a row in
+ * Displays the favorites label above saved favorite locations for the location picker.
+ *
+ * @param preferredLocations favorite location names in the order saved by the user.
+ * @param onConfirm called with the selected favorite location name.
+ * @param modifier layout modifier for the favorites content.
+ */
+@Composable
+private fun FavoriteLocationPickerContent(
+    preferredLocations: List<String>,
+    onConfirm: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Column(modifier = modifier) {
+    Text(
+        text = stringResource(R.string.preferred_locations_favorites),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.testTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL),
+    )
+    Spacer(modifier = Modifier.height(Spacing.small))
+    Surface(
+        shape = RoundedCornerShape(Dimens.cornerLarge),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+      LazyColumn(modifier = Modifier.fillMaxWidth()) {
+        pickerListItems(
+            items = preferredLocations,
+            headline = { it },
+            onItemClick = onConfirm,
+            itemTestTag = { FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + it },
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Location Picker Dialog wrapper. Selection happens by tapping a favorite or search row in
  * [LocationPickerDialogContent]; the single Cancel button only closes the dialog without changing
  * the location.
  */
@@ -829,6 +933,7 @@ fun LocationPickerDialog(
     onDismiss: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onConfirm: (String) -> Unit,
+    preferredLocations: List<String> = emptyList(),
 ) {
   Dialog(
       onDismissRequest = onDismiss,
@@ -839,6 +944,7 @@ fun LocationPickerDialog(
         onDismiss = onDismiss,
         onSearchQueryChange = onSearchQueryChange,
         onConfirm = onConfirm,
+        preferredLocations = preferredLocations,
     )
   }
 }
@@ -848,12 +954,16 @@ private fun formTextFieldColors(): TextFieldColors =
     TextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        disabledContainerColor =
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = AlphaTokens.DISABLED),
         focusedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
         unfocusedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        disabledTextColor =
+            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = AlphaTokens.DISABLED),
         cursorColor = MaterialTheme.colorScheme.primary,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
     )
 
 /** Test tags for reusable form components. */
@@ -878,10 +988,14 @@ object FormContentTestTags {
   const val SUBJECT_SELECTOR = "form_content_subject_selector"
   const val LOCATION_SELECTOR = "form_content_location_selector"
   const val LOCATION_CLEAR_BUTTON = "form_content_location_clear_button"
+  const val LOCATION_PICKER_FAVORITES_LABEL = "form_content_location_picker_favorites_label"
+  const val LOCATION_PICKER_FAVORITE_PREFIX = "form_content_location_picker_favorite_"
   const val DESCRIPTION_INPUT = "form_content_description_input"
 
   // Tasks
   const val ADD_TASK_BUTTON = "form_content_add_task_button"
+  const val ADD_TASK_SUBMIT_BUTTON = "form_content_add_task_submit_button"
+  const val TASKS_LIMIT_MESSAGE = "form_content_tasks_limit_message"
   const val TASK_ITEM_PREFIX = "form_content_task_item_"
   const val TASK_CHECKBOX_PREFIX = "form_content_task_checkbox_"
   const val TASK_DELETE_PREFIX = "form_content_task_delete_"
@@ -889,4 +1003,12 @@ object FormContentTestTags {
   // Actions & Feedback
   const val ENDS_NEXT_DAY_WARNING = "form_content_ends_next_day_warning"
   const val LANDSCAPE_DATE_PICKER_SCROLL = "form_content_landscape_date_picker_scroll"
+
+  // Track-subject prompt dialog
+  const val TRACK_SUBJECT_DIALOG = "form_content_track_subject_dialog"
+  const val TRACK_SUBJECT_TITLE = "form_content_track_subject_title"
+  const val TRACK_SUBJECT_MESSAGE = "form_content_track_subject_message"
+  const val TRACK_SUBJECT_ERROR = "form_content_track_subject_error"
+  const val TRACK_SUBJECT_CONFIRM_BUTTON = "form_content_track_subject_confirm_button"
+  const val TRACK_SUBJECT_DECLINE_BUTTON = "form_content_track_subject_decline_button"
 }

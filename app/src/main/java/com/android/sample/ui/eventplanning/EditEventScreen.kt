@@ -116,6 +116,7 @@ fun EditEventScreen(
       onToggleTask = viewModel::toggleTask,
       onDeleteTask = viewModel::removeTask,
       onSaveClick = viewModel::editEvent,
+      onErrorDismiss = viewModel::clearError,
       onDeleteClick = { viewModel.deleteEvent(eventId) },
       isEditing = true,
       isLoading = uiState.isLoading,
@@ -126,6 +127,8 @@ fun EditEventScreen(
       onPickEndTimeClick = onPickEndTimeClick,
       onPickSubjectClick = onPickSubjectClick,
   )
+
+  SubjectTrackingPromptHost(uiState = uiState, viewModel = viewModel)
 }
 
 @Preview

@@ -1,8 +1,10 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude AI Agent
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.groupsession
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,16 +16,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -31,31 +31,42 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.android.sample.R
+import com.android.sample.model.event.EventType
+import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 
 /** Holds the filter values displayed by the group-session filter sheet. */
 data class GroupSessionFilters(
+    val sessionTypes: Set<EventType> = emptySet(),
+    val startingTime: GroupSessionTimeFilter = GroupSessionTimeFilter.ANYTIME,
+    val hideFullSessions: Boolean = false,
     val radiusMeters: Int? = null,
     val zones: Set<String> = emptySet(),
     val showLabs: Boolean = false,
@@ -72,6 +83,13 @@ object GroupSessionFilterSheetTestTags {
   fun zoneOption(zone: String): String = "groupSessionZoneOption_$zone"
 
   const val LAB_SWITCH = "groupSessionLabSwitch"
+
+  fun sessionTypeChip(type: EventType): String = "groupSessionType_${type.name}"
+
+  fun startingTimeChip(filter: GroupSessionTimeFilter): String =
+      "groupSessionStartingTime_${filter.name}"
+
+  const val HIDE_FULL_SWITCH = "groupSessionHideFullSwitch"
   const val RESET_ALL = "groupSessionResetAll"
   const val SHOW_SESSIONS = "groupSessionShowSessions"
   const val PERMISSION_RATIONALE = "groupSessionPermissionRationale"
@@ -89,14 +107,18 @@ fun GroupSessionFilterSheetContent(
     onRadiusSelected: (Int?) -> Unit,
     onZonesSelected: (Set<String>) -> Unit,
     onShowLabsChanged: (Boolean) -> Unit,
+    onSessionTypesSelected: (Set<EventType>) -> Unit,
+    onStartingTimeSelected: (GroupSessionTimeFilter) -> Unit,
+    onHideFullSessionsChange: (Boolean) -> Unit,
     onLocationPermissionNeeded: (Int) -> Unit,
     onResetAll: () -> Unit,
     onShowSessions: () -> Unit,
     modifier: Modifier = Modifier,
+    preciseLocationDeniedInSettings: Boolean = false,
 ) {
   var showMoreZones by remember { mutableStateOf(false) }
   var showPermissionRationale by remember { mutableStateOf(false) }
-  var viewMoreButtonWidthPx by remember { mutableStateOf(0) }
+  var viewMoreButtonWidthPx by remember { mutableIntStateOf(0) }
   val density = LocalDensity.current
   val zoneChoices =
       listOf(
@@ -108,14 +130,41 @@ fun GroupSessionFilterSheetContent(
   val radiusChoices =
       listOf(
           FilterChoice(R.string.group_session_filter_any, null),
-          FilterChoice(R.string.group_session_filter_radius_250, "250"),
-          FilterChoice(R.string.group_session_filter_radius_500, "500"),
-          FilterChoice(R.string.group_session_filter_radius_1000, "1000"),
+          FilterChoice(R.string.group_session_filter_radius_100, "100"),
+          FilterChoice(R.string.group_session_filter_radius_200, "200"),
+          FilterChoice(R.string.group_session_filter_radius_350, "350"),
+      )
+  val sessionTypeChoices =
+      listOf(
+          EventType.STUDY_SESSION to R.string.group_session_filter_type_study,
+          EventType.COURSE to R.string.group_session_filter_type_course,
+          EventType.EXERCISE_SESSION to R.string.group_session_filter_type_exercise,
+          EventType.LAB to R.string.group_session_filter_type_lab,
+          EventType.PROJECT to R.string.group_session_filter_type_project,
+          EventType.EXAM to R.string.group_session_filter_type_exam,
+          EventType.OTHER to R.string.group_session_filter_type_other,
+      )
+  val startingTimeChoices =
+      listOf(
+          GroupSessionTimeFilter.ANYTIME to R.string.group_session_filter_time_anytime,
+          GroupSessionTimeFilter.WITHIN_ONE_HOUR to
+              R.string.group_session_filter_time_within_one_hour,
+          GroupSessionTimeFilter.TODAY to R.string.group_session_filter_time_today,
+          GroupSessionTimeFilter.THIS_WEEK to R.string.group_session_filter_time_this_week,
       )
 
+  val nestedScrollConnection = remember { ConsumeUpwardOverScrollNestedScrollConnection() }
+
+  // nestedScroll must precede verticalScroll so it sits between the scroll container and the
+  // hosting ModalBottomSheet. Post-only handling (onPostScroll/onPostFling) is enough because
+  // verticalScroll consumes normal upward movement first, leaving only bottom-edge overscroll.
   Column(
       modifier =
-          modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Spacing.large),
+          modifier
+              .fillMaxWidth()
+              .nestedScroll(nestedScrollConnection)
+              .verticalScroll(rememberScrollState())
+              .padding(Spacing.large),
       verticalArrangement = Arrangement.spacedBy(Spacing.medium),
   ) {
     Row(
@@ -140,6 +189,32 @@ fun GroupSessionFilterSheetContent(
     }
     HorizontalDivider()
 
+    FilterSectionLabel(R.string.group_session_filter_session_type_title)
+    SegmentedChoiceRow(
+        items = sessionTypeChoices,
+        isSelected = { (type, _) -> type in filters.sessionTypes },
+        onClick = { (type, _) ->
+          onSessionTypesSelected(
+              if (type in filters.sessionTypes) filters.sessionTypes - type
+              else filters.sessionTypes + type
+          )
+        },
+        label = { (_, labelRes) -> stringResource(labelRes) },
+        testTag = { (type, _) -> GroupSessionFilterSheetTestTags.sessionTypeChip(type) },
+        role = Role.Checkbox,
+        itemWidth = Dimens.groupSessionFilterTypeChipWidth,
+    )
+
+    FilterSectionLabel(R.string.group_session_filter_starting_time_title)
+    SegmentedChoiceRow(
+        items = startingTimeChoices,
+        isSelected = { (filter, _) -> filter == filters.startingTime },
+        onClick = { (filter, _) -> onStartingTimeSelected(filter) },
+        label = { (_, labelRes) -> stringResource(labelRes) },
+        testTag = { (filter, _) -> GroupSessionFilterSheetTestTags.startingTimeChip(filter) },
+        role = Role.RadioButton,
+    )
+
     FilterSectionLabel(R.string.group_session_filter_distance_title)
     FilterSegmentRow(
         choices = radiusChoices,
@@ -157,8 +232,14 @@ fun GroupSessionFilterSheetContent(
         },
     )
     if (showPermissionRationale && !hasLocationPermission) {
+      val hintRes =
+          if (preciseLocationDeniedInSettings) {
+            R.string.group_session_filter_precise_denied_hint
+          } else {
+            R.string.group_session_filter_location_permission_rationale
+          }
       Text(
-          text = stringResource(R.string.group_session_filter_permission_rationale),
+          text = stringResource(hintRes),
           modifier = Modifier.testTag(GroupSessionFilterSheetTestTags.PERMISSION_RATIONALE),
           color = MaterialTheme.colorScheme.error,
           style = MaterialTheme.typography.bodyMedium,
@@ -255,18 +336,21 @@ fun GroupSessionFilterSheetContent(
     }
 
     FilterSectionLabel(R.string.group_session_filter_room_type_title)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(stringResource(R.string.group_session_filter_show_labs))
-      Switch(
-          modifier = Modifier.testTag(GroupSessionFilterSheetTestTags.LAB_SWITCH),
-          checked = filters.showLabs,
-          onCheckedChange = onShowLabsChanged,
-      )
-    }
+    FilterSwitchRow(
+        checked = filters.showLabs,
+        onCheckedChange = onShowLabsChanged,
+        labelRes = R.string.group_session_filter_show_labs,
+        testTag = GroupSessionFilterSheetTestTags.LAB_SWITCH,
+    )
+
+    FilterSectionLabel(R.string.group_session_filter_availability_title)
+    FilterSwitchRow(
+        checked = filters.hideFullSessions,
+        onCheckedChange = onHideFullSessionsChange,
+        labelRes = R.string.group_session_filter_hide_full_sessions,
+        testTag = GroupSessionFilterSheetTestTags.HIDE_FULL_SWITCH,
+        subtitleRes = R.string.group_session_filter_hide_full_sessions_subtitle,
+    )
 
     Button(
         modifier =
@@ -297,6 +381,43 @@ private fun FilterSectionLabel(labelRes: Int) {
   )
 }
 
+/**
+ * Displays one on/off filter as a label (with an optional subtitle) and a trailing switch.
+ *
+ * The whole row is a single toggleable node with [Role.Switch], so TalkBack reads the label and the
+ * state together and tapping the label toggles the switch too.
+ */
+@Composable
+private fun FilterSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    @StringRes labelRes: Int,
+    testTag: String,
+    @StringRes subtitleRes: Int? = null,
+) {
+  Row(
+      modifier =
+          Modifier.fillMaxWidth()
+              .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+              .testTag(testTag),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Column {
+      Text(stringResource(labelRes))
+      if (subtitleRes != null) {
+        Text(
+            text = stringResource(subtitleRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    // The row handles the toggle, so the switch itself only shows the state.
+    Switch(checked = checked, onCheckedChange = null)
+  }
+}
+
 /** Displays a connected, equally sized row of selected filter choices. */
 @Composable
 private fun FilterSegmentRow(
@@ -306,52 +427,19 @@ private fun FilterSegmentRow(
     onSelected: (String?) -> Unit,
     selectedValues: Set<String>? = null,
 ) {
-  Row(modifier = Modifier.fillMaxWidth()) {
-    choices.forEachIndexed { index, choice ->
-      val isSelected =
-          if (selectedValues == null) choice.value == selectedValue
-          else if (choice.value == null) selectedValues.isEmpty()
-          else choice.value in selectedValues
-      val shape =
-          when (index) {
-            0 ->
-                RoundedCornerShape(
-                    topStart = Dimens.cornerMedium,
-                    bottomStart = Dimens.cornerMedium,
-                )
-            choices.lastIndex ->
-                RoundedCornerShape(topEnd = Dimens.cornerMedium, bottomEnd = Dimens.cornerMedium)
-            else -> RectangleShape
-          }
-      OutlinedButton(
-          modifier =
-              Modifier.weight(1f)
-                  .height(Dimens.filterChoiceButtonHeight)
-                  .semantics { selected = isSelected }
-                  .testTag(testTag(choice.value)),
-          onClick = { onSelected(choice.value) },
-          shape = shape,
-          border =
-              BorderStroke(
-                  Dimens.borderThin,
-                  if (isSelected) MaterialTheme.colorScheme.secondary
-                  else MaterialTheme.colorScheme.outlineVariant,
-              ),
-          colors =
-              ButtonDefaults.outlinedButtonColors(
-                  containerColor =
-                      if (isSelected) MaterialTheme.colorScheme.secondary
-                      else MaterialTheme.colorScheme.secondaryContainer,
-                  contentColor =
-                      if (isSelected) MaterialTheme.colorScheme.onSecondary
-                      else MaterialTheme.colorScheme.onSecondaryContainer,
-              ),
-          contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.extraSmall),
-      ) {
-        Text(stringResource(choice.labelRes), maxLines = 1)
-      }
-    }
-  }
+  val isMultiSelect = selectedValues != null
+  val role = if (isMultiSelect) Role.Checkbox else Role.RadioButton
+  SegmentedChoiceRow(
+      items = choices,
+      isSelected = { choice ->
+        if (selectedValues == null) choice.value == selectedValue
+        else if (choice.value == null) selectedValues.isEmpty() else choice.value in selectedValues
+      },
+      onClick = { choice -> onSelected(choice.value) },
+      label = { choice -> stringResource(choice.labelRes) },
+      testTag = { choice -> testTag(choice.value) },
+      role = role,
+  )
 }
 
 /** Provides a light-mode preview of the group-session filter sheet. */
@@ -361,13 +449,20 @@ internal fun GroupSessionFilterSheetLightPreview() {
   DidYouStudyTheme {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
       GroupSessionFilterSheetContent(
-          filters = GroupSessionFilters(),
+          filters =
+              GroupSessionFilters(
+                  sessionTypes = setOf(EventType.STUDY_SESSION, EventType.COURSE),
+                  hideFullSessions = true,
+              ),
           availableZones = listOf("AI", "BC", "CM", "CO", "GC"),
           matchingSessionCount = 4,
           hasLocationPermission = true,
           onRadiusSelected = {},
           onZonesSelected = {},
           onShowLabsChanged = {},
+          onSessionTypesSelected = {},
+          onStartingTimeSelected = {},
+          onHideFullSessionsChange = {},
           onLocationPermissionNeeded = {},
           onResetAll = {},
           onShowSessions = {},
@@ -383,13 +478,20 @@ internal fun GroupSessionFilterSheetDarkPreview() {
   DidYouStudyTheme {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
       GroupSessionFilterSheetContent(
-          filters = GroupSessionFilters(),
+          filters =
+              GroupSessionFilters(
+                  sessionTypes = setOf(EventType.STUDY_SESSION, EventType.COURSE),
+                  hideFullSessions = true,
+              ),
           availableZones = listOf("AI", "BC", "CM", "CO", "GC"),
           matchingSessionCount = 4,
           hasLocationPermission = true,
           onRadiusSelected = {},
           onZonesSelected = {},
           onShowLabsChanged = {},
+          onSessionTypesSelected = {},
+          onStartingTimeSelected = {},
+          onHideFullSessionsChange = {},
           onLocationPermissionNeeded = {},
           onResetAll = {},
           onShowSessions = {},
@@ -398,7 +500,32 @@ internal fun GroupSessionFilterSheetDarkPreview() {
   }
 }
 
-/** Returns whether either requested location permission was granted. */
+private const val NO_SCROLL_DELTA = 0f
+private const val NO_FLING_VELOCITY = 0f
+
+/**
+ * Consumes leftover upward vertical scroll and fling deltas before they reach a hosting
+ * [androidx.compose.material3.ModalBottomSheet].
+ *
+ * When a scrollable sheet hits its bottom edge during an upward drag or fling, propagating negative
+ * vertical leftovers to Material 3's bottom-sheet nested scroll connection triggers a boundary
+ * settle oscillation. Downward and horizontal deltas are left untouched so swipe-to-dismiss and
+ * horizontal controls continue to work normally.
+ */
+internal class ConsumeUpwardOverScrollNestedScrollConnection : NestedScrollConnection {
+  override fun onPostScroll(
+      consumed: Offset,
+      available: Offset,
+      source: NestedScrollSource,
+  ): Offset =
+      if (available.y < NO_SCROLL_DELTA) Offset(x = NO_SCROLL_DELTA, y = available.y)
+      else Offset.Zero
+
+  override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+      if (available.y < NO_FLING_VELOCITY) Velocity(x = NO_FLING_VELOCITY, y = available.y)
+      else Velocity.Zero
+}
+
+/** Returns whether precise location permission was granted. */
 fun isLocationPermissionGranted(results: Map<String, Boolean>): Boolean =
-    results[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-        results[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    results[android.Manifest.permission.ACCESS_FINE_LOCATION] == true
