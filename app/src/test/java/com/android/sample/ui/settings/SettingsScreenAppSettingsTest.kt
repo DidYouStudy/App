@@ -115,6 +115,7 @@ class SettingsScreenAppSettingsTest {
       appVersionName: String = VERSION_NAME,
       onThemeModeChange: (ThemeMode) -> Unit = {},
       remindersAllowed: Boolean = true,
+      appNotificationsAllowed: Boolean = true,
       onRemindersSwitchChange: (Boolean) -> Unit = {},
       onReminderLeadMinutesChange: (Int) -> Unit = {},
       onChannelSettingsClick: () -> Unit = {},
@@ -128,6 +129,7 @@ class SettingsScreenAppSettingsTest {
           appVersionName = appVersionName,
           onThemeModeChange = onThemeModeChange,
           remindersAllowed = remindersAllowed,
+          appNotificationsAllowed = appNotificationsAllowed,
           onRemindersSwitchChange = onRemindersSwitchChange,
           onReminderLeadMinutesChange = onReminderLeadMinutesChange,
           onChannelSettingsClick = onChannelSettingsClick,
@@ -442,15 +444,37 @@ class SettingsScreenAppSettingsTest {
     assertEquals(1, clicks)
   }
 
-  /** While the reminders are off, the button is locked and a tap does nothing. */
+  /** While the app's notifications are blocked, the button is locked and a tap does nothing. */
   @Test
-  fun channelSettingsButtonIsLockedWhileRemindersAreOff() {
+  fun channelSettingsButtonIsLockedWhileAppNotificationsAreOff() {
     var clicks = 0
-    setStatelessContent(remindersAllowed = false, onChannelSettingsClick = { clicks++ })
+    setStatelessContent(
+        remindersAllowed = false,
+        appNotificationsAllowed = false,
+        onChannelSettingsClick = { clicks++ },
+    )
 
     scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsNotEnabled().performClick()
 
     assertEquals(0, clicks)
+  }
+
+  /**
+   * With only the "Session reminders" category off, the button stays usable: the category's page it
+   * opens is where the user turns it back on.
+   */
+  @Test
+  fun channelSettingsButtonWorksWhileOnlyTheCategoryIsOff() {
+    var clicks = 0
+    setStatelessContent(
+        remindersAllowed = false,
+        appNotificationsAllowed = true,
+        onChannelSettingsClick = { clicks++ },
+    )
+
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsEnabled().performClick()
+
+    assertEquals(1, clicks)
   }
 
   // ---------------------------------------------------------------------------
@@ -755,6 +779,30 @@ class SettingsScreenAppSettingsTest {
     assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, intent.action)
     assertEquals(context.packageName, intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.REMINDERS_DIALOG).assertDoesNotExist()
+  }
+
+  /** On the real screen, the button opens the category page while only the category is off. */
+  @Test
+  fun statefulChannelSettingsButtonWorksWhileOnlyTheCategoryIsOff() {
+    setNotificationsAllowed(true)
+    val notificationManager =
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    notificationManager.createNotificationChannel(
+        NotificationChannel(
+            SessionNotificationChannel.ID,
+            "Session reminders",
+            NotificationManager.IMPORTANCE_NONE,
+        )
+    )
+    setStatefulContent()
+
+    scrolledTo(SettingsScreenTestTags.REMINDERS_SWITCH).assertIsOff()
+    scrolledTo(SettingsScreenTestTags.CHANNEL_SETTINGS_BUTTON).assertIsEnabled().performClick()
+
+    val intent = shadowOf(composeTestRule.activity).nextStartedActivity
+    assertNotNull(intent)
+    assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
+    assertEquals(SessionNotificationChannel.ID, intent.getStringExtra(Settings.EXTRA_CHANNEL_ID))
   }
 
   /**

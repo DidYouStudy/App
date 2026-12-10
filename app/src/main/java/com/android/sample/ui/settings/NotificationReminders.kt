@@ -39,6 +39,7 @@ enum class ReminderDialog {
  *
  * @param permission Tells what the device allows and whether the system can still ask.
  * @param allowedState Holds [allowed]; also updated when the system dialog is answered.
+ * @param appAllowedState Holds [appAllowed]; updated together with [allowedState].
  * @param dialogState Holds [dialog].
  * @param requestPermission Shows the system's permission dialog.
  * @param openNotificationSettings Opens the notification page of this app in Android's settings.
@@ -48,6 +49,7 @@ enum class ReminderDialog {
 class NotificationReminders(
     private val permission: NotificationPermission,
     private val allowedState: MutableState<Boolean>,
+    private val appAllowedState: MutableState<Boolean>,
     private val dialogState: MutableState<ReminderDialog?>,
     private val requestPermission: () -> Unit,
     private val openNotificationSettings: () -> Unit,
@@ -56,13 +58,20 @@ class NotificationReminders(
   /** Whether the device allows this app's notifications, as of the last [refresh]. */
   val allowed: Boolean by allowedState
 
+  /**
+   * Whether the device allows this app's notifications at all, even with the "Session reminders"
+   * category switched off, as of the last [refresh]. The page of the category, where it is switched
+   * back on, is only useful then.
+   */
+  val appAllowed: Boolean by appAllowedState
+
   /** The dialog being shown, or null when there is none. */
   var dialog: ReminderDialog? by dialogState
     private set
 
   /** Reads the device's setting again; called when the user comes back to the screen. */
   fun refresh() {
-    allowedState.value = permission.isAllowed()
+    permission.readInto(allowedState, appAllowedState)
   }
 
   /**
@@ -110,11 +119,12 @@ fun rememberNotificationReminders(): NotificationReminders {
   val context = LocalContext.current
   val permission = remember(context) { NotificationPermission(context) }
   val allowedState = remember(permission) { mutableStateOf(permission.isAllowed()) }
+  val appAllowedState = remember(permission) { mutableStateOf(permission.isAppAllowed()) }
   val dialogState = rememberSaveable { mutableStateOf<ReminderDialog?>(null) }
 
   val launcher =
       rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        allowedState.value = permission.isAllowed()
+        permission.readInto(allowedState, appAllowedState)
       }
 
   val reminders =
@@ -122,6 +132,7 @@ fun rememberNotificationReminders(): NotificationReminders {
         NotificationReminders(
             permission = permission,
             allowedState = allowedState,
+            appAllowedState = appAllowedState,
             dialogState = dialogState,
             requestPermission = {
               // The permission only exists from Android 13; before, there is nothing to ask.
@@ -141,4 +152,13 @@ fun rememberNotificationReminders(): NotificationReminders {
     onPauseOrDispose {}
   }
   return reminders
+}
+
+/** Reads what the device allows into the states the screen shows: [allowed] and [appAllowed]. */
+private fun NotificationPermission.readInto(
+    allowed: MutableState<Boolean>,
+    appAllowed: MutableState<Boolean>,
+) {
+  allowed.value = isAllowed()
+  appAllowed.value = isAppAllowed()
 }

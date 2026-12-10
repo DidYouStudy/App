@@ -121,6 +121,7 @@ fun SettingsScreen(
       appVersionName = BuildConfig.VERSION_NAME,
       onThemeModeChange = viewModel::onThemeModeChange,
       remindersAllowed = reminders.allowed,
+      appNotificationsAllowed = reminders.appAllowed,
       onRemindersSwitchChange = reminders::onSwitchChange,
       onReminderLeadMinutesChange = viewModel::onReminderLeadMinutesChange,
       onChannelSettingsClick = { openChannelNotificationSettings(context) },
@@ -186,7 +187,10 @@ fun SettingsScreen(
  * @param appVersionName Version name shown in the footer.
  * @param onThemeModeChange Called with the theme mode the user picks.
  * @param remindersAllowed Whether the device allows this app's notifications; the session reminders
- *   switch shows it, and the lead time and the sound settings are locked while it is false.
+ *   switch shows it, and the lead time is locked while it is false.
+ * @param appNotificationsAllowed Whether the device allows this app's notifications at all, even
+ *   with the "Session reminders" category switched off. The sound and vibration button, which opens
+ *   the page of that category, is locked only while it is false.
  * @param onRemindersSwitchChange Called with the state the user wants for the session reminders
  *   switch. The switch itself keeps showing [remindersAllowed] until the device changes.
  * @param onReminderLeadMinutesChange Called with the reminder lead time, in minutes, the user
@@ -215,6 +219,7 @@ fun SettingsScreenStateless(
     appVersionName: String = "",
     onThemeModeChange: (ThemeMode) -> Unit = {},
     remindersAllowed: Boolean = true,
+    appNotificationsAllowed: Boolean = true,
     onRemindersSwitchChange: (Boolean) -> Unit = {},
     onReminderLeadMinutesChange: (Int) -> Unit = {},
     onChannelSettingsClick: () -> Unit = {},
@@ -290,8 +295,9 @@ fun SettingsScreenStateless(
             enabled = remindersAllowed,
             onSelect = onReminderLeadMinutesChange,
         )
+        // Also open with only the category off: its page is where the user turns it back on.
         NotificationChannelButton(
-            enabled = remindersAllowed,
+            enabled = appNotificationsAllowed,
             onClick = onChannelSettingsClick,
         )
       }

@@ -13,6 +13,7 @@ import com.android.sample.ui.notification.NotificationPermission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +36,7 @@ class NotificationRemindersTest {
       NotificationReminders(
           permission = permission,
           allowedState = mutableStateOf(false),
+          appAllowedState = mutableStateOf(false),
           dialogState = mutableStateOf<ReminderDialog?>(null),
           requestPermission = { systemDialogsShown++ },
           openNotificationSettings = { settingsOpened++ },
@@ -98,6 +100,29 @@ class NotificationRemindersTest {
 
     assertEquals(ReminderDialog.CHANNEL_OFF, reminders.dialog)
     assertEquals(0, systemDialogsShown)
+  }
+
+  /** With only the category off, the reminders are off but the app's notifications are allowed. */
+  @Test
+  fun refreshTellsTheCategoryOffFromTheAppBlocked() {
+    shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    switchChannelOff()
+
+    reminders.refresh()
+
+    assertFalse(reminders.allowed)
+    assertTrue(reminders.appAllowed)
+  }
+
+  /** With the app's notifications blocked, neither the reminders nor the app are allowed. */
+  @Test
+  fun refreshReadsBothAsOffWhenTheAppIsBlocked() {
+    shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    reminders.refresh()
+
+    assertFalse(reminders.allowed)
+    assertFalse(reminders.appAllowed)
   }
 
   /** Confirming the category dialog opens the category page, not the app's page. */
