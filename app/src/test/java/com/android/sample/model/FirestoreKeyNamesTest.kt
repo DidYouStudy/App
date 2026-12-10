@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model
 
 import com.android.sample.model.event.EventFirestoreMapper
@@ -16,11 +17,12 @@ class FirestoreKeyNamesTest {
     assertEquals("users", FirestorePaths.USERS)
     assertEquals("meta", FirestorePaths.META)
     assertEquals("events", EventFirestoreMapper.COLLECTION)
+    assertEquals("groupSessions", GroupSessionFirestoreMapper.COLLECTION)
     assertEquals("subjects", SubjectCatalogFirestoreMapper.DOCUMENT)
     assertEquals("trackedSubjects", TrackedSubjectFirestoreMapper.DOCUMENT)
   }
 
-  /** Personal event fields, including those of one checklist entry. */
+  /** Personal event fields, including the shared dates and those of one checklist entry. */
   @Test
   fun eventFieldNamesAreUnchanged() {
     with(EventFirestoreMapper) {
@@ -36,12 +38,15 @@ class FirestoreKeyNamesTest {
           listOf("type", "subject", "location", "description"),
           listOf(TYPE, SUBJECT, LOCATION, DESCRIPTION),
       )
+      assertEquals(listOf("startsAt", "endsAt"), listOf(STARTS_AT, ENDS_AT))
     }
   }
 
-  /** Group session membership fields and subject catalog entry fields. */
+  /** Group session timestamp and membership fields, and subject catalog entry fields. */
   @Test
   fun groupSessionAndCatalogFieldNamesAreUnchanged() {
+    assertEquals("createdAt", GroupSessionFirestoreMapper.CREATED_AT)
+    assertEquals("updatedAt", GroupSessionFirestoreMapper.UPDATED_AT)
     assertEquals("createdBy", GroupSessionFirestoreMapper.CREATED_BY)
     assertEquals("memberIds", GroupSessionFirestoreMapper.MEMBER_IDS)
     assertEquals("subjects", SubjectCatalogFirestoreMapper.SUBJECTS)
