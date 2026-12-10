@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.lifecycle.ViewModelProvider
@@ -606,8 +607,159 @@ class DashboardViewModelCurrentSessionsTest {
     val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
 
     assertTrue(cards.getValue("math-1").canRecord)
+    assertNull(cards.getValue("math-1").untrackedReason)
     assertFalse(cards.getValue("history-1").canRecord)
+    assertEquals(UntrackedReason.SUBJECT, cards.getValue("history-1").untrackedReason)
     assertFalse(cards.getValue("group-1").canRecord)
+    assertNull(cards.getValue("group-1").untrackedReason)
+  }
+
+  /**
+   * With default tracked event types (study, exercise, lab, project), canRecord is false for
+   * untracked event types (course, exam, other) even when the subject is tracked, and
+   * startRecording is ignored for them.
+   */
+  @Test
+  fun canRecordRespectsDefaultTrackedEventTypes() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    val eventTypes = EventType.entries
+    eventTypes.forEach { type ->
+      eventsRepository.saveEvent(
+          PersonalEvent(
+              "event-${type.name}",
+              "alice",
+              EventDetails(type, "Math", start, end),
+              start,
+          )
+      )
+    }
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    assertTrue(cards.getValue("event-STUDY_SESSION").canRecord)
+    assertNull(cards.getValue("event-STUDY_SESSION").untrackedReason)
+    assertTrue(cards.getValue("event-EXERCISE_SESSION").canRecord)
+    assertNull(cards.getValue("event-EXERCISE_SESSION").untrackedReason)
+    assertTrue(cards.getValue("event-LAB").canRecord)
+    assertNull(cards.getValue("event-LAB").untrackedReason)
+    assertTrue(cards.getValue("event-PROJECT").canRecord)
+    assertNull(cards.getValue("event-PROJECT").untrackedReason)
+    assertFalse(cards.getValue("event-COURSE").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-COURSE").untrackedReason)
+    assertFalse(cards.getValue("event-EXAM").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-EXAM").untrackedReason)
+    assertFalse(cards.getValue("event-OTHER").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-OTHER").untrackedReason)
+
+    // Attempting to start recording on an untracked event type is a no-op.
+    viewModel.startRecording("event-COURSE")
+    testScheduler.advanceUntilIdle()
+    assertFalse(
+        viewModel.uiState.value.currentSessions
+            .first { it.session.id == "event-COURSE" }
+            .isRecording
+    )
+    assertNull(studyLogRepository.observeLog("alice", "event-COURSE").firstOrNull()?.getOrNull())
+  }
+
+  /** Saved trackedEventTypes preferences control which event types can be recorded. */
+  @Test
+  fun canRecordFollowsCustomTrackedEventTypesPreference() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    preferencesRepository.result =
+        Result.success(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.COURSE),
+            )
+        )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "Math", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "study-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    assertTrue(cards.getValue("course-1").canRecord)
+    assertFalse(cards.getValue("study-1").canRecord)
+  }
+
+  /** refreshPreferences reloads trackedEventTypes and updates canRecord on current sessions. */
+  @Test
+  fun refreshPreferencesUpdatesCanRecordWhenTrackedEventTypesChange() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertEquals(
+        UntrackedReason.EVENT_TYPE,
+        viewModel.uiState.value.currentSessions.single().untrackedReason,
+    )
+
+    preferencesRepository.result =
+        Result.success(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.COURSE),
+            )
+        )
+    viewModel.refreshPreferences()
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertNull(viewModel.uiState.value.currentSessions.single().untrackedReason)
+  }
+
+  /**
+   * When both the event type and subject are untracked, EVENT_TYPE takes precedence over SUBJECT.
+   */
+  @Test
+  fun untrackedEventTypeTakesPrecedenceOverUntrackedSubject() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("History" to false))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "history-course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "History", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    val card = viewModel.uiState.value.currentSessions.single()
+    assertFalse(card.canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, card.untrackedReason)
   }
 
   /** Starting and pausing recording updates isRecording and logs. */

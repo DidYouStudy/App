@@ -33,6 +33,7 @@
     <string name="dashboard_end_event_dialog_confirm">End event</string>
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Your stats</string>
@@ -105,6 +106,17 @@
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
@@ -190,9 +202,17 @@
     <string name="settings_reminder_lead_5_min">5 min</string>
     <string name="settings_reminder_lead_10_min">10 min</string>
     <string name="settings_reminder_lead_15_min">15 min</string>
-    <string name="settings_timer_feedback_title">Timer feedback</string>
-    <string name="settings_timer_sound">Timer sound</string>
-    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_notification_channel">Notification sound &amp; vibration</string>
+    <!-- Dialogs of the "Session reminders" switch: Android's settings turn notifications on or off. -->
+    <string name="settings_reminders_open_title">Notifications are off</string>
+    <string name="settings_reminders_open_message">To get session reminders, allow notifications for this app in Android settings.</string>
+    <string name="settings_reminders_open_confirm">Open notification settings</string>
+    <string name="settings_reminders_channel_title">Session reminders are off</string>
+    <string name="settings_reminders_channel_message">Switch on “Session reminders” in Android settings to get them. You can also choose their sound and vibration there.</string>
+    <string name="settings_reminders_channel_confirm">Open Session reminders settings</string>
+    <string name="settings_reminders_off_title">Turn off reminders</string>
+    <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
+    <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->
@@ -227,6 +247,7 @@
     <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <string name="event_planning_add_task_content_description">Add task</string>
     <plurals name="event_planning_tasks_limit_reached">
         <item quantity="one">You can add up to %1$d task.</item>
         <item quantity="other">You can add up to %1$d tasks.</item>
@@ -285,6 +306,11 @@
     <string name="event_details_delete">Delete event</string>
     <string name="event_details_group_session">Group session</string>
     <string name="event_details_not_found">This event could not be displayed</string>
+    <string name="event_details_comment_label">Your comment</string>
+    <string name="event_details_comment_empty">No comment yet</string>
+    <string name="event_details_comment_add">Add comment</string>
+    <string name="event_details_comment_edit">Edit comment</string>
+    <string name="event_details_comment_error">Couldn\'t load your comment</string>
 
     <!-- Session comment screen -->
     <string name="session_comment_title">Session comment</string>
@@ -296,9 +322,16 @@
     <string name="session_comment_focused">%1$s focused</string>
     <string name="session_comment_planned">of %1$s planned</string>
     <string name="session_comment_no_focus">No focus time recorded</string>
-    <string name="session_comment_hint">How did this session go? Write a few words.</string>
+    <string name="session_comment_hint">How did this session go? Type or dictate a few words.</string>
     <string name="session_comment_field_label">Your comment</string>
     <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_dictate">Dictate</string>
+    <string name="session_comment_dictation_prompt">Say your comment</string>
+    <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
+    <plurals name="session_comment_dictation_truncated">
+        <item quantity="one">Only part of what you said fits (%1$d character max)</item>
+        <item quantity="other">Only part of what you said fits (%1$d characters max)</item>
+    </plurals>
     <string name="session_comment_save">Save</string>
     <string name="session_comment_cancel">Cancel</string>
     <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
@@ -441,15 +474,17 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
-
+    <string name="event_type_study_session_plural">Study sessions</string>
+    <string name="event_type_course_plural">Courses</string>
+    <string name="event_type_exercise_session_plural">Exercise sessions</string>
+    <string name="event_type_lab_plural">Labs</string>
+    <string name="event_type_project_plural">Projects</string>
+    <string name="event_type_exam_plural">Exams</string>
+    <string name="event_type_other_plural">Other events</string>
     <!-- Session notifications (start, breaks, planned end) -->
-    <!-- The four channels differ only in sound and vibration; the app picks one from the
-         "Timer sound" and "Timer vibration" settings. The names show in the system settings. -->
+    <!-- The name and description of the channel show in the system settings. -->
     <string name="notification_channel_name">Session reminders</string>
-    <string name="notification_channel_name_sound">Session reminders (sound only)</string>
-    <string name="notification_channel_name_vibration">Session reminders (vibration only)</string>
-    <string name="notification_channel_name_silent">Session reminders (silent)</string>
-    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end. The app uses the channel that matches your Timer sound and Timer vibration settings.</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end.</string>
     <string name="notification_title_start_soon">Starting soon</string>
     <string name="notification_title_break_start">Break time!</string>
     <string name="notification_title_break_end">Time to focus!</string>

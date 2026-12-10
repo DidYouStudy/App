@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.preferences
 
@@ -11,6 +12,16 @@ object PreferencesScreenTestTags {
   // Import course schedule
   const val IMPORT_SCHEDULE_LABEL = "importScheduleLabel"
   const val IMPORT_SCHEDULE_BUTTON = "importScheduleButton"
+
+  // Import schedule help
+  const val IMPORT_SCHEDULE_HELP_BUTTON = "importScheduleHelpButton"
+  const val IMPORT_HELP_DIALOG = "importHelpDialog"
+  const val IMPORT_HELP_ICON = "importHelpIcon"
+  const val IMPORT_HELP_STEPS = "importHelpSteps"
+  const val IMPORT_HELP_CONFIRM_BUTTON = "importHelpConfirmButton"
+
+  /** Test tag of the text of step [number] (1 to 5), without its number. */
+  fun importHelpStep(number: Int) = "importHelpStep_$number"
 
   // Add study locations
   const val STUDY_LOCATIONS_LABEL = "studyLocationsLabel"

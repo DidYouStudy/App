@@ -21,7 +21,7 @@ import kotlinx.coroutines.tasks.await
 class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
     PreferencesRepository {
 
-  private val collection = firestore.collection("preferences")
+  private val collection = firestore.collection(COLLECTION)
 
   /**
    * Fetches the preferences for a given user from Firestore.
@@ -120,5 +120,10 @@ class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
     if (acknowledgement.isComplete && !acknowledgement.isSuccessful) {
       throw acknowledgement.exception ?: IllegalStateException("Failed to save preferences")
     }
+  }
+
+  private companion object {
+    /** Preferences collection; must match `firestore.rules`. */
+    const val COLLECTION = "preferences"
   }
 }

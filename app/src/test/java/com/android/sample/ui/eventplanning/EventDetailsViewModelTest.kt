@@ -24,6 +24,7 @@ import com.android.sample.model.profile.FakeProfileRepository
 import com.android.sample.model.profile.ProfileError
 import com.android.sample.model.profile.ProfileException
 import com.android.sample.model.profile.UserProfile
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -133,6 +134,7 @@ class EventDetailsViewModelTest {
           eventsRepository,
           groups,
           profileRepository,
+          InMemoryStudyLogRepository(),
           clock,
           notificationScheduler,
       )
@@ -922,6 +924,7 @@ class EventDetailsViewModelTest {
             eventsRepository,
             groupSessionsRepository,
             profileRepository,
+            InMemoryStudyLogRepository(),
             clock,
         )
     val viewModel = factory.create(EventDetailsViewModel::class.java)
@@ -936,6 +939,7 @@ class EventDetailsViewModelTest {
             eventsRepository,
             groupSessionsRepository,
             profileRepository,
+            InMemoryStudyLogRepository(),
             clock,
         )
     val exception =

@@ -1,19 +1,35 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.sessioncomment
 
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.InspectableValue
+import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
@@ -39,12 +55,14 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -143,6 +161,35 @@ class SessionCommentScreenTest {
   }
 
   private fun node(tag: String) = composeTestRule.onNodeWithTag(tag)
+
+  /** Makes a fake speech app visible, so Dictate launches it instead of showing the snackbar. */
+  private fun installFakeSpeechApp() {
+    val info =
+        ResolveInfo().apply {
+          activityInfo =
+              ActivityInfo().apply {
+                packageName = "com.example.speech"
+                name = "com.example.speech.RecognizeActivity"
+              }
+        }
+    shadowOf(composeTestRule.activity.packageManager)
+        .addResolveInfoForIntent(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), info)
+  }
+
+  /** Taps Dictate and answers the speech request with [phrase]. Needs [installFakeSpeechApp]. */
+  private fun dictate(phrase: String) {
+    click(SessionCommentScreenTestTags.DICTATE_BUTTON)
+    val request = shadowOf(composeTestRule.activity).nextStartedActivityForResult.intent
+    val data = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(phrase))
+    shadowOf(composeTestRule.activity).receiveResult(request, Activity.RESULT_OK, data)
+    settle()
+  }
+
+  /** The field's cursor or selection, as Compose semantics report it. */
+  private fun fieldSelection() =
+      node(SessionCommentScreenTestTags.FIELD)
+          .fetchSemanticsNode()
+          .config[SemanticsProperties.TextSelectionRange]
 
   // A24
   @Test
@@ -384,6 +431,20 @@ class SessionCommentScreenTest {
     assertEquals(listOf("back"), events)
   }
 
+  // A34
+  @Test
+  fun dictateWithoutSpeechApp_showsUnavailableSnackbar() {
+    setStatefulContent()
+    composeTestRule.mainClock.autoAdvance = false
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).performClick()
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+
+    composeTestRule
+        .onNodeWithText(string(R.string.session_comment_dictation_unavailable))
+        .assertIsDisplayed()
+  }
+
   // A36
   @Test
   fun discardDialogAndDraft_surviveStateRestoration() {
@@ -408,6 +469,31 @@ class SessionCommentScreenTest {
     node(SessionCommentScreenTestTags.FOCUS_TIME).assertTextEquals("1h 20m focused")
   }
 
+  // A42 (review F3)
+  @Test
+  fun saving_disablesDictate() {
+    composeTestRule.setContent {
+      SessionCommentStateless(
+          state = loadedState().copy(draft = "New", isSaving = true),
+          zone = zone,
+      )
+    }
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A43 (review F5): a recognized phrase ends up in the field
+  @Test
+  fun dictatedText_isAddedToTheField() {
+    installFakeSpeechApp()
+    setStatefulContent()
+
+    dictate("hello world")
+
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("Hello world")
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("11 / 500")
+  }
+
   // A44 (review F5, AC8): largest font on a landscape phone keeps the actions reachable
   @Test
   @Config(qualifiers = "w891dp-h411dp", fontScale = 2.0f)
@@ -418,8 +504,142 @@ class SessionCommentScreenTest {
 
     node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
     node(SessionCommentScreenTestTags.CANCEL_BUTTON).assertIsDisplayed()
-    node(SessionCommentScreenTestTags.COUNTER).performScrollTo().assertIsDisplayed()
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).performScrollTo().assertIsDisplayed()
     node(SessionCommentScreenTestTags.SAVE_BUTTON).assertIsDisplayed()
+  }
+
+  // A45: after dictation the cursor is at the end, so the next typed words follow the phrase
+  @Test
+  fun dictatedText_movesTheCursorToTheEnd() {
+    installFakeSpeechApp()
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("Good focus today.")
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(4))
+    settle()
+
+    dictate("need to review chapter 3")
+    val expected = "Good focus today. Need to review chapter 3"
+    assertEquals(TextRange(expected.length), fieldSelection())
+
+    typeAndSettle(".")
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("$expected.")
+  }
+
+  // A45 guard: typing in the middle keeps the cursor there (no jump to the end)
+  @Test
+  fun typingInTheMiddle_keepsTheCursorAfterTheTypedText() {
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("Hello world")
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(5))
+    settle()
+
+    typeAndSettle(",")
+
+    node(SessionCommentScreenTestTags.FIELD).assertTextContains("Hello, world")
+    assertEquals(TextRange(6), fieldSelection())
+  }
+
+  // A45 guard: at the 500-character cap a typed letter is rejected and the text stays
+  @Test
+  fun typingAtTheCap_isRejected() {
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    val full = "a".repeat(500)
+    typeAndSettle(full)
+    node(SessionCommentScreenTestTags.FIELD).performTextInputSelection(TextRange(10))
+    settle()
+
+    typeAndSettle("x")
+
+    node(SessionCommentScreenTestTags.FIELD)
+        .assertTextEquals(string(R.string.session_comment_field_label), full)
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
+  }
+
+  // A46: the screen pads for the keyboard, so Save, Cancel and the cursor stay above it
+  @Test
+  fun screen_padsForTheKeyboard() {
+    isDebugInspectorInfoEnabled = true
+    try {
+      composeTestRule.setContent { SessionCommentStateless(state = loadedState(), zone = zone) }
+
+      val modifierNames =
+          node(SessionCommentScreenTestTags.SCREEN)
+              .fetchSemanticsNode()
+              .layoutInfo
+              .getModifierInfo()
+              .mapNotNull { (it.modifier as? InspectableValue)?.nameFallback }
+      assertTrue("imePadding missing from $modifierNames", "imePadding" in modifierNames)
+    } finally {
+      isDebugInspectorInfoEnabled = false
+    }
+  }
+
+  // A47: tapping outside the field takes the focus away, which closes the keyboard
+  @Test
+  fun tapOutsideTheField_clearsItsFocus() {
+    composeTestRule.setContent { SessionCommentStateless(state = loadedState(), zone = zone) }
+    click(SessionCommentScreenTestTags.FIELD)
+    node(SessionCommentScreenTestTags.FIELD).assertIsFocused()
+
+    composeTestRule.onNodeWithText(string(R.string.session_comment_hint)).performClick()
+    settle()
+
+    node(SessionCommentScreenTestTags.FIELD).assertIsNotFocused()
+  }
+
+  // A48: repeated Dictate taps without a speech app replace the message instead of queueing it
+  @Test
+  fun repeatedDictateWithoutSpeechApp_showsOneSnackbarAtATime() {
+    setStatefulContent()
+    composeTestRule.mainClock.autoAdvance = false
+    val message = string(R.string.session_comment_dictation_unavailable)
+
+    repeat(3) {
+      node(SessionCommentScreenTestTags.DICTATE_BUTTON).performClick()
+      composeTestRule.mainClock.advanceTimeBy(500)
+    }
+    composeTestRule.onAllNodesWithText(message).assertCountEquals(1)
+
+    // A short snackbar lasts 4 s: a queued one would still be on screen 6 s later.
+    composeTestRule.mainClock.advanceTimeBy(6_000)
+    composeTestRule.onNodeWithText(message).assertDoesNotExist()
+  }
+
+  // A50: a full draft disables Dictate, since nothing spoken could be added
+  @Test
+  fun fullDraft_disablesDictate() {
+    composeTestRule.setContent {
+      SessionCommentStateless(state = loadedState().copy(draft = "a".repeat(500)), zone = zone)
+    }
+
+    node(SessionCommentScreenTestTags.DICTATE_BUTTON).assertIsNotEnabled()
+  }
+
+  // A49: a phrase cut at the limit says that only part of it fits
+  @Test
+  fun dictationCutAtTheLimit_showsTheTruncatedSnackbar() {
+    installFakeSpeechApp()
+    setStatefulContent()
+    node(SessionCommentScreenTestTags.FIELD).performTextClearance()
+    typeAndSettle("a".repeat(495))
+    composeTestRule.mainClock.autoAdvance = false
+
+    dictate("abcdefghij")
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+
+    node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
+    composeTestRule
+        .onNodeWithText(
+            composeTestRule.activity.resources.getQuantityString(
+                R.plurals.session_comment_dictation_truncated,
+                500,
+                500,
+            )
+        )
+        .assertIsDisplayed()
   }
 }
 

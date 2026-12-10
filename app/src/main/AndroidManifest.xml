@@ -21,8 +21,25 @@
          install and this line has no effect. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Exact alarms, so that a session reminder goes off at the minute it is due and not some
+         minutes late. USE_EXACT_ALARM is granted at install on Android 13 and above, for apps whose
+         core function is calendar or alarm-like reminders, and cannot be revoked. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Android 12 and 12L (API 31-32) have no USE_EXACT_ALARM; they use this permission, which
+         the user can revoke. SessionNotificationAlarms then falls back to an inexact alarm. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Keep authentication state and private Firestore data out of system backups. -->
     <application
+        android:name=".DidYouStudyApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -46,6 +63,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shows a session notification when its alarm goes off. Only the system, through the
+             alarm service, fires it, so it is not exported. -->
+        <receiver
+            android:name=".ui.notification.SessionNotificationReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>
