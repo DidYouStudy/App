@@ -676,8 +676,8 @@ class EventFormContentTest {
   }
 
   /**
-   * Tapping the "+" button of the form's add-task field, found by [FormContentTestTags], forwards
-   * the typed task to [TaskActions.onAddTask].
+   * Tapping the "+" button of the form's add-task field, found by its test tag, forwards the typed
+   * task to [TaskActions.onAddTask].
    */
   @Test
   fun eventFormContentPlusButtonForwardsTypedTaskToOnAddTask() {
@@ -704,7 +704,7 @@ class EventFormContentTest {
 
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).performScrollTo().performTextInput("Task 2")
     composeTestRule
-        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
         .performScrollTo()
         .assertIsEnabled()
         .performClick()
@@ -737,7 +737,7 @@ class EventFormContentTest {
     }
 
     composeTestRule
-        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
         .performScrollTo()
         .assertIsNotEnabled()
         .performClick()
@@ -765,7 +765,7 @@ class EventFormContentTest {
     }
 
     composeTestRule
-        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
         .performScrollTo()
         .assertIsDisplayed()
         .assertIsNotEnabled()
@@ -788,7 +788,7 @@ class EventFormContentTest {
     }
 
     composeTestRule
-        .onNodeWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
         .assertDoesNotExist()
   }
 }
