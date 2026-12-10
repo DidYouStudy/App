@@ -84,13 +84,6 @@ class SubjectStatsDetailViewModelTest {
   }
 
   @Test
-  fun textFeedbackIsEmptyUntilSomethingProducesIt() {
-    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
-
-    assertTrue(createViewModel().uiState.value.textFeedback.isEmpty())
-  }
-
-  @Test
   fun offersTheCurrentWeekThenEarlierWeeksAsChips() {
     val weeks = createViewModel().uiState.value.weeks
 

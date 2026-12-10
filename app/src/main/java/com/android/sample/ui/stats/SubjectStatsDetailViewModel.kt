@@ -57,8 +57,6 @@ object SubjectStatsDetailConstants {
  * @property weeks Mondays of the selectable weeks, the current week first, then earlier weeks.
  * @property selectedWeek Monday of the selected week; always one of [weeks].
  * @property sessions the subject's counted sessions of [selectedWeek], ordered by start.
- * @property textFeedback the text feedback of each session of [sessions] by event id; a session
- *   without an entry has none. Nothing produces it yet, so it stays empty for now.
  * @property isLoading true until the selected week's data first arrives.
  * @property isSignedOut true when nobody is signed in, so there is nothing to show.
  * @property error the last load failure, cleared by the next successful load or a retry; the last
@@ -69,7 +67,6 @@ data class SubjectStatsDetailUiState(
     val weeks: List<LocalDate> = emptyList(),
     val selectedWeek: LocalDate,
     val sessions: List<SessionFocusStat> = emptyList(),
-    val textFeedback: Map<String, String> = emptyMap(),
     val isLoading: Boolean = true,
     val isSignedOut: Boolean = false,
     val error: SubjectStatsDetailError? = null,
