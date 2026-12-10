@@ -85,16 +85,12 @@ fun DashboardScreen(
   val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  // Refresh preferences on return and today's date/sessions at midnight when resumed
+  // Refresh preferences and schedule midnight date updates whenever the screen is resumed
   DisposableEffect(lifecycleOwner, viewModel) {
-    var hasResumedOnce = false
     val refreshJob =
         lifecycleOwner.lifecycleScope.launch {
           lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (hasResumedOnce) {
-              viewModel.refreshPreferences()
-            }
-            hasResumedOnce = true
+            viewModel.refreshPreferences()
             while (isActive) {
               delay(uiState.midnightDelay)
               viewModel.updateToday()
