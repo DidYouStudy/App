@@ -51,31 +51,10 @@ class SharedPreferencesAppSettingsRepositoryTest {
   }
 
   @Test
-  fun setNotificationsEnabledUpdatesTheFlow() {
-    repository.setNotificationsEnabled(false)
-
-    assertEquals(AppSettings(notificationsEnabled = false), repository.settings.value)
-  }
-
-  @Test
   fun setReminderLeadMinutesUpdatesTheFlow() {
     repository.setReminderLeadMinutes(0)
 
     assertEquals(AppSettings(reminderLeadMinutes = 0), repository.settings.value)
-  }
-
-  @Test
-  fun setTimerSoundEnabledUpdatesTheFlow() {
-    repository.setTimerSoundEnabled(false)
-
-    assertEquals(AppSettings(timerSoundEnabled = false), repository.settings.value)
-  }
-
-  @Test
-  fun setTimerVibrationEnabledUpdatesTheFlow() {
-    repository.setTimerVibrationEnabled(false)
-
-    assertEquals(AppSettings(timerVibrationEnabled = false), repository.settings.value)
   }
 
   @Test
@@ -85,14 +64,14 @@ class SharedPreferencesAppSettingsRepositoryTest {
         launch(UnconfinedTestDispatcher(testScheduler)) { repository.settings.toList(emitted) }
 
     repository.setThemeMode(ThemeMode.LIGHT)
-    repository.setNotificationsEnabled(false)
+    repository.setReminderLeadMinutes(15)
     job.cancel()
 
     assertEquals(
         listOf(
             AppSettings(),
             AppSettings(themeMode = ThemeMode.LIGHT),
-            AppSettings(themeMode = ThemeMode.LIGHT, notificationsEnabled = false),
+            AppSettings(themeMode = ThemeMode.LIGHT, reminderLeadMinutes = 15),
         ),
         emitted,
     )
@@ -107,17 +86,11 @@ class SharedPreferencesAppSettingsRepositoryTest {
     val expected =
         AppSettings(
             themeMode = ThemeMode.DARK,
-            notificationsEnabled = false,
             reminderLeadMinutes = 15,
-            timerSoundEnabled = false,
-            timerVibrationEnabled = false,
         )
 
     repository.setThemeMode(expected.themeMode)
-    repository.setNotificationsEnabled(expected.notificationsEnabled)
     repository.setReminderLeadMinutes(expected.reminderLeadMinutes)
-    repository.setTimerSoundEnabled(expected.timerSoundEnabled)
-    repository.setTimerVibrationEnabled(expected.timerVibrationEnabled)
 
     val restarted = SharedPreferencesAppSettingsRepository(context, prefsName = PREFS_NAME)
     assertEquals(expected, restarted.settings.value)

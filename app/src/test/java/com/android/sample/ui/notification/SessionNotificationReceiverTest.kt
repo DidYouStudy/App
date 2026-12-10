@@ -15,14 +15,9 @@ import com.android.sample.model.notification.ScheduledNotification
 import com.android.sample.model.notification.SessionNotificationAlarms
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
-import com.android.sample.model.settings.AppSettings
-import com.android.sample.model.settings.AppSettingsRepositoryProvider
-import com.android.sample.model.settings.InMemoryAppSettingsRepository
 import java.time.Instant
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,17 +44,6 @@ class SessionNotificationReceiverTest {
   @Before
   fun grantNotificationPermission() {
     shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-  }
-
-  /** Puts the shared settings back to the real ones, so no test leaks into another. */
-  @After
-  fun resetSettings() {
-    AppSettingsRepositoryProvider.setRepository(null)
-  }
-
-  /** Makes the receiver read [settings], as it reads the shared settings when an alarm fires. */
-  private fun useSettings(settings: AppSettings) {
-    AppSettingsRepositoryProvider.setRepository(InMemoryAppSettingsRepository(settings))
   }
 
   /** Builds the payload showing [notification] for event [eventId]. */
@@ -90,8 +74,6 @@ class SessionNotificationReceiverTest {
   /** The notification is posted in the slot of its event, with the title and text of its kind. */
   @Test
   fun postsTheNotificationInTheSlotOfItsEvent() {
-    useSettings(AppSettings())
-
     // A break reminder: its text has no clock time, so it does not depend on the time zone.
     fire(payload(breakStart))
 
@@ -104,40 +86,25 @@ class SessionNotificationReceiverTest {
     )
   }
 
-  /** Each combination of sound and vibration settings posts on its own channel. */
+  /** The notification is posted on the session reminders channel. */
   @Test
-  fun postsOnTheChannelOfEachSettingsCombination() {
-    for ((sound, vibration) in listOf(true to true, true to false, false to true, false to false)) {
-      notificationManager.cancelAll()
-      useSettings(AppSettings(timerSoundEnabled = sound, timerVibrationEnabled = vibration))
-
-      fire(payload(startSoon))
-
-      assertEquals(
-          "sound=$sound vibration=$vibration",
-          SessionNotificationChannel.forFeedback(sound, vibration).id,
-          shown()!!.channelId,
-      )
-    }
-  }
-
-  /** The channels exist when the notification is posted, even if the app never created them. */
-  @Test
-  fun createsTheChannelsBeforePosting() {
-    useSettings(AppSettings())
-
+  fun postsOnTheSessionRemindersChannel() {
     fire(payload(startSoon))
 
-    for (channel in SessionNotificationChannel.entries) {
-      assertNotNull(channel.id, notificationManager.getNotificationChannel(channel.id))
-    }
+    assertEquals(SessionNotificationChannel.ID, shown()!!.channelId)
+  }
+
+  /** The channel exists when the notification is posted, even if the app never created it. */
+  @Test
+  fun createsTheChannelBeforePosting() {
+    fire(payload(startSoon))
+
+    assertNotNull(notificationManager.getNotificationChannel(SessionNotificationChannel.ID))
   }
 
   /** The later reminders have their own alarms, so showing one sets none. */
   @Test
   fun setsNoAlarm() {
-    useSettings(AppSettings())
-
     fire(payload(startSoon))
 
     assertTrue(shadowOf(alarmManager).scheduledAlarms.isEmpty())
@@ -146,8 +113,6 @@ class SessionNotificationReceiverTest {
   /** Two events show two notifications, each in its own slot. */
   @Test
   fun eventsHaveASlotEach() {
-    useSettings(AppSettings())
-
     fire(payload(startSoon, eventId = "event-1"))
     fire(payload(startSoon, eventId = "event-2"))
 
@@ -159,8 +124,6 @@ class SessionNotificationReceiverTest {
   /** A new notification of an event takes the place of the one it still shows. */
   @Test
   fun newNotificationReplacesTheOneOfTheSameEvent() {
-    useSettings(AppSettings())
-
     fire(payload(startSoon))
     fire(payload(breakStart))
 
@@ -171,21 +134,9 @@ class SessionNotificationReceiverTest {
     )
   }
 
-  /** With the reminders switched off nothing is shown. */
-  @Test
-  fun postsNothingWhenRemindersAreOff() {
-    useSettings(AppSettings(notificationsEnabled = false))
-
-    fire(payload(startSoon))
-
-    assertNull(shown())
-    assertEquals(0, shadowOf(notificationManager).size())
-  }
-
   /** With notifications off in the system settings, nothing is posted. */
   @Test
   fun postsNothingWhenNotificationsAreDisabledInTheSystem() {
-    useSettings(AppSettings())
     shadowOf(notificationManager).setNotificationsEnabled(false)
 
     fire(payload(startSoon))
@@ -196,7 +147,6 @@ class SessionNotificationReceiverTest {
   /** Without the permission to post, nothing is posted. */
   @Test
   fun postsNothingWithoutThePostNotificationsPermission() {
-    useSettings(AppSettings())
     shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     fire(payload(startSoon))
@@ -208,7 +158,6 @@ class SessionNotificationReceiverTest {
   @Test
   @Config(sdk = [32])
   fun postsOnAndroid12WithoutTheNotificationPermission() {
-    useSettings(AppSettings())
     shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
     fire(payload(startSoon))
@@ -219,8 +168,6 @@ class SessionNotificationReceiverTest {
   /** An intent that carries no payload, such as a foreign one, is ignored. */
   @Test
   fun ignoresAnIntentWithoutPayload() {
-    useSettings(AppSettings())
-
     fire(Intent(context, SessionNotificationReceiver::class.java))
 
     assertEquals(0, shadowOf(notificationManager).size())
