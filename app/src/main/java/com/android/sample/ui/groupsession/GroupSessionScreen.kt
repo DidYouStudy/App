@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -123,7 +122,6 @@ import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
-import com.android.sample.ui.theme.onColor
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -978,8 +976,6 @@ internal fun GroupSessionCard(
   val endLabel = sessionTimeLabel(session.details.endsAt)
   val dateLabel = sessionDateLabel(session.details.startsAt, now)
 
-  val subjectFallback = stringResource(R.string.group_session_subject_fallback)
-
   Card(
       modifier = modifier.fillMaxWidth(),
       shape = RoundedCornerShape(Dimens.cornerExtraLarge),
@@ -993,20 +989,14 @@ internal fun GroupSessionCard(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.Top,
       ) {
-        Box(
-            modifier =
-                Modifier.size(Dimens.avatarSizeLarge)
-                    .clip(CircleShape)
-                    .background(session.details.type.color),
-            contentAlignment = Alignment.Center,
-        ) {
-          Text(
-              text = (session.details.subject ?: subjectFallback).take(1).uppercase(),
-              fontWeight = FontWeight.Bold,
-              style = MaterialTheme.typography.titleLarge,
-              color = session.details.type.onColor,
-          )
-        }
+        UserAvatar(
+            userId = session.createdBy,
+            username = item.hostName,
+            pictureUrl = item.hostPictureUrl,
+            modifier = Modifier.testTag(GroupSessionScreenTestTags.HOST_AVATAR),
+            isHost = true,
+            size = Dimens.avatarSizeLarge,
+        )
 
         Spacer(Modifier.width(Spacing.mediumLarge))
 
@@ -1019,37 +1009,21 @@ internal fun GroupSessionCard(
               style = MaterialTheme.typography.titleMedium,
           )
           Spacer(Modifier.height(Spacing.extraExtraSmall))
-          Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-          ) {
-            // Your own session has no host avatar.
-            if (!item.isCreator) {
-              UserAvatar(
-                  userId = session.createdBy,
-                  username = item.hostName,
-                  pictureUrl = item.hostPictureUrl,
-                  modifier = Modifier.testTag(GroupSessionScreenTestTags.HOST_AVATAR),
-                  isHost = true,
-                  size = Dimens.avatarSizeSmall,
-              )
-            }
-            Text(
-                text =
-                    if (item.isCreator) stringResource(R.string.group_session_host_self)
-                    else
-                        item.hostName?.let { stringResource(R.string.group_session_hosted_by, it) }
-                            ?: stringResource(R.string.group_session_host_unknown),
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    if (item.isCreator) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (item.isCreator) FontWeight.Bold else FontWeight.Normal,
-                // A long name is cut off; the participants sheet shows it in full.
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-          }
+          Text(
+              text =
+                  if (item.isCreator) stringResource(R.string.group_session_host_self)
+                  else
+                      item.hostName?.let { stringResource(R.string.group_session_hosted_by, it) }
+                          ?: stringResource(R.string.group_session_host_unknown),
+              style = MaterialTheme.typography.bodyMedium,
+              color =
+                  if (item.isCreator) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = if (item.isCreator) FontWeight.Bold else FontWeight.Normal,
+              // A long name is cut off; the participants sheet shows it in full.
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+          )
         }
 
         Spacer(Modifier.width(Spacing.small))

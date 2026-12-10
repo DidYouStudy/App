@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Gemini <noreply@google.com>
 package com.android.sample.ui.groupsession
 
 import android.content.Context
@@ -33,6 +34,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.profile.UsernamePolicy
 import com.android.sample.ui.sharedComponents.FakeImageLoaderRule
+import com.android.sample.ui.sharedComponents.UserAvatarTestTags
 import com.android.sample.ui.theme.Dimens
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -107,41 +109,64 @@ class GroupSessionPicturesTest {
     composeTestRule.onNodeWithTag(CALLER_TAG).assertExists()
   }
 
-  /** A session card shows the host's picture, else their initial, also when it fails to load. */
+  /**
+   * Every session card (other host or own) shows the host's picture in the large leading slot, else
+   * their initial, also when it fails to load, instead of the subject initial.
+   */
   @Test
-  fun hostLine_showsThePictureOrTheInitial() {
+  fun hostAvatar_showsThePictureOrTheInitialForOtherAndOwnSessions() {
     showCards(
         card("1", hostName = "Dana", pictureUrl = PICTURE_URL),
         card("2", hostName = "Eve", pictureUrl = BROKEN_URL),
         card("3", hostName = "Finn", pictureUrl = null),
+        card("4", hostName = "Gabe", pictureUrl = OWN_PICTURE_URL, isCreator = true),
+        card("5", hostName = "Hana", pictureUrl = null, isCreator = true),
     )
 
-    waitForPicture("D", GroupSessionScreenTestTags.HOST_AVATAR)
+    waitForPicture("D", GroupSessionScreenTestTags.HOST_AVATAR, PICTURE_URL)
+    waitForPicture("G", GroupSessionScreenTestTags.HOST_AVATAR, OWN_PICTURE_URL)
 
     initial("E", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
     initial("F", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
-    assertEquals(setOf(PICTURE_URL, BROKEN_URL), imageLoader.requestedUrls.toSet())
+    initial("H", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
+    composeTestRule.onAllNodes(hasText("P"), useUnmergedTree = true).assertCountEquals(0)
+    assertEquals(
+        setOf(PICTURE_URL, OWN_PICTURE_URL, BROKEN_URL),
+        imageLoader.requestedUrls.toSet(),
+    )
     val avatars = composeTestRule.onAllNodesWithTag(GroupSessionScreenTestTags.HOST_AVATAR)
-    avatars.assertCountEquals(3)
-    repeat(3) {
+    avatars.assertCountEquals(5)
+    repeat(5) {
       avatars[it]
-          .assertWidthIsEqualTo(Dimens.avatarSizeSmall)
+          .assertWidthIsEqualTo(Dimens.avatarSizeLarge)
           .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
     }
     composeTestRule
         .onNodeWithText(context.getString(R.string.group_session_hosted_by, "Dana"))
         .assertExists()
+    composeTestRule
+        .onAllNodes(hasText(context.getString(R.string.group_session_host_self)))
+        .assertCountEquals(2)
   }
 
-  /** An unknown host has an avatar without an initial, and your own session has no avatar. */
+  /** Both unknown-host cards and own-session cards without a username show the person icon. */
   @Test
-  fun hostLine_hasNoInitialForAnUnknownHostAndNoAvatarOnYourOwnSession() {
+  fun hostAvatar_showsPersonIconWhenHostNameIsMissingForOtherAndOwnSessions() {
     showCards(
         card("1", hostName = null, pictureUrl = null),
         card("2", hostName = null, pictureUrl = null, isCreator = true),
     )
 
-    composeTestRule.onAllNodesWithTag(GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
+    val avatars = composeTestRule.onAllNodesWithTag(GroupSessionScreenTestTags.HOST_AVATAR)
+    avatars.assertCountEquals(2)
+    repeat(2) { avatars[it].assertWidthIsEqualTo(Dimens.avatarSizeLarge) }
+    composeTestRule
+        .onAllNodes(
+            hasAnyAncestor(hasTestTag(GroupSessionScreenTestTags.HOST_AVATAR)) and
+                hasTestTag(UserAvatarTestTags.PERSON_ICON),
+            useUnmergedTree = true,
+        )
+        .assertCountEquals(2)
     composeTestRule
         .onAllNodes(
             hasAnyAncestor(hasTestTag(GroupSessionScreenTestTags.HOST_AVATAR)) and
@@ -150,15 +175,21 @@ class GroupSessionPicturesTest {
         )
         .assertCountEquals(0)
     composeTestRule
+        .onNodeWithText(context.getString(R.string.group_session_host_unknown))
+        .assertExists()
+    composeTestRule
         .onNodeWithText(context.getString(R.string.group_session_host_self))
         .assertExists()
     assertEquals(emptyList<String>(), imageLoader.requestedUrls.toList())
   }
 
-  /** The longest host name stays on one line beside the avatar, cut off with an ellipsis. */
+  /**
+   * The leading host avatar sits to the left of both the session title and the host line, and the
+   * longest host name stays on one line cut off with an ellipsis.
+   */
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE) // Measures text as a device does.
-  fun hostLine_cutsOffALongNameBesideTheAvatar() {
+  fun hostAvatar_sitsLeftOfTitleAndHostLineAndTruncatesLongName() {
     val name = "W".repeat(UsernamePolicy.MAX_LENGTH)
     composeTestRule.setContent {
       GroupSessionCard(
@@ -170,6 +201,7 @@ class GroupSessionPicturesTest {
           modifier = Modifier.width(NARROW_CARD_WIDTH),
       )
     }
+    val title = composeTestRule.onNodeWithText("Physics")
     val hostLine =
         composeTestRule.onNodeWithText(context.getString(R.string.group_session_hosted_by, name))
 
@@ -179,9 +211,12 @@ class GroupSessionPicturesTest {
     assertTrue(layouts.single().isLineEllipsized(0))
 
     val avatar = composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.HOST_AVATAR)
-    avatar.assertWidthIsEqualTo(Dimens.avatarSizeSmall)
+    avatar.assertWidthIsEqualTo(Dimens.avatarSizeLarge)
+    val avatarBounds = avatar.getUnclippedBoundsInRoot()
+    val titleBounds = title.getUnclippedBoundsInRoot()
     val textBounds = hostLine.getUnclippedBoundsInRoot()
-    assertTrue(avatar.getUnclippedBoundsInRoot().right <= textBounds.left)
+    assertTrue(avatarBounds.right <= titleBounds.left)
+    assertTrue(avatarBounds.right <= textBounds.left)
     assertTrue(textBounds.right <= NARROW_CARD_WIDTH)
   }
 
@@ -231,11 +266,10 @@ class GroupSessionPicturesTest {
           useUnmergedTree = true,
       )
 
-  /** Waits until the working picture was requested and has replaced the initial [letter]. */
-  private fun waitForPicture(letter: String, avatarTag: String) {
+  /** Waits until the working picture [url] was requested and has replaced the initial [letter]. */
+  private fun waitForPicture(letter: String, avatarTag: String, url: String = PICTURE_URL) {
     composeTestRule.waitUntil {
-      PICTURE_URL in imageLoader.requestedUrls &&
-          initial(letter, avatarTag).fetchSemanticsNodes().isEmpty()
+      url in imageLoader.requestedUrls && initial(letter, avatarTag).fetchSemanticsNodes().isEmpty()
     }
     composeTestRule.waitForIdle()
   }
@@ -253,6 +287,7 @@ class GroupSessionPicturesTest {
   private companion object {
     val NOW: Instant = Instant.parse("2026-01-05T12:00:00Z")
     const val PICTURE_URL = "https://example.com/picture.jpg"
+    const val OWN_PICTURE_URL = "https://example.com/own-picture.jpg"
     const val BROKEN_URL = "https://example.com/broken.jpg"
     const val CALLER_TAG = "callerTag"
     /** The width of a card on a 320 dp phone, inside the list's padding. */
