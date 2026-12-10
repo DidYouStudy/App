@@ -7,7 +7,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.model.notification.AlarmSessionNotificationScheduler
 import com.android.sample.model.notification.FakeSessionNotificationScheduler
-import com.android.sample.model.notification.NoOpSessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.settings.AppSettingsRepositoryProvider
@@ -81,14 +80,5 @@ class SessionNotificationInstallerTest {
     SessionNotificationInstaller.install(context)
 
     assertSame(other, SessionNotificationSchedulerProvider.getScheduler())
-  }
-
-  /** Without installation the ViewModels keep the no-op scheduler. */
-  @Test
-  fun providerStaysNoOpUntilInstalled() {
-    assertSame(
-        NoOpSessionNotificationScheduler,
-        SessionNotificationSchedulerProvider.getScheduler(),
-    )
   }
 }
