@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -23,10 +24,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.connectivity.withSharedConnectivity
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
@@ -43,8 +48,11 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -564,11 +572,99 @@ class DashboardScreenTest {
     }
   }
 
-  private class FakePreferencesRepository : PreferencesRepository {
-    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
-        Result.success(null)
+  /**
+   * Re-entering DashboardScreen with the same ViewModel (e.g. after returning from Preferences)
+   * refreshes preferences and updates tracking controls and untracked helper text.
+   */
+  @Test
+  fun reenteringDashboardRefreshesTrackedEventTypes() {
+    val now = Instant.parse("2026-10-28T13:30:00Z")
+    val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "Alice", "alice@example.com", null)
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val studyLogRepo = InMemoryStudyLogRepository()
+    val prefsRepo =
+        FakePreferencesRepository(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.OTHER),
+            )
+        )
+    runBlocking {
+      trackedRepo.saveDecisions("alice", mapOf("Computer security" to true))
+      eventsRepo.saveEvent(
+          PersonalEvent(
+              id = "other-1",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = EventType.OTHER,
+                      subject = "Computer security",
+                      startsAt = Instant.parse("2026-10-28T13:00:00Z"),
+                      endsAt = Instant.parse("2026-10-28T14:00:00Z"),
+                  ),
+              createdAt = now,
+          )
+      )
+    }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule = GetUserScheduleUseCase(eventsRepo, groupRepo, clock),
+            preferencesRepository = prefsRepo,
+            clock = clock,
+            trackedSubjectRepository = trackedRepo,
+            studyLogRepository = studyLogRepo,
+            eventsRepository = eventsRepo,
+        )
 
-    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
-        Result.success(Unit)
+    var showDashboard by mutableStateOf(true)
+    composeTestRule.setContent {
+      if (showDashboard) {
+        DashboardScreen(navigationActions = null, viewModel = viewModel)
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertDoesNotExist()
+
+    // Simulate navigating away to Preferences, untracking OTHER, and returning to Dashboard.
+    showDashboard = false
+    composeTestRule.waitForIdle()
+    prefsRepo.stored =
+        UserPreferences(
+            userId = "alice",
+            trackedEventTypes = listOf(EventType.STUDY_SESSION),
+        )
+    showDashboard = true
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  private class FakePreferencesRepository(var stored: UserPreferences? = null) :
+      PreferencesRepository {
+    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+        Result.success(stored)
+
+    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> {
+      stored = preferences
+      return Result.success(Unit)
+    }
   }
 }
