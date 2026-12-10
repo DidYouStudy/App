@@ -36,10 +36,13 @@ class EventsRepositoryFirestore(
       observe(ownerId) { emit ->
         requireArgument(to.isAfter(from))
         events(ownerId)
-            .whereLessThan("startsAt", EventFirestoreMapper.exclusiveUpperBound(to))
-            .whereGreaterThan("endsAt", EventFirestoreMapper.timestamp(from))
-            .orderBy("startsAt")
-            .orderBy("endsAt")
+            .whereLessThan(
+                EventFirestoreMapper.STARTS_AT,
+                EventFirestoreMapper.exclusiveUpperBound(to),
+            )
+            .whereGreaterThan(EventFirestoreMapper.ENDS_AT, EventFirestoreMapper.timestamp(from))
+            .orderBy(EventFirestoreMapper.STARTS_AT)
+            .orderBy(EventFirestoreMapper.ENDS_AT)
             .addSnapshotListener { snapshot, error ->
               emit(
                   capture {
