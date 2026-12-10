@@ -201,6 +201,27 @@ class NotificationPermissionTest {
     assertTrue(permission.canAskSystem())
   }
 
+  /** Reminders already allowed, for example from the settings switch, need no offer. */
+  @Test
+  fun shouldNotOfferWhenAlreadyGranted() {
+    setPermissionGranted(true)
+
+    assertFalse(permission.shouldOffer())
+  }
+
+  /**
+   * Once the system dialog was shown, for example from the settings switch, and refused, the offer
+   * could not lead to it, so it is not made.
+   */
+  @Test
+  fun shouldNotOfferWhenTheSystemAlreadyAsked() {
+    setPermissionGranted(false)
+
+    permission.markAsked()
+
+    assertFalse(permission.shouldOffer())
+  }
+
   /** Where the system cannot ask (Android 12 here), there is nothing to offer. */
   @Test
   @Config(sdk = [32])
