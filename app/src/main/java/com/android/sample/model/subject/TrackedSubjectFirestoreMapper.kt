@@ -6,6 +6,9 @@ package com.android.sample.model.subject
 /** Maps Firestore document data for tracked subjects. */
 internal object TrackedSubjectFirestoreMapper {
 
+  /** Document under the user's `meta` collection; must match `firestore.rules`. */
+  const val DOCUMENT = "trackedSubjects"
+
   /** Top-level field holding one entry per subject, keyed by [SubjectKey.of]. */
   private const val FIELD_SUBJECTS = "subjects"
 
