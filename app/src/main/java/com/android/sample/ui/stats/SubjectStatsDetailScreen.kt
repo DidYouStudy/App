@@ -148,8 +148,6 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
  * @param onRetry called when the user taps Retry after a load error.
  * @param isOffline whether to show the offline banner under the top bar.
  * @param zoneId time zone used to show the day of each session.
- * @param sessionFeedback the feedback text of each session by event id; a session without one shows
- *   no feedback block.
  */
 @Composable
 fun SubjectStatsDetailContent(
@@ -159,7 +157,6 @@ fun SubjectStatsDetailContent(
     onRetry: () -> Unit,
     isOffline: Boolean = false,
     zoneId: ZoneId = ZoneId.systemDefault(),
-    sessionFeedback: Map<String, String> = emptyMap(),
 ) {
   Scaffold(
       topBar = {
@@ -190,7 +187,7 @@ fun SubjectStatsDetailContent(
             if (uiState.sessions.isNotEmpty() && !uiState.isLoading) {
               WeeklyOverviewCard(uiState.sessions)
             }
-            SessionsSection(uiState, zoneId, sessionFeedback)
+            SessionsSection(uiState, zoneId)
           }
         }
       },
@@ -283,7 +280,6 @@ private const val DAYS_TO_SUNDAY = 6L
 private fun SessionsSection(
     uiState: SubjectStatsDetailUiState,
     zoneId: ZoneId,
-    sessionFeedback: Map<String, String>,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
     Text(
@@ -310,7 +306,7 @@ private fun SessionsSection(
               modifier = Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.SESSIONS),
               verticalArrangement = Arrangement.spacedBy(Spacing.medium),
           ) {
-            uiState.sessions.forEach { SessionCard(it, zoneId, sessionFeedback[it.eventId]) }
+            uiState.sessions.forEach { SessionCard(it, zoneId, uiState.textFeedback[it.eventId]) }
           }
     }
   }
@@ -521,6 +517,7 @@ private fun previewState(): SubjectStatsDetailUiState {
       weeks = List(4) { monday.minusWeeks(it.toLong()) },
       selectedWeek = monday,
       sessions = listOf(stat("a", 0, 50, 100), stat("b", 1, 25, 50)),
+      textFeedback = mapOf("a" to "Finished the proofs and felt confident."),
       isLoading = false,
   )
 }
@@ -536,7 +533,6 @@ fun SubjectStatsDetailLightPreview() {
         onSelectWeek = {},
         onRetry = {},
         zoneId = ZoneId.of("UTC"),
-        sessionFeedback = mapOf("a" to "Finished the proofs and felt confident."),
     )
   }
 }
@@ -552,7 +548,6 @@ fun SubjectStatsDetailDarkPreview() {
         onSelectWeek = {},
         onRetry = {},
         zoneId = ZoneId.of("UTC"),
-        sessionFeedback = mapOf("a" to "Finished the proofs and felt confident."),
     )
   }
 }

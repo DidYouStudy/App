@@ -203,7 +203,7 @@ class SubjectStatsDetailScreenTest {
 
   @Test
   fun sessionCardShowsItsEventTypeAndItsFeedbackWhenProvided() {
-    setContent(state(sessions = listOf(perfect)), sessionFeedback = mapOf("perfect" to "Good job."))
+    setContent(state(sessions = listOf(perfect), textFeedback = mapOf("perfect" to "Good job.")))
 
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionCard("perfect"))
@@ -219,10 +219,7 @@ class SubjectStatsDetailScreenTest {
 
   @Test
   fun sessionWithoutFeedbackShowsNoFeedbackBlock() {
-    setContent(
-        state(sessions = listOf(perfect, half)),
-        sessionFeedback = mapOf("perfect" to "  "),
-    )
+    setContent(state(sessions = listOf(perfect, half), textFeedback = mapOf("perfect" to "  ")))
 
     composeTestRule
         .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
@@ -313,7 +310,6 @@ class SubjectStatsDetailScreenTest {
       onBackClick: () -> Unit = {},
       onSelectWeek: (LocalDate) -> Unit = {},
       onRetry: () -> Unit = {},
-      sessionFeedback: Map<String, String> = emptyMap(),
   ) {
     composeTestRule.setContent {
       SubjectStatsDetailContent(
@@ -321,7 +317,6 @@ class SubjectStatsDetailScreenTest {
           onBackClick = onBackClick,
           onSelectWeek = onSelectWeek,
           onRetry = onRetry,
-          sessionFeedback = sessionFeedback,
           zoneId = ZoneId.of("UTC"),
       )
     }
@@ -345,12 +340,14 @@ class SubjectStatsDetailScreenTest {
       isLoading: Boolean = false,
       isSignedOut: Boolean = false,
       error: SubjectStatsDetailError? = null,
+      textFeedback: Map<String, String> = emptyMap(),
   ) =
       SubjectStatsDetailUiState(
           subject = "Algebra",
           weeks = weeks,
           selectedWeek = current,
           sessions = sessions,
+          textFeedback = textFeedback,
           isLoading = isLoading,
           isSignedOut = isSignedOut,
           error = error,
