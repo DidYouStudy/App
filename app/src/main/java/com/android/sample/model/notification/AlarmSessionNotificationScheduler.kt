@@ -27,16 +27,20 @@ import java.time.Duration
  * @param settings the device settings: how long before a session starts the reminder is due. Read
  *   at each call, so a change applies to the next event saved.
  * @param receiverClass the receiver that shows a notification when an alarm goes off.
+ * @param refreshReceiverClass the receiver that resyncs the notifications when the refresh alarm
+ *   goes off.
  * @param clock the clock deciding which notifications are already in the past.
  */
 class AlarmSessionNotificationScheduler(
     context: Context,
     private val settings: AppSettingsRepository,
     receiverClass: Class<out BroadcastReceiver>,
+    refreshReceiverClass: Class<out BroadcastReceiver>,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : SessionNotificationScheduler {
   private val context: Context = context.applicationContext
   private val alarms = SessionNotificationAlarms(this.context, receiverClass)
+  private val refreshAlarm = SessionNotificationRefreshAlarm(this.context, refreshReceiverClass)
   /** The number of alarms set for each event, by event ID. */
   private val alarmCounts =
       this.context.getSharedPreferences(ALARM_COUNTS_FILE, Context.MODE_PRIVATE)
@@ -85,14 +89,24 @@ class AlarmSessionNotificationScheduler(
     }
   }
 
-  /** Cancels every alarm set on this device and removes the notifications shown. */
+  /** Cancels every alarm set on this device, the refresh included, and the notifications shown. */
   override fun cancelAll() {
     try {
       cancelAllAlarms()
+      refreshAlarm.cancel()
       // The session reminders are the app's only notifications.
       NotificationManagerCompat.from(context).cancelAll()
     } catch (exception: Exception) {
       Log.w(TAG, "Could not cancel the notifications", exception)
+    }
+  }
+
+  /** Sets the refresh alarm [SessionNotificationScheduler.REFRESH_INTERVAL] after now. */
+  override fun scheduleRefresh() {
+    try {
+      refreshAlarm.set(clock.instant().plus(SessionNotificationScheduler.REFRESH_INTERVAL))
+    } catch (exception: Exception) {
+      Log.w(TAG, "Could not schedule the next refresh", exception)
     }
   }
 

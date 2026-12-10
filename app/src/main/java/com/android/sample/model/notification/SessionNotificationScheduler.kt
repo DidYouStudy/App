@@ -26,12 +26,21 @@ interface SessionNotificationScheduler {
    */
   fun rescheduleAll(events: List<PersonalEvent>, preferences: UserPreferences)
 
-  /** Cancels every scheduled notification and removes those already shown. */
+  /** Cancels every scheduled notification, the next refresh, and the notifications shown. */
   fun cancelAll()
+
+  /**
+   * Asks for a resync in about [REFRESH_INTERVAL], replacing the one asked before, so that events
+   * entering the horizon get their notifications.
+   */
+  fun scheduleRefresh()
 
   companion object {
     /** How far ahead notifications are scheduled. */
     val HORIZON: Duration = Duration.ofHours(48)
+
+    /** How long after a resync the next one is asked for. */
+    val REFRESH_INTERVAL: Duration = Duration.ofHours(24)
   }
 }
 
@@ -44,6 +53,8 @@ object NoOpSessionNotificationScheduler : SessionNotificationScheduler {
   override fun rescheduleAll(events: List<PersonalEvent>, preferences: UserPreferences) = Unit
 
   override fun cancelAll() = Unit
+
+  override fun scheduleRefresh() = Unit
 }
 
 /**

@@ -49,8 +49,17 @@ class AlarmSessionNotificationSchedulerTest {
   private val preferences = UserPreferences(userId = "alice")
 
   private val settings = InMemoryAppSettingsRepository(AppSettings(reminderLeadMinutes = 10))
-  private val scheduler =
-      AlarmSessionNotificationScheduler(context, settings, FakeAlarmReceiver::class.java, clock)
+  private val scheduler = newScheduler()
+
+  /** Returns a scheduler on the Robolectric system, as the app would build it. */
+  private fun newScheduler() =
+      AlarmSessionNotificationScheduler(
+          context,
+          settings,
+          FakeAlarmReceiver::class.java,
+          FakeAlarmReceiver::class.java,
+          clock,
+      )
 
   /** Builds a two-hour personal event starting at [start]. */
   private fun event(id: String = "event-1", start: Instant = eventStart) =
@@ -96,6 +105,7 @@ class AlarmSessionNotificationSchedulerTest {
     return AlarmSessionNotificationScheduler(
         wrapped,
         settings,
+        FakeAlarmReceiver::class.java,
         FakeAlarmReceiver::class.java,
         clock,
     )
@@ -189,8 +199,7 @@ class AlarmSessionNotificationSchedulerTest {
   @Test
   fun cancelsTheAlarmsSetByAnEarlierScheduler() {
     scheduler.scheduleForEvent(event(), preferences)
-    val restarted =
-        AlarmSessionNotificationScheduler(context, settings, FakeAlarmReceiver::class.java, clock)
+    val restarted = newScheduler()
 
     restarted.cancelForEvent("event-1")
 
@@ -245,6 +254,17 @@ class AlarmSessionNotificationSchedulerTest {
     assertEquals(expected().size, scheduled().size)
   }
 
+  /** The refresh alarm is set one refresh interval after now. */
+  @Test
+  fun scheduleRefreshSetsTheRefreshOneIntervalAhead() {
+    scheduler.scheduleRefresh()
+
+    assertEquals(
+        now.plus(SessionNotificationScheduler.REFRESH_INTERVAL).toEpochMilli(),
+        scheduled().single().triggerAtMs,
+    )
+  }
+
   /** Rescheduling everything removes the alarms of the events that are no longer listed. */
   @Test
   fun rescheduleAllKeepsOnlyTheListedEvents() {
@@ -257,11 +277,14 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(payloads().all { it.eventId == "event-3" })
   }
 
-  /** Cancelling everything removes every alarm and every notification shown. */
+  /**
+   * Cancelling everything removes every alarm, the refresh included, and every notification shown.
+   */
   @Test
   fun cancelAllRemovesEveryAlarmAndNotification() {
     scheduler.scheduleForEvent(event("event-1"), preferences)
     scheduler.scheduleForEvent(event("event-2"), preferences)
+    scheduler.scheduleRefresh()
     val shown =
         NotificationCompat.Builder(context, "channel")
             .setSmallIcon(R.drawable.ic_notification)

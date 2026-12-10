@@ -40,4 +40,12 @@ class FakeSessionNotificationScheduler : SessionNotificationScheduler {
   override fun cancelAll() {
     cancelAllCount++
   }
+
+  /** How many times [scheduleRefresh] was called. */
+  var refreshCount = 0
+    private set
+
+  override fun scheduleRefresh() {
+    refreshCount++
+  }
 }

@@ -58,6 +58,7 @@ class SessionNotificationResyncTest {
 
     assertEquals(1, scheduler.cancelAllCount)
     assertTrue(scheduler.rescheduled.isEmpty())
+    assertEquals(0, scheduler.refreshCount)
   }
 
   /**
@@ -99,7 +100,10 @@ class SessionNotificationResyncTest {
     assertEquals(UserPreferences(userId = "alice"), scheduler.rescheduled.single().preferences)
   }
 
-  /** When the events cannot be read, the notifications already scheduled are left alone. */
+  /**
+   * When the events cannot be read, the notifications already scheduled are left alone and the next
+   * refresh is still asked for.
+   */
   @Test
   fun keepsTheNotificationsWhenTheEventsCannotBeRead() = runTest {
     signIn()
@@ -117,6 +121,7 @@ class SessionNotificationResyncTest {
 
     assertTrue(scheduler.rescheduled.isEmpty())
     assertEquals(0, scheduler.cancelAllCount)
+    assertEquals(1, scheduler.refreshCount)
   }
 
   /** A repository that throws does not make the resync throw, and changes nothing. */

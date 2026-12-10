@@ -57,6 +57,8 @@ class SessionNotificationResync(
       scheduler.cancelAll()
       return
     }
+    // Asked before reading, so that a failed read still leaves the next refresh.
+    scheduler.scheduleRefresh()
     val now = clock.instant()
     val until = now.plus(SessionNotificationScheduler.HORIZON).plus(READ_MARGIN)
     val stored =
