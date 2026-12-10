@@ -22,7 +22,8 @@ internal data class CachedParticipantProfile(
  * @property profileRepositoryProvider Lazy provider for [ProfileRepository] lookups.
  * @property currentUserId Returns the signed-in user's ID, or null when signed out.
  * @property findSession Looks up the latest [GroupSession] snapshot for a given session ID.
- * @property onSheetChanged Called whenever the published [GroupSessionParticipantsSheet] changes.
+ * @property onSheetChanged Called whenever the published [GroupSessionParticipantsSheetState]
+ *   changes.
  * @property onProfilesUpdated Called when cached profile display data changes (e.g. host cards).
  */
 internal class ParticipantsSheetController(
@@ -30,7 +31,7 @@ internal class ParticipantsSheetController(
     private val profileRepositoryProvider: () -> ProfileRepository,
     private val currentUserId: () -> String?,
     private val findSession: (String) -> GroupSession?,
-    private val onSheetChanged: (GroupSessionParticipantsSheet?) -> Unit,
+    private val onSheetChanged: (GroupSessionParticipantsSheetState?) -> Unit,
     private val onProfilesUpdated: () -> Unit = {},
 ) {
   private var authGeneration = 0L
@@ -173,11 +174,10 @@ internal class ParticipantsSheetController(
       )
     }
     onSheetChanged(
-        GroupSessionParticipantsSheet(
+        GroupSessionParticipantsSheetState(
             sessionSubject = session.details.subject,
             participantCount = orderedIds.size,
             rows = rows,
-            isLoading = rows.size < orderedIds.size,
         )
     )
   }

@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot
 // Co-authored-by: Claude Code
 package com.android.sample.model.profile
@@ -29,10 +30,10 @@ class ProfileRepositoryFirestore(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val updateTimeoutMillis: Long = UPDATE_TIMEOUT_MILLIS,
 ) : ProfileRepository {
-  private val collection = firestore.collection("profiles")
+  private val collection = firestore.collection(PROFILES)
 
   /** Username reservations stored in `usernames/{lowercase username}` as `{uid}`. */
-  private val usernames by lazy { firestore.collection("usernames") }
+  private val usernames by lazy { firestore.collection(USERNAMES) }
 
   /**
    * Reads a profile document without creating one.
@@ -181,7 +182,7 @@ class ProfileRepositoryFirestore(
     }
     val profile = profileSnapshot.toUserProfile(userId)
     val reservationExists = reservationSnapshot.exists()
-    if (reservationExists && reservationSnapshot.getString("uid") != userId) {
+    if (reservationExists && reservationSnapshot.getString(RESERVATION_UID) != userId) {
       throw ProfileException(ProfileError.USERNAME_TAKEN)
     }
     val oldKey = profile.username.takeIf { it.isNotBlank() }?.let(UsernamePolicy::key)
@@ -189,9 +190,9 @@ class ProfileRepositoryFirestore(
       transaction.delete(usernames.document(oldKey))
     }
     if (!reservationExists) {
-      transaction.set(newReservation, mapOf("uid" to userId))
+      transaction.set(newReservation, mapOf(RESERVATION_UID to userId))
     }
-    transaction.update(profileDocument, "username", validName)
+    transaction.update(profileDocument, USERNAME, validName)
     return profile.copy(username = validName)
   }
 
@@ -297,6 +298,18 @@ class ProfileRepositoryFirestore(
   }
 
   private companion object {
+    /** Profile collection; this and the names below must match `firestore.rules`. */
+    const val PROFILES = "profiles"
+
+    /** Collection of username reservations. */
+    const val USERNAMES = "usernames"
+
+    /** Owner field of a username reservation. */
+    const val RESERVATION_UID = "uid"
+
+    /** Username field of a profile document. */
+    const val USERNAME = "username"
+
     /** Default [updateTimeoutMillis]: a bit above the ~8 s an offline transaction takes to fail. */
     const val UPDATE_TIMEOUT_MILLIS = 10_000L
   }

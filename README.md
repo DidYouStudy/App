@@ -1,9 +1,10 @@
 <!-- Co-authored-by: OpenAI Codex -->
+<!-- Co-authored-by: Claude Sonnet 5.5 -->
 # App description
 
 ## Building locally
 The app uses Firebase, and `app/google-services.json` is not committed. Download
-it from the Firebase console (Project settings → Your apps → `com.android.sample`)
+it from the Firebase console (Project settings → Your apps → `com.didyoustudy.app`)
 and place it in `app/` before building, otherwise the build fails at
 `processDebugGoogleServices`. CI writes it from the `GOOGLE_SERVICES_JSON`
 repository secret (the file, base64-encoded).
@@ -15,7 +16,7 @@ maintainer through the private team WhatsApp group:
 
 1. Save the shared V2 keystore as **`app/private-debug.keystore`**.
 2. Save the updated Firebase config as **`app/google-services.json`** (or download
-   it from Firebase Project settings → Your apps → `com.android.sample`).
+   it from Firebase Project settings → Your apps → `com.didyoustudy.app`).
 
 Both files are ignored by Git. The old tracked `app/debug.keystore` is removed by
 this change. Gradle explicitly uses `app/private-debug.keystore` for debug builds;
@@ -37,7 +38,7 @@ certificate. Teammates do not need to generate keys or register individual finge
 #### Maintainer setup
 
 1. Generate and back up one shared V2 key. Register its SHA-1/SHA-256 for
-   `com.android.sample` in Firebase Project settings. Keep old fingerprints until
+   `com.didyoustudy.app` in Firebase Project settings. Keep old fingerprints until
    teammates and CI confirm the new key works.
 2. Configure the GitHub Actions repository secrets `DEBUG_KEYSTORE_BASE64` (the
    Base64-encoded V2 keystore) and `GOOGLE_SERVICES_JSON` (the updated config,

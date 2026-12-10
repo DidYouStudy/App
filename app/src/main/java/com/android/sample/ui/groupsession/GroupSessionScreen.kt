@@ -1,4 +1,5 @@
 // Co-authored-by: Codex AI Agent
+// Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Copilot
 // Co-authored-by: Gemini

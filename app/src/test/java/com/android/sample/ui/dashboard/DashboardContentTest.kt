@@ -1,6 +1,7 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -50,6 +51,7 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.theme.labelRes
+import com.android.sample.ui.theme.pluralLabelRes
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -219,6 +221,121 @@ class DashboardContentTest {
         .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
         .assertDoesNotExist()
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertIsDisplayed()
+  }
+
+  /**
+   * Still shows the pause tracking button when an already-recording session becomes untracked
+   * (canRecord is false, isRecording is true).
+   */
+  @Test
+  fun showsPauseTrackingButtonWhenRecordingBecomesUntracked() {
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession("09:00", "10:30", "History", EventType.COURSE, isClickable = true),
+            ring = ring,
+            canRecord = false,
+            isRecording = true,
+        )
+
+    var pauseClicks = 0
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+          onPauseTracking = { pauseClicks++ },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals(1, pauseClicks)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+  }
+
+  /**
+   * Displays the event-type-specific untracked message (with plural event type name and preferences
+   * hint) when untrackedReason is EVENT_TYPE.
+   */
+  @Test
+  fun showsUntrackedEventTypeMessageForEachEventType() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val ring = createTestRing()
+    var eventType by mutableStateOf(EventType.COURSE)
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions =
+              listOf(
+                  CurrentSession(
+                      session =
+                          DashboardSession(
+                              "09:00",
+                              "10:30",
+                              "Algebra",
+                              eventType,
+                              isClickable = true,
+                          ),
+                      ring = ring,
+                      canRecord = false,
+                      untrackedReason = UntrackedReason.EVENT_TYPE,
+                  )
+              ),
+      )
+    }
+
+    EventType.entries.forEach { type ->
+      eventType = type
+      composeTestRule.waitForIdle()
+      val expected =
+          context.getString(
+              R.string.dashboard_untracked_event_type_helper,
+              context.getString(type.pluralLabelRes()),
+          )
+      composeTestRule
+          .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+          .assertIsDisplayed()
+          .assertTextEquals(expected)
+    }
+  }
+
+  /** Displays the untracked subject message when untrackedReason is SUBJECT. */
+  @Test
+  fun showsUntrackedSubjectMessageWhenReasonIsSubject() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val ring = createTestRing()
+    val session =
+        CurrentSession(
+            session =
+                DashboardSession(
+                    "09:00",
+                    "10:30",
+                    "History",
+                    EventType.STUDY_SESSION,
+                    isClickable = true,
+                ),
+            ring = ring,
+            canRecord = false,
+            untrackedReason = UntrackedReason.SUBJECT,
+        )
+
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          currentSessions = listOf(session),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_untracked_helper))
   }
 
   /** Renders task checklist section and forwards task toggle clicks. */

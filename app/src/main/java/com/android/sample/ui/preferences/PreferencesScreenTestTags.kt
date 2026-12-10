@@ -1,4 +1,6 @@
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.preferences
 
 object PreferencesScreenTestTags {
@@ -10,6 +12,16 @@ object PreferencesScreenTestTags {
   // Import course schedule
   const val IMPORT_SCHEDULE_LABEL = "importScheduleLabel"
   const val IMPORT_SCHEDULE_BUTTON = "importScheduleButton"
+
+  // Import schedule help
+  const val IMPORT_SCHEDULE_HELP_BUTTON = "importScheduleHelpButton"
+  const val IMPORT_HELP_DIALOG = "importHelpDialog"
+  const val IMPORT_HELP_ICON = "importHelpIcon"
+  const val IMPORT_HELP_STEPS = "importHelpSteps"
+  const val IMPORT_HELP_CONFIRM_BUTTON = "importHelpConfirmButton"
+
+  /** Test tag of the text of step [number] (1 to 5), without its number. */
+  fun importHelpStep(number: Int) = "importHelpStep_$number"
 
   // Add study locations
   const val STUDY_LOCATIONS_LABEL = "studyLocationsLabel"
@@ -68,6 +80,19 @@ object PreferencesScreenTestTags {
 
   /** Test tag of the card of the subject spelled [spelling]. */
   fun subjectCard(spelling: String) = "subjectCard_$spelling"
+
+  /** Test tag of the "Not tracked" label on the card of the subject spelled [spelling]. */
+  fun subjectNotTrackedLabel(spelling: String) = "subjectNotTracked_$spelling"
+
+  /** Test tag of the "Priority N of 5" label on the card of the subject spelled [spelling]. */
+  fun subjectPriorityLabel(spelling: String) = "subjectPriorityLabel_$spelling"
+
+  /** Test tag of the row of 1 to 5 priority buttons on the card of [spelling]. */
+  fun subjectPriorityRow(spelling: String) = "subjectPriorityRow_$spelling"
+
+  /** Test tag of the priority button for [priority] on the card of the subject [spelling]. */
+  fun subjectPriorityButton(spelling: String, priority: Int) =
+      "subjectPriorityButton_${spelling}_$priority"
 
   // tracked_event_types preferences
   const val TRACKED_EVENT_TYPES_LABEL = "trackedEventTypesLabel"

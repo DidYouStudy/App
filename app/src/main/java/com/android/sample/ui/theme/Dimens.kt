@@ -87,6 +87,8 @@ object Dimens {
   val preferencesWideButtonHeight = 56.dp
   val preferencesChoiceHeight = 40.dp
   val preferencesEventTypeChipWidth = 85.dp
+  /** Height of the preview showing content scrolled behind the disabled Save button. */
+  const val PREFERENCES_DISABLED_SAVE_PREVIEW_HEIGHT_DP = 640
   /** Maximum height of the preferred-locations dialog's scrollable content. */
   val preferredLocationsMaxHeight = 350.dp
 
