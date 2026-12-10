@@ -10,7 +10,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -31,6 +34,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -52,6 +57,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class FormContentHelperTests {
@@ -954,6 +960,165 @@ class FormContentHelperTests {
 
     composeTestRule.onNodeWithText("AAC 0 06").assertIsDisplayed().performClick()
     assertEquals("AAC 0 06", confirmedLocation)
+  }
+
+  /** Empty location searches show favorite rooms in their saved order. */
+  @Test
+  fun locationPickerDialogContentShowsFavoritesBeforeAnySearch() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var searchResults by mutableStateOf(emptyList<CampusLocation>())
+    val favorites = listOf("CO 01", "BC 03")
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = searchResults,
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = { searchResults = emptyList() },
+          onConfirm = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+        .assertTextEquals("Favorites")
+    val first =
+        composeTestRule.onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+    val second =
+        composeTestRule.onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+    first.assertIsDisplayed()
+    second.assertIsDisplayed()
+    assertTrue(
+        first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top
+    )
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertDoesNotExist()
+  }
+
+  /** Selecting a favorite reports its exact room name once. */
+  @Test
+  fun locationPickerDialogContentConfirmsTappedFavoriteOnce() {
+    var confirmedLocation = ""
+    var confirmCount = 0
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = listOf("CO 01", "BC 03"),
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {
+            confirmedLocation = it
+            confirmCount++
+          },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performClick()
+
+    assertEquals("BC 03", confirmedLocation)
+    assertEquals(1, confirmCount)
+  }
+
+  /** Empty favorites retain the existing empty-search prompt and no favorites label. */
+  @Test
+  fun locationPickerDialogContentWithoutFavoritesShowsExistingPrompt() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = emptyList(),
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_search_prompt))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+  }
+
+  /**
+   * Non-blank searches hide favorites, show results or show the no-results message, then restore
+   * favorites.
+   */
+  @Test
+  fun locationPickerDialogContentFiltersResultsAndRestoresFavoritesWhenCleared() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val favorites = listOf("CO 01", "BC 03")
+    val matchingResults = listOf(sampleLocation("CO 10"))
+    var searchResults by mutableStateOf(emptyList<CampusLocation>())
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = searchResults,
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = { query ->
+            searchResults = if (query == "CO") matchingResults else emptyList()
+          },
+          onConfirm = {},
+      )
+    }
+
+    val searchField = composeTestRule.onNode(hasSetTextAction())
+    searchField.performTextInput("CO")
+    composeTestRule.onNodeWithText("CO 10").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+        .assertDoesNotExist()
+
+    searchField.performTextClearance()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+
+    searchField.performTextInput("ZZZ")
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_empty_results))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertDoesNotExist()
+  }
+
+  /** The cancel action and the last favorite remain reachable on a short, large-font display. */
+  @Test
+  @Config(qualifiers = "w320dp-h480dp", fontScale = 2.0f)
+  fun locationPickerDialogContentKeepsCancelAndScrollsToFifthFavorite() {
+    val favorites = listOf("CO 01", "BC 03", "INM 011", "AAC 0 06", "BCH 2103")
+
+    composeTestRule.setContent {
+      LocationPickerDialogContent(
+          searchResults = emptyList(),
+          preferredLocations = favorites,
+          onDismiss = {},
+          onSearchQueryChange = {},
+          onConfirm = {},
+      )
+    }
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.onNodeWithText(context.getString(R.string.cancel)).assertIsDisplayed()
+    composeTestRule
+        .onNode(hasScrollToNodeAction())
+        .performScrollToNode(
+            hasTestTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
+        )
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BCH 2103")
+        .assertIsDisplayed()
   }
 
   @Test

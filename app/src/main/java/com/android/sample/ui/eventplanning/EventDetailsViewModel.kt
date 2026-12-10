@@ -19,6 +19,8 @@ import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.profile.DisplayProfileLookup
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
@@ -95,6 +97,8 @@ data class EventDetailsUiState(
  * @param groupSessionsRepository repository storing shared group sessions.
  * @param profileRepository source of member usernames and pictures for group sessions.
  * @param clock provider for current time and time zone.
+ * @param notificationScheduler cancels a deleted event's notifications; null uses the one of
+ *   [SessionNotificationSchedulerProvider] at each call.
  */
 class EventDetailsViewModel(
     private val authRepository: AuthRepository,
@@ -102,6 +106,7 @@ class EventDetailsViewModel(
     private val groupSessionsRepository: GroupSessionsRepository,
     private val profileRepository: ProfileRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(EventDetailsUiState())
@@ -244,6 +249,9 @@ class EventDetailsViewModel(
         eventsRepository
             .deleteEvent(ownerId, currentEvent.id)
             .onSuccess {
+              // Only personal events get here, and only they have notifications.
+              (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler())
+                  .cancelForEvent(currentEvent.id)
               _uiState.update {
                 it.copy(
                     event = null,
