@@ -11,16 +11,16 @@ import com.android.sample.model.settings.AppSettingsRepositoryProvider
 /** Sets up the session notifications when the app starts. */
 object SessionNotificationInstaller {
   /**
-   * Creates the notification channels and installs the alarm-based scheduler the ViewModels reach
+   * Creates the notification channel and installs the alarm-based scheduler the ViewModels reach
    * through [SessionNotificationSchedulerProvider].
    *
-   * Calling it again is harmless: the channels are created once, and a scheduler is installed only
+   * Calling it again is harmless: the channel is created once, and a scheduler is installed only
    * while there is none. A scheduler installed by someone else, such as a test, is kept.
    */
   @Synchronized
   fun install(context: Context) {
     val appContext = context.applicationContext
-    SessionNotificationChannel.createAll(appContext)
+    SessionNotificationChannel.create(appContext)
     if (SessionNotificationSchedulerProvider.getScheduler() !== NoOpSessionNotificationScheduler) {
       return
     }

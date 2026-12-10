@@ -20,19 +20,15 @@ import java.util.Date
  */
 object SessionNotificationContent {
   /**
-   * Builds the notification of [payload]'s reminder, to be posted on [channel].
+   * Builds the notification of [payload]'s reminder, to be posted on [SessionNotificationChannel].
    *
    * Tapping it opens the app, and it disappears once tapped. A text too long for one line, for
    * example because of a long subject, can be read in full by expanding the notification.
    */
-  fun build(
-      context: Context,
-      payload: SessionNotificationPayload,
-      channel: SessionNotificationChannel,
-  ): Notification {
+  fun build(context: Context, payload: SessionNotificationPayload): Notification {
     val message = text(context, payload)
     val builder =
-        NotificationCompat.Builder(context, channel.id)
+        NotificationCompat.Builder(context, SessionNotificationChannel.ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title(context, payload.notification.kind))
             .setContentText(message)

@@ -130,27 +130,6 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(payloads().all { it.eventId == "event-1" })
   }
 
-  /** With the reminders switched off nothing is scheduled. */
-  @Test
-  fun schedulesNothingWhenRemindersAreOff() {
-    settings.setNotificationsEnabled(false)
-
-    scheduler.scheduleForEvent(event(), preferences)
-
-    assertTrue(scheduled().isEmpty())
-  }
-
-  /** Switching the reminders off, then saving the event again, removes its alarms. */
-  @Test
-  fun removesTheAlarmsWhenRemindersAreSwitchedOff() {
-    scheduler.scheduleForEvent(event(), preferences)
-    settings.setNotificationsEnabled(false)
-
-    scheduler.scheduleForEvent(event(), preferences)
-
-    assertTrue(scheduled().isEmpty())
-  }
-
   /** Moving an event into the past removes the alarms it had, as nothing is left to show. */
   @Test
   fun removesTheAlarmsWhenTheEventMovedIntoThePast() {

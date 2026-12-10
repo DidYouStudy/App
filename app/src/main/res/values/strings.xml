@@ -202,9 +202,17 @@
     <string name="settings_reminder_lead_5_min">5 min</string>
     <string name="settings_reminder_lead_10_min">10 min</string>
     <string name="settings_reminder_lead_15_min">15 min</string>
-    <string name="settings_timer_feedback_title">Timer feedback</string>
-    <string name="settings_timer_sound">Timer sound</string>
-    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_notification_channel">Notification sound &amp; vibration</string>
+    <!-- Dialogs of the "Session reminders" switch: Android's settings turn notifications on or off. -->
+    <string name="settings_reminders_open_title">Notifications are off</string>
+    <string name="settings_reminders_open_message">To get session reminders, allow notifications for this app in Android settings.</string>
+    <string name="settings_reminders_open_confirm">Open notification settings</string>
+    <string name="settings_reminders_channel_title">Session reminders are off</string>
+    <string name="settings_reminders_channel_message">Switch on “Session reminders” in Android settings to get them. You can also choose their sound and vibration there.</string>
+    <string name="settings_reminders_channel_confirm">Open Session reminders settings</string>
+    <string name="settings_reminders_off_title">Turn off reminders</string>
+    <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
+    <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->
@@ -469,13 +477,9 @@
     <string name="event_type_exam_plural">Exams</string>
     <string name="event_type_other_plural">Other events</string>
     <!-- Session notifications (start, breaks, planned end) -->
-    <!-- The four channels differ only in sound and vibration; the app picks one from the
-         "Timer sound" and "Timer vibration" settings. The names show in the system settings. -->
+    <!-- The name and description of the channel show in the system settings. -->
     <string name="notification_channel_name">Session reminders</string>
-    <string name="notification_channel_name_sound">Session reminders (sound only)</string>
-    <string name="notification_channel_name_vibration">Session reminders (vibration only)</string>
-    <string name="notification_channel_name_silent">Session reminders (silent)</string>
-    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end. The app uses the channel that matches your Timer sound and Timer vibration settings.</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end.</string>
     <string name="notification_title_start_soon">Starting soon</string>
     <string name="notification_title_break_start">Break time!</string>
     <string name="notification_title_break_end">Time to focus!</string>

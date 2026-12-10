@@ -15,16 +15,17 @@ import java.time.Duration
 /**
  * A [SessionNotificationScheduler] that delivers the notifications with the Android alarm service.
  *
- * What is due and when comes from [SessionNotificationCalculator], and the user's reminder settings
- * decide whether and how early. Each notification gets its own alarm (see
+ * What is due and when comes from [SessionNotificationCalculator], and the user's reminder lead
+ * time decides how early. It does not look at what the device allows: that is checked when an alarm
+ * goes off, by the receiver. Each notification gets its own alarm (see
  * [SessionNotificationAlarms]), and how many an event has is saved on the device, so that they can
  * all be cancelled later, even after the app was restarted. Scheduling and cancelling run while an
  * event is being saved or deleted, so neither ever throws: a failure is logged and the save goes
  * on.
  *
  * @param context any context; the application context is kept.
- * @param settings the device settings: whether reminders are on, and how long before a session
- *   starts the reminder is due. Read at each call, so a change applies to the next event saved.
+ * @param settings the device settings: how long before a session starts the reminder is due. Read
+ *   at each call, so a change applies to the next event saved.
  * @param receiverClass the receiver that shows a notification when an alarm goes off.
  * @param clock the clock deciding which notifications are already in the past.
  */
@@ -42,13 +43,12 @@ class AlarmSessionNotificationScheduler(
 
   /**
    * Replaces the alarms of [event] with one for each reminder still to show. None is set when
-   * reminders are off or nothing is left to show.
+   * nothing is left to show.
    */
   override fun scheduleForEvent(event: PersonalEvent, preferences: UserPreferences) {
     try {
       cancelAlarms(event.id)
       val current = settings.settings.value
-      if (!current.notificationsEnabled) return
       val notifications =
           SessionNotificationCalculator.compute(
               event,

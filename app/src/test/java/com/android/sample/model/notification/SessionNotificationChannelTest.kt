@@ -2,91 +2,83 @@
 package com.android.sample.model.notification
 
 import android.app.Application
+import android.provider.Settings
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Tests the four notification channels of the session reminders, on a Robolectric system. */
+/** Tests the notification channel of the session reminders, on a Robolectric system. */
 @RunWith(RobolectricTestRunner::class)
 class SessionNotificationChannelTest {
   private val context = ApplicationProvider.getApplicationContext<Application>()
   private val manager = NotificationManagerCompat.from(context)
 
-  /** Every combination of the two settings maps to its own channel, with no gap or overlap. */
+  /** The channel has the app's name and description, and high importance so it shows over apps. */
   @Test
-  fun forFeedbackPicksTheChannelMatchingBothSettings() {
+  fun createMakesTheChannelWithHighImportance() {
+    SessionNotificationChannel.create(context)
+
+    val created = manager.getNotificationChannelCompat(SessionNotificationChannel.ID)
+    assertNotNull(created)
+    assertEquals(NotificationManagerCompat.IMPORTANCE_HIGH, created!!.importance)
+    assertEquals(context.getString(R.string.notification_channel_name), created.name.toString())
     assertEquals(
-        SessionNotificationChannel.SOUND_AND_VIBRATION,
-        SessionNotificationChannel.forFeedback(sound = true, vibration = true),
-    )
-    assertEquals(
-        SessionNotificationChannel.SOUND_ONLY,
-        SessionNotificationChannel.forFeedback(sound = true, vibration = false),
-    )
-    assertEquals(
-        SessionNotificationChannel.VIBRATION_ONLY,
-        SessionNotificationChannel.forFeedback(sound = false, vibration = true),
-    )
-    assertEquals(
-        SessionNotificationChannel.SILENT,
-        SessionNotificationChannel.forFeedback(sound = false, vibration = false),
+        context.getString(R.string.notification_channel_description),
+        created.description,
     )
   }
 
-  /** The channel IDs are what the system stores the user's choices under, so they must differ. */
+  /** The app sets no sound of its own: the channel keeps Android's default one. */
   @Test
-  fun channelIdsAreUnique() {
-    val ids = SessionNotificationChannel.entries.map { it.id }
-    assertEquals(ids.size, ids.toSet().size)
-  }
+  fun createKeepsTheDefaultSound() {
+    SessionNotificationChannel.create(context)
 
-  @Test
-  fun createAllCreatesEveryChannelWithHighImportance() {
-    SessionNotificationChannel.createAll(context)
-
-    for (channel in SessionNotificationChannel.entries) {
-      val created = manager.getNotificationChannelCompat(channel.id)
-      assertNotNull(channel.id, created)
-      assertEquals(channel.id, NotificationManagerCompat.IMPORTANCE_HIGH, created!!.importance)
-      assertEquals(channel.id, context.getString(channel.nameRes), created.name.toString())
-      assertEquals(
-          channel.id,
-          context.getString(R.string.notification_channel_description),
-          created.description,
-      )
-    }
-  }
-
-  /** The system, not the app, plays the sound and vibrates, so the channel must say which. */
-  @Test
-  fun channelsCarryTheirSoundAndVibration() {
-    SessionNotificationChannel.createAll(context)
-
-    for (channel in SessionNotificationChannel.entries) {
-      val created = manager.getNotificationChannelCompat(channel.id)!!
-      assertEquals(channel.id, channel.vibration, created.shouldVibrate())
-      if (channel.sound) {
-        assertNotNull(channel.id, created.sound)
-      } else {
-        assertNull(channel.id, created.sound)
-      }
-    }
+    val created = manager.getNotificationChannelCompat(SessionNotificationChannel.ID)!!
+    assertEquals(Settings.System.DEFAULT_NOTIFICATION_URI, created.sound)
   }
 
   /** Called on every app start and before every post, so a second call must change nothing. */
   @Test
-  fun createAllTwiceKeepsFourChannels() {
-    SessionNotificationChannel.createAll(context)
-    SessionNotificationChannel.createAll(context)
+  fun createTwiceKeepsOneChannel() {
+    SessionNotificationChannel.create(context)
+    SessionNotificationChannel.create(context)
 
-    val ours = SessionNotificationChannel.entries.map { it.id }.toSet()
-    val created = manager.notificationChannelsCompat.map { it.id }.filter { it in ours }
-    assertEquals(4, created.size)
+    val ours = manager.notificationChannelsCompat.filter { it.id == SessionNotificationChannel.ID }
+    assertEquals(1, ours.size)
+  }
+
+  /**
+   * On a device updated from a build with four channels, one per sound and vibration setting, only
+   * the reminders channel is left; it keeps the ID of the former "sound and vibration" one.
+   */
+  @Test
+  fun createDeletesTheChannelsOfEarlierBuilds() {
+    val earlierIds =
+        listOf(
+            SessionNotificationChannel.ID,
+            "session_reminders_sound",
+            "session_reminders_vibration",
+            "session_reminders_silent",
+        )
+    earlierIds.forEach { id ->
+      manager.createNotificationChannel(
+          NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
+              .setName(id)
+              .build()
+      )
+    }
+
+    SessionNotificationChannel.create(context)
+
+    assertEquals(
+        listOf(SessionNotificationChannel.ID),
+        manager.notificationChannelsCompat.map { it.id },
+    )
   }
 }

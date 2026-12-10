@@ -192,36 +192,26 @@ class SessionNotificationContentTest {
   @Test
   fun builtNotificationShowsTitleAndText() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.BREAK_END),
-            SessionNotificationChannel.SILENT,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.BREAK_END))
 
     assertEquals("Time to focus!", titleOf(notification))
     assertEquals("The break is over. Back to Algebra.", textOf(notification))
   }
 
-  /** The notification is posted on the channel it was built for. */
+  /** The notification is posted on the session reminders channel. */
   @Test
-  fun builtNotificationUsesTheGivenChannel() {
-    for (channel in SessionNotificationChannel.entries) {
-      val notification =
-          SessionNotificationContent.build(context, payload(NotificationKind.START_SOON), channel)
+  fun builtNotificationUsesTheSessionRemindersChannel() {
+    val notification =
+        SessionNotificationContent.build(context, payload(NotificationKind.START_SOON))
 
-      assertEquals(channel.id, notification.channelId)
-    }
+    assertEquals(SessionNotificationChannel.ID, notification.channelId)
   }
 
   /** Tapping the notification removes it. */
   @Test
   fun builtNotificationCancelsItselfWhenTapped() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.START_SOON),
-            SessionNotificationChannel.SOUND_AND_VIBRATION,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.START_SOON))
 
     assertTrue(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
   }
@@ -230,11 +220,7 @@ class SessionNotificationContentTest {
   @Test
   fun builtNotificationUsesTheNotificationIcon() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.START_SOON),
-            SessionNotificationChannel.SOUND_AND_VIBRATION,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.START_SOON))
 
     assertEquals(R.drawable.ic_notification, notification.smallIcon.resId)
   }
@@ -244,8 +230,7 @@ class SessionNotificationContentTest {
   fun builtNotificationIsAReminderWithItsTime() {
     val payload = payload(NotificationKind.START_SOON)
 
-    val notification =
-        SessionNotificationContent.build(context, payload, SessionNotificationChannel.SILENT)
+    val notification = SessionNotificationContent.build(context, payload)
 
     assertEquals(Notification.CATEGORY_REMINDER, notification.category)
     assertEquals(payload.notification.at.toEpochMilli(), notification.`when`)
@@ -256,11 +241,7 @@ class SessionNotificationContentTest {
   @Test
   fun builtNotificationOpensTheApp() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.START_SOON),
-            SessionNotificationChannel.SILENT,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.START_SOON))
 
     val launch = shadowOf(notification.contentIntent).savedIntent
     assertEquals(MainActivity::class.java.name, launch.component?.className)
@@ -270,11 +251,7 @@ class SessionNotificationContentTest {
   @Test
   fun tappingReusesTheOpenApp() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.START_SOON),
-            SessionNotificationChannel.SILENT,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.START_SOON))
 
     val flags = shadowOf(notification.contentIntent).savedIntent.flags
     val expected = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -285,11 +262,7 @@ class SessionNotificationContentTest {
   @Test
   fun builtNotificationShowsTheWholeTextWhenExpanded() {
     val notification =
-        SessionNotificationContent.build(
-            context,
-            payload(NotificationKind.BREAK_END),
-            SessionNotificationChannel.SILENT,
-        )
+        SessionNotificationContent.build(context, payload(NotificationKind.BREAK_END))
 
     assertEquals(
         "The break is over. Back to Algebra.",
@@ -308,11 +281,7 @@ class SessionNotificationContentTest {
         }
 
     val notification =
-        SessionNotificationContent.build(
-            unknownPackage,
-            payload(NotificationKind.START_SOON),
-            SessionNotificationChannel.SILENT,
-        )
+        SessionNotificationContent.build(unknownPackage, payload(NotificationKind.START_SOON))
 
     assertNull(notification.contentIntent)
   }
