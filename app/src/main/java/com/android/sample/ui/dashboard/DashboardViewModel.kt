@@ -19,6 +19,8 @@ import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
@@ -173,6 +175,8 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
+ * @property notificationScheduler cancels an ended event's notifications; null uses the one of
+ *   [SessionNotificationSchedulerProvider] at each call.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -183,6 +187,7 @@ class DashboardViewModel(
     trackedSubjectRepository: TrackedSubjectRepository? = null,
     studyLogRepository: StudyLogRepository? = null,
     eventsRepository: EventsRepository? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
   private val trackedSubjectRepository: TrackedSubjectRepository =
       trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository()
@@ -338,6 +343,12 @@ class DashboardViewModel(
         eventsRepository.saveEvent(
             event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
         )
+    if (saveResult.isSuccess) {
+      // The event is over, so its notifications are no longer needed.
+      (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()).cancelForEvent(
+          event.id
+      )
+    }
     return saveResult.isSuccess
   }
 

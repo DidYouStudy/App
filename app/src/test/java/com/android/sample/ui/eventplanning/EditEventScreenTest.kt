@@ -33,6 +33,8 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -76,6 +78,7 @@ class EditEventScreenTest {
   private val eventsRepository: EventsRepository = mock()
   private val campusLocationRepository: CampusLocationRepository = mock()
   private val groupSessionsRepository: GroupSessionsRepository = mock()
+  private val preferencesRepository: PreferencesRepository = mock()
   private val clock = Clock.fixed(Instant.parse("2026-10-27T12:00:00Z"), ZoneId.of("Europe/Berlin"))
   private val storedEvent =
       PersonalEvent(
@@ -109,6 +112,15 @@ class EditEventScreenTest {
       whenever(eventsRepository.deleteEvent("user-1", storedEvent.id))
           .thenReturn(Result.success(Unit))
       whenever(campusLocationRepository.search(any())).thenReturn(Result.success(emptyList()))
+      whenever(preferencesRepository.getPreferences(any()))
+          .thenReturn(
+              Result.success(
+                  UserPreferences(
+                      userId = "user-1",
+                      preferredLocations = listOf("CO 01", "BC 03"),
+                  )
+              )
+          )
     }
   }
 
@@ -123,6 +135,7 @@ class EditEventScreenTest {
           InMemoryTrackedSubjectRepository().apply {
             runBlocking { saveDecisions("user-1", mapOf("Operating Systems" to false)) }
           },
+      prefsRepo: PreferencesRepository = preferencesRepository,
   ): EventPlanningViewModel {
     val viewModel =
         EventPlanningViewModel(
@@ -131,6 +144,7 @@ class EditEventScreenTest {
             campusLocationRepository = campusLocationRepository,
             groupSessionsRepository = groupSessionsRepository,
             clock = clock,
+            preferencesRepository = prefsRepo,
             trackedSubjectRepository = trackedSubjectRepository,
         )
     testDispatcher.scheduler.advanceUntilIdle()
@@ -423,6 +437,65 @@ class EditEventScreenTest {
     composeTestRule.onNodeWithText("BC 01").performClick()
 
     assertEquals("BC 01", viewModel.uiState.value.location)
+  }
+
+  /** The edit screen displays saved favorite locations when its picker is opened. */
+  @Test
+  fun editScreenShowsFavoriteLocationsInPicker() {
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performScrollTo().performClick()
+    finishPendingComposeAndViewModelWork()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "CO 01")
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .assertIsDisplayed()
+  }
+
+  /** The edit screen applies a saved favorite location and closes its picker. */
+  @Test
+  fun editScreenSelectingFavoriteLocationClosesPickerAndFillsLocation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performScrollTo().performClick()
+    finishPendingComposeAndViewModelWork()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performScrollTo()
+        .performClick()
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_dialog_title))
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("BC 03")
   }
 
   @Test
