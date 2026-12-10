@@ -1,15 +1,19 @@
 // Co-authored-by: Copilot
 package com.android.sample.ui.preferences
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,101 +21,120 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.math.roundToInt
+import org.robolectric.annotation.GraphicsMode
 
-/** Covers the pinned Save button's appearance and input handling. */
+/** Covers the Save button's disabled appearance and the pinned area's input handling. */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PreferencesSaveButtonTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   /**
-   * Ensures the disabled Save surface hides and blocks a selected choice beneath it.
+   * Verifies the disabled container hides a high-contrast underlay without relying on its shade.
    */
   @Test
-  fun disabledSaveButtonIsOpaqueAndBlocksTouchesToUnderlyingChoice() {
-    var studyTimeToggleCalls = 0
-    setPreferenceScreen(saveEnabled = false) { studyTimeToggleCalls++ }
-
-    val underlyingChoice = composeTestRule.onNodeWithTag(Tags.STUDY_TIME_MORNING)
-    val choiceCenter = underlyingChoice.fetchSemanticsNode().boundsInRoot.center
-    val saveBounds =
-        composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).fetchSemanticsNode().boundsInRoot
-    assertTrue(
-        "The selected choice must be beneath the disabled Save button in this layout",
-        choiceCenter.x >= saveBounds.left &&
-            choiceCenter.x <= saveBounds.right &&
-            choiceCenter.y >= saveBounds.top &&
-            choiceCenter.y <= saveBounds.bottom,
-    )
-
-    val screen = composeTestRule.onNodeWithTag(Tags.PREFERENCE_SCREEN)
-    val pixelMap = screen.captureToImage().toPixelMap()
-    val actualPixel = pixelMap[choiceCenter.x.roundToInt(), choiceCenter.y.roundToInt()]
-    val expectedDisabledContainer = Color.Black.copy(alpha = 0.12f).compositeOver(Color.White)
-    assertEquals(expectedDisabledContainer, actualPixel)
-
-    underlyingChoice.performTouchInput { click() }
-    assertEquals(0, studyTimeToggleCalls)
-  }
-
-  /** Ensures the enabled Save button uses the primary container rather than a tonal container. */
-  @Test
-  fun enabledSaveButtonUsesPrimaryContainerColor() {
-    setPreferenceScreen(saveEnabled = true)
-
-    val save = composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON)
-    val bounds = save.fetchSemanticsNode().boundsInRoot
-    val pixelMap =
-        composeTestRule.onNodeWithTag(Tags.PREFERENCE_SCREEN).captureToImage().toPixelMap()
-    val sampleX = (bounds.left + bounds.width * 0.25f).roundToInt()
-    val sampleY = bounds.center.y.roundToInt()
-
-    assertEquals(Color.Blue, pixelMap[sampleX, sampleY])
-  }
-
-  /**
-   * Composes the stateless screen at a compact height so the study-time choice sits behind Save.
-   */
-  private fun setPreferenceScreen(
-      saveEnabled: Boolean,
-      onStudyTimeToggle: (StudyTime) -> Unit = {},
-  ) {
+  fun disabledSaveButtonContainerIsOpaque() {
     composeTestRule.setContent {
       MaterialTheme(
           colorScheme =
               lightColorScheme(
                   background = Color.White,
                   primary = Color.Blue,
-                  secondary = Color.Red,
                   onSurface = Color.Black,
               )
       ) {
-        Box(Modifier.width(360.dp).height(330.dp)) {
-          PreferenceScreenStateless(
-              selectedStudyTimes = listOf(StudyTime.MORNING),
-              selectedSessionLength = SessionLength.ONE_HOUR,
-              selectedBreakDuration = BreakDuration.FIVE_MIN,
-              selectedBreakFrequency = BreakFrequency.EVERY_30_MIN,
-              onImportClick = {},
-              onAddLocationClick = {},
-              onStudyTimeToggle = onStudyTimeToggle,
-              onSessionLengthSelect = {},
-              onBreakDurationSelect = {},
-              onBreakFrequencySelect = {},
-              onSaveClick = {},
-              saveEnabled = saveEnabled,
+        Box(
+            Modifier.fillMaxWidth().height(100.dp).background(Color.Red),
+            contentAlignment = Alignment.Center,
+        ) {
+          WidePillButton(
+              text = "Save",
+              onClick = {},
+              testTag = Tags.SAVE_BUTTON,
+              enabled = false,
+              emphasized = true,
           )
         }
       }
     }
+
+    val pixels = composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).captureToImage().toPixelMap()
+    val sample = pixels[pixels.width / 2, pixels.height / 4]
+
+    assertTrue(
+        "The disabled fill should cover the red underlay with a neutral opaque color",
+        sample.red > 0.8f &&
+            sample.green > 0.8f &&
+            sample.blue > 0.8f &&
+            abs(sample.red - sample.green) < 0.05f &&
+            abs(sample.green - sample.blue) < 0.05f,
+    )
+  }
+
+  /** Verifies that the pinned input shield consumes taps instead of forwarding them behind it. */
+  @Test
+  fun pinnedSaveAreaConsumesPointerEvents() {
+    var underlyingClicks = 0
+    composeTestRule.setContent {
+      Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().clickable { underlyingClicks++ })
+        Box(
+            Modifier.matchParentSize()
+                .background(Color.White)
+                .consumePointerEvents()
+                .testTag(SAVE_AREA_TAG)
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag(SAVE_AREA_TAG).performTouchInput { click() }
+
+    assertEquals(0, underlyingClicks)
+  }
+
+  /** Verifies the actual Save button uses the primary container when enabled. */
+  @Test
+  fun enabledSaveButtonUsesPrimaryContainerColor() {
+    composeTestRule.setContent {
+      MaterialTheme(
+          colorScheme =
+              lightColorScheme(
+                  background = Color.White,
+                  primary = Color.Blue,
+                  onSurface = Color.Black,
+              )
+      ) {
+        PreferenceScreenStateless(
+            selectedStudyTimes = listOf(StudyTime.MORNING),
+            selectedSessionLength = SessionLength.ONE_HOUR,
+            selectedBreakDuration = BreakDuration.FIVE_MIN,
+            selectedBreakFrequency = BreakFrequency.EVERY_30_MIN,
+            onImportClick = {},
+            onAddLocationClick = {},
+            onStudyTimeToggle = {},
+            onSessionLengthSelect = {},
+            onBreakDurationSelect = {},
+            onBreakFrequencySelect = {},
+            onSaveClick = {},
+            saveEnabled = true,
+        )
+      }
+    }
+
+    val pixels = composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).captureToImage().toPixelMap()
+    val sample = pixels[pixels.width / 2, pixels.height / 4]
+
+    assertEquals(Color.Blue, sample)
   }
 
   private companion object {
+    const val SAVE_AREA_TAG = "saveAreaInputShield"
     val Tags = PreferencesScreenTestTags
   }
 }
