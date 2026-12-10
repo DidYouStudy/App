@@ -6,6 +6,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: OpenAI Codex
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.theme
 
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,13 @@ object Dimens {
   val profileButtonIconSize = 28.dp
   val cornerExtraSmall = 4.dp
   val iconSizeMedium = 20.dp
+
+  // Subject statistics detail screen
+  /** Width of one session focus ring with its labels. */
+  val subjectStatsSessionRingSize = 52.dp
+  val subjectStatsSessionRingStroke = 5.5.dp
+  val subjectStatsCardCorner = 16.dp
+  val subjectStatsCardBorder = 1.dp
 
   // Settings screen
   val settingsHorizontalPadding = 7.dp
