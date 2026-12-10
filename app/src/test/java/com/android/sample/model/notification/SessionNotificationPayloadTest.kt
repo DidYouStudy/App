@@ -119,6 +119,15 @@ class SessionNotificationPayloadTest {
     assertEquals(ids.size, datas.toSet().size)
   }
 
+  /** A notification exactly at the late limit is still on time; a millisecond more is too late. */
+  @Test
+  fun isTooLateOnlyPastTheLateLimit() {
+    val limit = notification.at.plus(SessionNotificationPayload.LATE_LIMIT)
+
+    assertFalse(payload().isTooLateAt(limit))
+    assertTrue(payload().isTooLateAt(limit.plusMillis(1)))
+  }
+
   /** An intent that is not ours, with no extras, is ignored instead of crashing the receiver. */
   @Test
   fun intentWithoutExtrasIsIgnored() {

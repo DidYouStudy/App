@@ -11,6 +11,7 @@ import com.android.sample.model.preferences.UserPreferences
 import java.time.Clock
 import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -44,7 +45,7 @@ class SessionNotificationResync(
   suspend fun resync() {
     try {
       lock.withLock {
-        withTimeoutOrNull(TIMEOUT_MILLIS) { rebuild() }
+        withTimeoutOrNull(TIMEOUT_MILLIS.milliseconds) { rebuild() }
             ?: Log.w(TAG, "The resync timed out; the scheduled notifications are kept")
       }
     } catch (exception: CancellationException) {

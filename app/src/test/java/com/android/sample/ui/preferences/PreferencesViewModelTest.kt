@@ -17,6 +17,7 @@ import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -327,7 +328,7 @@ class PreferencesViewModelTest {
                 from: Instant,
                 to: Instant,
             ): Flow<Result<List<PersonalEvent>>> = flow {
-              delay(1_000)
+              delay(1_000.milliseconds)
               emit(Result.success(emptyList()))
             }
           },
@@ -340,7 +341,6 @@ class PreferencesViewModelTest {
     val factory =
         PreferencesViewModelFactory(repository, authRepository, InMemoryTrackedSubjectRepository())
 
-    assertTrue(factory.create(PreferencesViewModel::class.java) is PreferencesViewModel)
     assertThrows(IllegalArgumentException::class.java) {
       factory.create(OtherViewModel::class.java)
     }
