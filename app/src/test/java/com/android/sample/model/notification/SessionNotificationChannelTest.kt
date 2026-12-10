@@ -3,6 +3,7 @@ package com.android.sample.model.notification
 
 import android.app.Application
 import android.provider.Settings
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
@@ -50,5 +51,34 @@ class SessionNotificationChannelTest {
 
     val ours = manager.notificationChannelsCompat.filter { it.id == SessionNotificationChannel.ID }
     assertEquals(1, ours.size)
+  }
+
+  /**
+   * On a device updated from a build with four channels, one per sound and vibration setting, only
+   * the reminders channel is left; it keeps the ID of the former "sound and vibration" one.
+   */
+  @Test
+  fun createDeletesTheChannelsOfEarlierBuilds() {
+    val earlierIds =
+        listOf(
+            SessionNotificationChannel.ID,
+            "session_reminders_sound",
+            "session_reminders_vibration",
+            "session_reminders_silent",
+        )
+    earlierIds.forEach { id ->
+      manager.createNotificationChannel(
+          NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
+              .setName(id)
+              .build()
+      )
+    }
+
+    SessionNotificationChannel.create(context)
+
+    assertEquals(
+        listOf(SessionNotificationChannel.ID),
+        manager.notificationChannelsCompat.map { it.id },
+    )
   }
 }

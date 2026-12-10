@@ -18,15 +18,27 @@ object SessionNotificationChannel {
   const val ID = "session_reminders"
 
   /**
-   * Creates the channel. Creating a channel that already exists changes nothing, so it is safe to
-   * call this on every app start, and before posting a notification.
+   * Channels of earlier builds, one per combination of the app's former sound and vibration
+   * settings. The fourth one, with sound and vibration, had the ID [ID] and is kept as this
+   * channel.
+   */
+  private val OLD_IDS =
+      listOf("session_reminders_sound", "session_reminders_vibration", "session_reminders_silent")
+
+  /**
+   * Creates the channel, and deletes the channels of earlier builds, which would otherwise stay
+   * listed, unused, in the app's notification settings. Creating a channel that already exists and
+   * deleting one that does not both change nothing, so it is safe to call this on every app start,
+   * and before posting a notification.
    */
   fun create(context: Context) {
+    val manager = NotificationManagerCompat.from(context)
+    OLD_IDS.forEach(manager::deleteNotificationChannel)
     val channel =
         NotificationChannelCompat.Builder(ID, NotificationManagerCompat.IMPORTANCE_HIGH)
             .setName(context.getString(R.string.notification_channel_name))
             .setDescription(context.getString(R.string.notification_channel_description))
             .build()
-    NotificationManagerCompat.from(context).createNotificationChannel(channel)
+    manager.createNotificationChannel(channel)
   }
 }
