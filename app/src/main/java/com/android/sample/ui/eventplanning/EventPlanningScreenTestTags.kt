@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.eventplanning
 
