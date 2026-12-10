@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -116,6 +117,7 @@ enum class EventKind {
  *   suggestions.
  * @property locationSearchResults campus locations currently matching the location picker's search
  *   text.
+ * @property preferredLocations the signed-in user's saved favorite locations.
  * @property isEditing whether the form was filled from an existing event by
  *   [EventPlanningViewModel.loadEvent].
  * @property isLoading whether an existing event is being loaded into the form.
@@ -145,6 +147,7 @@ data class EventPlanningUiState(
     val tasks: List<EventTask> = emptyList(),
     val recommendedSubjects: List<String> = emptyList(),
     val locationSearchResults: List<CampusLocation> = emptyList(),
+    val preferredLocations: List<String> = emptyList(),
     val isEditing: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -276,15 +279,17 @@ class EventPlanningViewModel(
     viewModelScope.launch {
       try {
         authRepository.currentUser
+            .distinctUntilChangedBy { it?.uid }
             .onEach { user ->
               currentUserId = user?.uid
+              val preferences = user?.let {
+                preferencesRepository.getPreferences(it.uid).getOrNull()
+              }
               sessionLengthMinutes =
-                  if (user == null) {
-                    PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  } else {
-                    preferencesRepository.getPreferences(user.uid).getOrNull()?.sessionLengthMinutes
-                        ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  }
+                  preferences?.sessionLengthMinutes ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
+              _uiState.update {
+                it.copy(preferredLocations = preferences?.preferredLocations.orEmpty())
+              }
             }
             .flatMapLatest { user ->
               if (user == null) {
@@ -501,6 +506,7 @@ class EventPlanningViewModel(
           eventKind = kind,
           isLoading = true,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }
@@ -613,6 +619,7 @@ class EventPlanningViewModel(
                 EventPlanningUiState(
                     eventKind = it.eventKind,
                     recommendedSubjects = it.recommendedSubjects,
+                    preferredLocations = it.preferredLocations,
                     isOffline = it.isOffline,
                     isEventDeleted = true,
                 )
@@ -740,6 +747,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
           isEventAdded = !isEditing,
           isEventEdited = isEditing,
@@ -755,6 +763,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = kind ?: it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }

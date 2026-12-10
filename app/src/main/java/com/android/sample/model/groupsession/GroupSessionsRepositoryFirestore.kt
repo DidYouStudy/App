@@ -1,3 +1,4 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: GitHub Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
@@ -32,7 +33,10 @@ class GroupSessionsRepositoryFirestore(
   override fun observeSessions(endingAfter: Instant): Flow<Result<List<GroupSession>>> =
       observe { emit ->
         sessions()
-            .whereGreaterThan("endsAt", EventFirestoreMapper.timestamp(endingAfter))
+            .whereGreaterThan(
+                EventFirestoreMapper.ENDS_AT,
+                EventFirestoreMapper.timestamp(endingAfter),
+            )
             .addSnapshotListener { snapshot, error ->
               emit(
                   capture {
@@ -282,6 +286,14 @@ class GroupSessionsRepositoryFirestore(
       }
 
   private companion object {
-    val EDITABLE_FIELDS = setOf("type", "subject", "startsAt", "endsAt", "location", "description")
+    val EDITABLE_FIELDS =
+        setOf(
+            "type",
+            "subject",
+            EventFirestoreMapper.STARTS_AT,
+            EventFirestoreMapper.ENDS_AT,
+            "location",
+            "description",
+        )
   }
 }

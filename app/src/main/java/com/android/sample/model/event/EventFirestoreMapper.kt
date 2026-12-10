@@ -9,6 +9,12 @@ import java.time.temporal.ChronoUnit
 
 /** Explicit wire format; missing optional values default, malformed values fail the whole read. */
 internal object EventFirestoreMapper {
+  /** Start timestamp field shared by both event kinds. Keep it aligned with Firestore rules. */
+  const val STARTS_AT = "startsAt"
+
+  /** End timestamp field shared by both event kinds. Keep it aligned with Firestore rules. */
+  const val ENDS_AT = "endsAt"
+
   /** Serializes caller-supplied UTC timestamps at Firestore microsecond precision. */
   fun encode(event: PersonalEvent): Map<String, Any?> =
       with(event) {
@@ -59,8 +65,8 @@ internal object EventFirestoreMapper {
         mapOf(
             "type" to type.name,
             "subject" to subject,
-            "startsAt" to timestamp(startsAt),
-            "endsAt" to timestamp(endsAt),
+            STARTS_AT to timestamp(startsAt),
+            ENDS_AT to timestamp(endsAt),
             "location" to location,
             "description" to description,
         )
@@ -71,8 +77,8 @@ internal object EventFirestoreMapper {
       EventDetails(
           type = EventType.valueOf(data["type"] as String),
           subject = data.optionalString("subject"),
-          startsAt = instant(data["startsAt"]),
-          endsAt = instant(data["endsAt"]),
+          startsAt = instant(data[STARTS_AT]),
+          endsAt = instant(data[ENDS_AT]),
           location = data.optionalString("location"),
           description = data.optionalString("description"),
       )
