@@ -13,14 +13,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
-import com.android.sample.ui.sharedComponents.segmentShape as sharedSegmentShape
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 
@@ -88,9 +86,7 @@ internal fun WidePillButton(
   val defaultColors =
       if (emphasized) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
   val opaqueDisabledContainer = defaultColors.disabledContainerColor.compositeOver(background)
-  val colors =
-      if (emphasized) ButtonDefaults.buttonColors(disabledContainerColor = opaqueDisabledContainer)
-      else ButtonDefaults.filledTonalButtonColors(disabledContainerColor = opaqueDisabledContainer)
+  val colors = defaultColors.copy(disabledContainerColor = opaqueDisabledContainer)
   FilledTonalButton(
       onClick = onClick,
       enabled = enabled,
@@ -148,18 +144,6 @@ internal fun <T : PreferenceOption> SingleChoiceRow(
         role = Role.RadioButton,
         modifier = modifier,
     )
-
-/**
- * Returns the shape for an option segment based on its position and selection state.
- *
- * @param index Zero-based position of the segment in the row.
- * @param count Number of segments in the row.
- * @param selected Whether the segment is selected.
- * @return A circular shape for selected segments, or a shape with rounded outer corners otherwise.
- */
-@Composable
-internal fun segmentShape(index: Int, count: Int, selected: Boolean): Shape =
-    sharedSegmentShape(index, count, selected)
 
 /**
  * Displays selectable options with selection semantics and a role.
