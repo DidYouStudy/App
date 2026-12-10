@@ -155,6 +155,9 @@ fun GroupSessionFilterSheetContent(
 
   val nestedScrollConnection = remember { ConsumeUpwardOverScrollNestedScrollConnection() }
 
+  // nestedScroll must precede verticalScroll so it sits between the scroll container and the
+  // hosting ModalBottomSheet. Post-only handling (onPostScroll/onPostFling) is enough because
+  // verticalScroll consumes normal upward movement first, leaving only bottom-edge overscroll.
   Column(
       modifier =
           modifier
