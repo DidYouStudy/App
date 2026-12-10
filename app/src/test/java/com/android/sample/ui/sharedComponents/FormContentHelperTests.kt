@@ -492,8 +492,21 @@ class FormContentHelperTests {
   /** A disabled add-task field (task limit reached) also disables its "+" button. */
   @Test
   fun addTaskInputFieldPlusButtonIsDisabledWhenFieldIsDisabled() {
+    val enabled = mutableStateOf(true)
     var invoked = false
-    setAddTaskInputFieldContent(onAddTask = { invoked = true }, enabled = false)
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = { invoked = true },
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = enabled.value,
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("A task")
+    addTaskSubmitButton().assertIsEnabled()
+
+    composeTestRule.runOnIdle { enabled.value = false }
 
     addTaskSubmitButton().assertIsDisplayed().assertIsNotEnabled().performClick()
 
