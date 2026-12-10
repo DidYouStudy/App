@@ -1534,12 +1534,15 @@ class GroupSessionsViewModelTest {
     assertNull(viewModel.uiState.value.error)
   }
 
-  /** Host lookups deduplicate, skip the signed-in user and survive later list and view updates. */
+  /**
+   * Host lookups deduplicate, include the signed-in user, and survive later list and view updates.
+   */
   @Test
   fun hostNamesAreCachedAcrossHostsFiltersTicksAndListUpdates() = runTest {
     authRepository.currentUser.value = account(ALICE)
     val pendingBob = CompletableDeferred<Result<UserProfile?>>()
     profileRepository.hold(BOB, pendingBob)
+    profileRepository.enqueue(ALICE, Result.success(UserProfile(ALICE, "Alice")))
     profileRepository.enqueue("carol", Result.success(UserProfile("carol", "Carol")))
     val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
     val clock = MutableTestClock(now)
@@ -1552,11 +1555,12 @@ class GroupSessionsViewModelTest {
     emissions.emit(Result.success(listOf(own, bobFirst, bobSecond, carol)))
     runCurrent()
 
+    assertEquals(1, profileRepository.getProfileUserIds.count { it == ALICE })
     assertEquals(1, profileRepository.getProfileUserIds.count { it == BOB })
     assertEquals(1, profileRepository.getProfileUserIds.count { it == "carol" })
-    assertFalse(profileRepository.getProfileUserIds.contains(ALICE))
     emissions.emit(Result.success(listOf(own, bobFirst, bobSecond, carol)))
     runCurrent()
+    assertEquals(1, profileRepository.getProfileUserIds.count { it == ALICE })
     assertEquals(1, profileRepository.getProfileUserIds.count { it == BOB })
 
     pendingBob.complete(Result.success(UserProfile(uid = BOB, username = "Bob")))
@@ -1573,14 +1577,20 @@ class GroupSessionsViewModelTest {
     viewModel.onQueryChange("")
     viewModel.onFilterChange(GroupSessionFilter.JOINED)
     runCurrent()
-    assertEquals(listOf(null, "Bob", "Carol"), viewModel.uiState.value.sessions.map { it.hostName })
+    assertEquals(
+        listOf("Alice", "Bob", "Carol"),
+        viewModel.uiState.value.sessions.map { it.hostName },
+    )
 
     val collector = observe(viewModel)
     clock.currentInstant = now.plusSeconds(30)
     advanceTimeBy(30_000)
     runCurrent()
     assertEquals(now.plusSeconds(30), viewModel.uiState.value.now)
-    assertEquals(listOf(null, "Bob", "Carol"), viewModel.uiState.value.sessions.map { it.hostName })
+    assertEquals(
+        listOf("Alice", "Bob", "Carol"),
+        viewModel.uiState.value.sessions.map { it.hostName },
+    )
     collector.cancel()
 
     val bobLater = session("bob-later", BOB, listOf(BOB, ALICE), subject = "Physics")
@@ -2106,28 +2116,35 @@ class GroupSessionsViewModelTest {
     assertNull(viewModel.uiState.value.sessions.single().hostPictureUrl)
   }
 
-  /** Coming back to the screen reads other hosts again; the first observation adds no read. */
+  /**
+   * Coming back to the screen reads all hosts again (including the signed-in user); the first
+   * observation adds no read.
+   */
   @Test
-  fun returningToTheScreenReadsOtherHostsAgain() = runTest {
+  fun returningToTheScreenReadsAllHostsAgain() = runTest {
     authRepository.currentUser.value = account(ALICE)
     profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "old.jpg")))
     profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob", "new.jpg")))
+    profileRepository.enqueue(ALICE, Result.success(UserProfile(ALICE, "Alice", "alice-old.jpg")))
+    profileRepository.enqueue(ALICE, Result.success(UserProfile(ALICE, "Alice", "alice-new.jpg")))
     val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
     val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
     emissions.emit(Result.success(listOf(session("hosted", BOB), session("own", ALICE))))
     runCurrent()
     val firstVisit = observe(viewModel)
     runCurrent()
-    assertEquals(listOf(BOB), profileRepository.getProfileUserIds)
+    assertEquals(listOf(BOB, ALICE), profileRepository.getProfileUserIds)
 
     firstVisit.cancel()
     runCurrent()
     observe(viewModel)
     runCurrent()
 
-    assertEquals(listOf(BOB, BOB), profileRepository.getProfileUserIds)
+    assertEquals(listOf(BOB, ALICE, BOB, ALICE), profileRepository.getProfileUserIds)
     val hosted = viewModel.uiState.value.sessions.first { it.session.id == "hosted" }
+    val own = viewModel.uiState.value.sessions.first { it.session.id == "own" }
     assertEquals("new.jpg", hosted.hostPictureUrl)
+    assertEquals("alice-new.jpg", own.hostPictureUrl)
   }
 
   /** If the screen is reopened while a host's profile is still loading, it is not read twice. */
@@ -2160,9 +2177,9 @@ class GroupSessionsViewModelTest {
     assertEquals(listOf(BOB, BOB), profileRepository.getProfileUserIds)
   }
 
-  /** A session you created has no host picture URL, even once your own profile is cached. */
+  /** A session you created exposes your own host username and picture URL on the card. */
   @Test
-  fun ownSessionCardHasNoHostPictureUrl() = runTest {
+  fun ownSessionCardExposesHostNameAndPictureUrl() = runTest {
     authRepository.currentUser.value = account(ALICE)
     profileRepository.enqueue(
         ALICE,
@@ -2173,15 +2190,11 @@ class GroupSessionsViewModelTest {
     val own = session("own", ALICE)
     emissions.emit(Result.success(listOf(own)))
     runCurrent()
-    viewModel.openParticipants(own.id)
-    runCurrent()
-    // A new snapshot rebuilds the cards after the profile has been cached.
-    emissions.emit(Result.success(listOf(own)))
-    runCurrent()
 
-    val row = requireNotNull(viewModel.uiState.value.participantsSheet).rows.single()
-    assertEquals("a.jpg", row.profilePictureUrl)
-    assertNull(viewModel.uiState.value.sessions.single().hostPictureUrl)
+    val item = viewModel.uiState.value.sessions.single()
+    assertTrue(item.isCreator)
+    assertEquals("Alice", item.hostName)
+    assertEquals("a.jpg", item.hostPictureUrl)
   }
 
   /** Refresh reads the host profile again, so a removed picture is not shown from the cache. */

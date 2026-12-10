@@ -133,8 +133,9 @@ private fun GroupSessionsError?.withoutLoadFailure() = takeUnless {
 /**
  * One row of the list, including membership, creator relationship, and the known host username.
  *
- * [hostName] is null until a nonblank username has been loaded for another user's profile.
- * [hostPictureUrl] comes from the same profile; it is also null when that host has no picture.
+ * [hostName] is null until a nonblank username has been loaded for the host's profile (including
+ * the signed-in user on their own sessions). [hostPictureUrl] comes from the same profile; it is
+ * also null when that host has no picture.
  */
 data class GroupSessionItem(
     val session: GroupSession,
@@ -876,18 +877,21 @@ class GroupSessionsViewModel(
           .distinctUntilChanged()
           .filter { it }
           .drop(1)
-          .collect { otherHostIds(observedSessions).forEach(::fetchProfile) }
+          .collect { hostIds(observedSessions).forEach(::fetchProfile) }
     }
   }
 
-  /** Prefetches other hosts for the session cards without waiting for their profiles. */
+  /** Prefetches session hosts for the session cards without waiting for their profiles. */
   private fun lookupHostNames(sessions: List<GroupSession>) {
-    lookupUsernames(otherHostIds(sessions))
+    lookupUsernames(hostIds(sessions))
   }
 
-  /** The hosts of [sessions] whose profile the cards show: everyone but the signed-in user. */
-  private fun otherHostIds(sessions: List<GroupSession>): List<String> =
-      sessions.map { it.createdBy }.distinct().filter { it != currentUserId }
+  /**
+   * The distinct hosts of [sessions] whose profiles the cards display, including the signed-in
+   * user.
+   */
+  private fun hostIds(sessions: List<GroupSession>): List<String> =
+      sessions.map { it.createdBy }.distinct()
 
   /** Loads newly visible participants and reuses any usernames or requests shared with cards. */
   private fun loadParticipantNames() {
@@ -1006,9 +1010,7 @@ class GroupSessionsViewModel(
     val matchingSessions =
         observedSessions
             .map { session ->
-              // The user's own card names no host, so it carries no host picture either.
-              val host =
-                  profilesByUserId[session.createdBy].takeUnless { session.createdBy == userId }
+              val host = profilesByUserId[session.createdBy]
               GroupSessionItem(
                   session = session,
                   isMember = userId in session.memberIds,
