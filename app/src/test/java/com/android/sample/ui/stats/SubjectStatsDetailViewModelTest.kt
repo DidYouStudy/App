@@ -566,10 +566,13 @@ class SubjectStatsDetailViewModelTest {
   fun ticksAfterTheWeekHasEndedAreIgnored() = runBlocking {
     record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
     val viewModel = createViewModel()
+    assertEquals(1, ticks.subscriptionCount.value)
     clock.now = Instant.parse("2026-11-03T12:00:00Z")
 
     ticks.emit(Unit)
 
+    // The ViewModel stopped collecting the ticks once the week had ended.
+    assertEquals(0, ticks.subscriptionCount.value)
     assertEquals(1, viewModel.uiState.value.sessions.size)
     assertNull(viewModel.uiState.value.error)
   }
@@ -584,6 +587,15 @@ class SubjectStatsDetailViewModelTest {
           PersonalEvent("lab", OWNER, details.copy(type = EventType.LAB, subject = "Math"), start)
       )
     }
+    var observedLogs = 0
+    val spyingLogs =
+        object : StudyLogRepository by logs {
+          override fun observeLog(ownerId: String, eventId: String): Flow<Result<StudyLog?>> {
+            observedLogs++
+            return logs.observeLog(ownerId, eventId)
+          }
+        }
+    saveEvent("physics", "Physics", CURRENT_WEEK_SESSION) // unlogged event of another subject
     val trackingStudyOnly =
         object : PreferencesRepository by FakePreferencesRepository() {
           override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
@@ -595,8 +607,10 @@ class SubjectStatsDetailViewModelTest {
               )
         }
 
-    val state = createViewModel(preferences = trackingStudyOnly).uiState.value
+    val state =
+        createViewModel(preferences = trackingStudyOnly, studyLogs = spyingLogs).uiState.value
 
+    assertEquals(0, observedLogs)
     assertTrue(state.sessions.isEmpty())
     assertNull(state.error)
   }

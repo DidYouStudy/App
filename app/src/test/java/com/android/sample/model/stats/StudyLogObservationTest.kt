@@ -56,6 +56,7 @@ class StudyLogObservationTest {
 
   @Test
   fun addsTheLogOfAnEventTheWeekQueryMissed() = runBlocking {
+    val existing = record("existing")
     val moved = record("moved")
     val finite =
         object : StudyLogRepository by logs {
@@ -63,9 +64,21 @@ class StudyLogObservationTest {
         }
 
     val emissions =
-        finite.observeLogsWithMoved(OWNER, listOf(event("moved")), emptyMap()) { true }.toList()
+        finite
+            .observeLogsWithMoved(
+                OWNER,
+                listOf(event("existing"), event("moved")),
+                mapOf("existing" to existing),
+            ) {
+              true
+            }
+            .toList()
 
-    assertEquals(listOf(NO_LOGS, mapOf("moved" to moved)), emissions)
+    // The moved log is merged with the week's logs, not substituted for them.
+    assertEquals(
+        listOf(mapOf("existing" to existing), mapOf("existing" to existing, "moved" to moved)),
+        emissions,
+    )
   }
 
   @Test
