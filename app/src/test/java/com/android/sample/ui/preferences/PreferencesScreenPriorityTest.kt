@@ -165,7 +165,10 @@ class PreferencesScreenPriorityTest {
     launch()
 
     // A literal rather than label(4), so a wrong string or swapped format arguments would fail.
-    priorityLabel("Algebra").performScrollTo().assertIsDisplayed().assertTextEquals("Priority 4 of 5")
+    priorityLabel("Algebra")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertTextEquals("Priority 4 of 5")
     SubjectPriority.ALL.forEach {
       button("Algebra", it.value).performScrollTo().assertIsDisplayed()
     }
