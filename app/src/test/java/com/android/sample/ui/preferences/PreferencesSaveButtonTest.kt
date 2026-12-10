@@ -2,9 +2,7 @@
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -13,16 +11,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.android.sample.model.subject.SubjectPriority
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -79,25 +80,66 @@ class PreferencesSaveButtonTest {
     )
   }
 
-  /** Verifies that the pinned input shield consumes taps instead of forwarding them behind it. */
+  /**
+   * Verifies the real preferences screen keeps Save pinned and blocks taps to controls scrolled
+   * underneath it.
+   */
   @Test
-  fun pinnedSaveAreaConsumesPointerEvents() {
-    var underlyingClicks = 0
+  fun disabledSaveAreaBlocksTapsToScrolledControls() {
+    var saveCalls = 0
+    var priorityChanges = 0
     composeTestRule.setContent {
-      Box(Modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().clickable { underlyingClicks++ })
-        Box(
-            Modifier.matchParentSize()
-                .background(Color.White)
-                .consumePointerEvents()
-                .testTag(SAVE_AREA_TAG)
+      Box(Modifier.fillMaxWidth().height(480.dp)) {
+        PreferenceScreenStateless(
+            selectedStudyTimes = listOf(StudyTime.MORNING),
+            selectedSessionLength = SessionLength.ONE_HOUR,
+            selectedBreakDuration = BreakDuration.FIVE_MIN,
+            selectedBreakFrequency = BreakFrequency.EVERY_45_MIN,
+            onImportClick = {},
+            onAddLocationClick = {},
+            onStudyTimeToggle = {},
+            onSessionLengthSelect = {},
+            onBreakDurationSelect = {},
+            onBreakFrequencySelect = {},
+            onSaveClick = { saveCalls++ },
+            saveEnabled = false,
+            subjects =
+                listOf(
+                    TrackedSubjectItem(
+                        spelling = "Algebra",
+                        tracked = true,
+                        priority = SubjectPriority(3),
+                    )
+                ),
+            onSubjectPriorityChange = { _, _ -> priorityChanges++ },
         )
       }
     }
 
-    composeTestRule.onNodeWithTag(SAVE_AREA_TAG).performTouchInput { click() }
+    val save = composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON)
+    val priorityButton = composeTestRule.onNodeWithTag(Tags.subjectPriorityButton("Algebra", 3))
+    save.assertIsDisplayed().assertIsNotEnabled()
 
-    assertEquals(0, underlyingClicks)
+    composeTestRule.onNodeWithTag(Tags.PREFERENCE_SCROLL_CONTAINER).performTouchInput { swipeUp() }
+    priorityButton.performScrollTo()
+    composeTestRule.waitForIdle()
+
+    save.assertIsDisplayed().assertIsNotEnabled()
+    val saveBounds = save.fetchSemanticsNode().boundsInRoot
+    val priorityCenter = priorityButton.fetchSemanticsNode().boundsInRoot.center
+    assertTrue(
+        "The scrolled priority control should sit beneath the pinned Save button",
+        priorityCenter.x >= saveBounds.left &&
+            priorityCenter.x <= saveBounds.right &&
+            priorityCenter.y >= saveBounds.top &&
+            priorityCenter.y <= saveBounds.bottom,
+    )
+
+    priorityButton.performTouchInput { click() }
+    save.performTouchInput { click() }
+    save.assertIsDisplayed().assertIsNotEnabled()
+    assertEquals(0, priorityChanges)
+    assertEquals(0, saveCalls)
   }
 
   /** Verifies the actual Save button uses the primary container when enabled. */
@@ -154,7 +196,6 @@ class PreferencesSaveButtonTest {
   }
 
   private companion object {
-    const val SAVE_AREA_TAG = "saveAreaInputShield"
     val Tags = PreferencesScreenTestTags
   }
 }
