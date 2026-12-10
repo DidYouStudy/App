@@ -134,14 +134,70 @@ class PreferencesViewModelPriorityTest {
   }
 
   @Test
-  fun trackedSubjectWithoutStoredPriority_showsTheDefault() = runTest {
+  fun trackedSubjectWithoutStoredPriority_showsTheDefault_andCountsAsAChangeSoSaveStoresIt() =
+      runTest {
+        seedTracked("Algebra")
+
+        val vm = viewModel()
+
+        assertEquals(listOf("Algebra" to 3), vm.priorities())
+        // The 3 is only shown, not stored, so Save must be able to write it.
+        assertTrue(vm.hasSubjectChanges.value)
+        assertNull(storedPriority("Algebra"))
+      }
+
+  @Test
+  fun trackedSubjectWithoutStoredPriority_staysAChangeUntilItsDefaultIsStored() = runTest {
     seedTracked("Algebra")
+    val vm = viewModel()
+    assertTrue(vm.hasSubjectChanges.value)
+
+    vm.updatePreferences(UserPreferences(userId = userId))
+
+    assertEquals(3, storedPriority("Algebra"))
+    assertFalse(vm.hasSubjectChanges.value)
+  }
+
+  @Test
+  fun trackedSubjectsThatAllHaveAStoredPriority_areNotAChange() = runTest {
+    seedTracked("Algebra", priority = 2)
+    seedTracked("Biology", priority = 4)
 
     val vm = viewModel()
 
-    assertEquals(listOf("Algebra" to 3), vm.priorities())
-    // Showing the default is not a change: Save has nothing to write for the student.
     assertFalse(vm.hasSubjectChanges.value)
+  }
+
+  @Test
+  fun oneTrackedSubjectWithoutStoredPriority_isEnoughToCountAsAChange() = runTest {
+    seedTracked("Algebra", priority = 2)
+    seedTracked("Biology")
+
+    val vm = viewModel()
+
+    assertTrue(vm.hasSubjectChanges.value)
+  }
+
+  @Test
+  fun untrackedSubjectWithoutStoredPriority_isNotAChange() = runTest {
+    seedTracked("Algebra", priority = 2)
+    tracked.saveDecisions(userId, mapOf("Biology" to false))
+
+    val vm = viewModel()
+
+    assertFalse(vm.hasSubjectChanges.value)
+  }
+
+  @Test
+  fun subjectTrackedLaterByAnImport_countsAsAChangeUntilItsDefaultIsStored() = runTest {
+    val vm = viewModel()
+    assertFalse(vm.hasSubjectChanges.value)
+
+    // E.g. a schedule import on the same screen tracks a subject without a priority.
+    tracked.saveDecisions(userId, mapOf("Algebra" to true))
+
+    assertTrue(vm.hasSubjectChanges.value)
+    assertEquals(listOf("Algebra" to 3), vm.priorities())
   }
 
   @Test

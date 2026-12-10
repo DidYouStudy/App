@@ -122,14 +122,19 @@ class PreferencesViewModel(
           .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   /**
-   * True when the subject list or the priority of a tracked subject differs from what is stored, so
-   * Save has something to write. Priorities of untracked subjects do not count, as they cannot be
-   * stored.
+   * True when Save has something to write: an edit of the subject list, a priority picked for a
+   * tracked subject, or a tracked subject with no stored priority yet.
+   *
+   * The last case covers subjects tracked before priorities existed or by a schedule import. Their
+   * card shows [DEFAULT_SUBJECT_PRIORITY], which only gets stored on Save, so Save stays enabled
+   * until it has been. Untracked subjects never count, as their priority cannot be stored.
    */
   val hasSubjectChanges: StateFlow<Boolean> =
       combine(storedDecisions, edits, priorityEdits) { stored, edited, priorities ->
-            val current = mergeSubjects(stored, edited, priorities)
-            edited.isNotEmpty() || priorities.keys.any { current[it]?.tracked == true }
+            edited.isNotEmpty() ||
+                mergeSubjects(stored, edited, priorities).any { (key, item) ->
+                  item.tracked && (key in priorities || stored.decisions[key]?.priority == null)
+                }
           }
           .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

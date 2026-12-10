@@ -181,6 +181,29 @@ class PreferencesScreenPriorityTest {
   }
 
   @Test
+  fun trackedSubjectWithoutAStoredPriority_enablesSave_andSaveStoresTheDefault() = runTest {
+    // E.g. tracked before priorities existed, or by a schedule import.
+    seedTracked("Algebra")
+    launch()
+    priorityLabel("Algebra").performScrollTo().assertTextEquals(label(3))
+    assertNull(storedPriority("Algebra"))
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled().performClick()
+
+    assertEquals(3, storedPriority("Algebra"))
+    assertEquals(1, saved)
+  }
+
+  @Test
+  fun trackedSubjectsWithStoredPriorities_leaveSaveDisabledUntilSomethingChanges() = runTest {
+    seedTracked("Algebra", priority = 2)
+    seedTracked("Biology", priority = 5)
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+  }
+
+  @Test
   fun newlyAddedSubject_startsAtPriorityThree() {
     launch()
 
