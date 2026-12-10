@@ -3,10 +3,12 @@ package com.android.sample.model.notification
 
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.UserPreferences
+import java.time.Duration
 
 /**
  * Shows the notifications of personal events at the right time. [SessionNotificationCalculator]
- * decides what is due; delivery is up to the implementation.
+ * decides what is due; delivery is up to the implementation. Only notifications due within
+ * [HORIZON] are scheduled.
  *
  * Implementations must never throw: the calls follow a successful save or delete, so they handle
  * their own failures.
@@ -17,6 +19,20 @@ interface SessionNotificationScheduler {
 
   /** Cancels the notifications of the event with ID [eventId]; unknown IDs are ignored. */
   fun cancelForEvent(eventId: String)
+
+  /**
+   * Replaces every scheduled notification with those of [events]: events scheduled before but not
+   * in [events] lose theirs.
+   */
+  fun rescheduleAll(events: List<PersonalEvent>, preferences: UserPreferences)
+
+  /** Cancels every scheduled notification and removes those already shown. */
+  fun cancelAll()
+
+  companion object {
+    /** How far ahead notifications are scheduled. */
+    val HORIZON: Duration = Duration.ofHours(48)
+  }
 }
 
 /** A [SessionNotificationScheduler] that does nothing: used until a real one is installed. */
@@ -24,6 +40,10 @@ object NoOpSessionNotificationScheduler : SessionNotificationScheduler {
   override fun scheduleForEvent(event: PersonalEvent, preferences: UserPreferences) = Unit
 
   override fun cancelForEvent(eventId: String) = Unit
+
+  override fun rescheduleAll(events: List<PersonalEvent>, preferences: UserPreferences) = Unit
+
+  override fun cancelAll() = Unit
 }
 
 /**

@@ -81,6 +81,7 @@ class AlarmSessionNotificationSchedulerTest {
           userPreferences,
           clock,
           java.time.Duration.ofMinutes(10),
+          SessionNotificationScheduler.HORIZON,
       )
 
   /** Returns a scheduler using [alarmService]; the rest is still the Robolectric system. */
@@ -138,6 +139,18 @@ class AlarmSessionNotificationSchedulerTest {
     scheduler.scheduleForEvent(event(start = now.minusSeconds(4 * 3600)), preferences)
 
     assertTrue(scheduled().isEmpty())
+  }
+
+  /** Only the notifications due within the horizon get an alarm. */
+  @Test
+  fun setsAlarmsOnlyWithinTheHorizon() {
+    // Now is Wed 12:00, so the horizon ends Fri 12:00. The event starts Fri 12:05: only its
+    // start reminder (Fri 11:55, 10 minutes before) is due before the end of the horizon.
+    val farEvent = event(start = now.plus(SessionNotificationScheduler.HORIZON).plusSeconds(300))
+
+    scheduler.scheduleForEvent(farEvent, preferences)
+
+    assertEquals(listOf(NotificationKind.START_SOON), payloads().map { it.notification.kind })
   }
 
   /** An event that is already over has nothing to schedule. */
@@ -230,6 +243,51 @@ class AlarmSessionNotificationSchedulerTest {
     scheduler.cancelForEvent("unknown")
 
     assertEquals(expected().size, scheduled().size)
+  }
+
+  /** Rescheduling everything removes the alarms of the events that are no longer listed. */
+  @Test
+  fun rescheduleAllKeepsOnlyTheListedEvents() {
+    scheduler.scheduleForEvent(event("event-1"), preferences)
+    scheduler.scheduleForEvent(event("event-2"), preferences)
+
+    scheduler.rescheduleAll(listOf(event("event-3")), preferences)
+
+    assertEquals(expected().size, scheduled().size)
+    assertTrue(payloads().all { it.eventId == "event-3" })
+  }
+
+  /** Cancelling everything removes every alarm and every notification shown. */
+  @Test
+  fun cancelAllRemovesEveryAlarmAndNotification() {
+    scheduler.scheduleForEvent(event("event-1"), preferences)
+    scheduler.scheduleForEvent(event("event-2"), preferences)
+    val shown =
+        NotificationCompat.Builder(context, "channel")
+            .setSmallIcon(R.drawable.ic_notification)
+            .build()
+    notificationManager.notify("event-1", SessionNotificationAlarms.NOTIFICATION_ID, shown)
+
+    scheduler.cancelAll()
+
+    assertTrue(scheduled().isEmpty())
+    assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+  }
+
+  /** An event whose alarm cannot be set does not stop the next events from being scheduled. */
+  @Test
+  fun rescheduleAllGoesOnAfterAFailingEvent() {
+    val failing: AlarmManager = mock()
+    doThrow(IllegalStateException("Too many alarms"))
+        .doNothing()
+        .whenever(failing)
+        .setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>())
+
+    schedulerUsing(failing).rescheduleAll(listOf(event("event-1"), event("event-2")), preferences)
+
+    // The first alarm of event-1 failed, then every alarm of event-2 was set.
+    verify(failing, times(1 + expected().size))
+        .setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>())
   }
 
   /** When setting an alarm fails halfway, the ones set before it can still be cancelled. */
