@@ -7,7 +7,11 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -883,6 +887,27 @@ class GroupSessionFilterSheetTest {
     )
   }
 
+  /** Creates a parent [NestedScrollConnection] that records post-scroll and post-fling Y values. */
+  private fun recordingParentConnection(
+      postScrollY: MutableList<Float>,
+      postFlingY: MutableList<Float>,
+  ): NestedScrollConnection =
+      object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+          postScrollY.add(available.y)
+          return Offset.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+          postFlingY.add(available.y)
+          return Velocity.Zero
+        }
+      }
+
   /**
    * Blocks upward overscroll from reaching a parent sheet while keeping downward dismiss intact.
    */
@@ -890,22 +915,7 @@ class GroupSessionFilterSheetTest {
   fun filterSheetBlocksUpwardOverscrollToParentWhileAllowingDownwardScroll() {
     val parentPostScrollY = mutableListOf<Float>()
     val parentPostFlingY = mutableListOf<Float>()
-    val parentConnection =
-        object : NestedScrollConnection {
-          override fun onPostScroll(
-              consumed: Offset,
-              available: Offset,
-              source: NestedScrollSource,
-          ): Offset {
-            parentPostScrollY.add(available.y)
-            return Offset.Zero
-          }
-
-          override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            parentPostFlingY.add(available.y)
-            return Velocity.Zero
-          }
-        }
+    val parentConnection = recordingParentConnection(parentPostScrollY, parentPostFlingY)
 
     composeTestRule.setContent {
       Box(
@@ -932,20 +942,56 @@ class GroupSessionFilterSheetTest {
       }
     }
 
-    // Swipe down at the top: positive vertical leftovers must still reach the parent sheet.
+    // Swipe down at the top: positive vertical scroll and fling leftovers must reach the parent.
     composeTestRule.onNodeWithTag("filterSheetParentHost").performTouchInput { swipeDown() }
     composeTestRule.waitForIdle()
     assertTrue(parentPostScrollY.any { it > 0f })
+    assertTrue(parentPostFlingY.any { it > 0f })
 
     parentPostScrollY.clear()
     parentPostFlingY.clear()
 
-    // Repeatedly swipe up past the bottom: no negative vertical leftovers should reach the parent.
-    repeat(4) {
+    // Repeatedly swipe up past the bottom: the bottom CTA becomes visible and no negative
+    // vertical leftovers reach the parent.
+    repeat(6) {
       composeTestRule.onNodeWithTag("filterSheetParentHost").performTouchInput { swipeUp() }
       composeTestRule.waitForIdle()
     }
+    composeTestRule.onNodeWithTag(GroupSessionFilterSheetTestTags.SHOW_SESSIONS).assertIsDisplayed()
     assertTrue(parentPostScrollY.none { it < 0f })
     assertTrue(parentPostFlingY.none { it < 0f })
+  }
+
+  /**
+   * Control test verifying that a scrollable column without the interceptor propagates negative
+   * vertical scroll and fling deltas to its parent once it reaches the bottom.
+   */
+  @Test
+  fun scrollableColumnWithoutInterceptorPropagatesUpwardOverscrollToParent() {
+    val parentPostScrollY = mutableListOf<Float>()
+    val parentPostFlingY = mutableListOf<Float>()
+    val parentConnection = recordingParentConnection(parentPostScrollY, parentPostFlingY)
+
+    composeTestRule.setContent {
+      Box(
+          modifier =
+              Modifier.height(300.dp)
+                  .nestedScroll(parentConnection)
+                  .testTag("plainScrollParentHost")
+      ) {
+        Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+          Box(modifier = Modifier.fillMaxWidth().height(600.dp))
+          Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("plainScrollBottomItem"))
+        }
+      }
+    }
+
+    repeat(4) {
+      composeTestRule.onNodeWithTag("plainScrollParentHost").performTouchInput { swipeUp() }
+      composeTestRule.waitForIdle()
+    }
+    composeTestRule.onNodeWithTag("plainScrollBottomItem").assertIsDisplayed()
+    assertTrue(parentPostScrollY.any { it < 0f })
+    assertTrue(parentPostFlingY.any { it < 0f })
   }
 }
