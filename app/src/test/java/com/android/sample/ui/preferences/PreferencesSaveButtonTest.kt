@@ -14,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -131,6 +133,22 @@ class PreferencesSaveButtonTest {
     val sample = pixels[pixels.width / 2, pixels.height / 4]
 
     assertEquals(Color.Blue, sample)
+  }
+
+  /** Renders the enabled preview so its wrapper and shared preview content are covered. */
+  @Test
+  fun enabledSaveButtonPreviewIsEnabled() {
+    composeTestRule.setContent { PreferencesScreenPreview() }
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
+  }
+
+  /** Renders the disabled preview so its wrapper passes the disabled state to the shared content. */
+  @Test
+  fun disabledSaveButtonPreviewIsDisabled() {
+    composeTestRule.setContent { PreferencesScreenSaveDisabledPreview() }
+
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
   }
 
   private companion object {

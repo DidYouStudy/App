@@ -503,7 +503,7 @@ private val UserPreferencesSaver: Saver<UserPreferences, Any> =
 
 @Preview(heightDp = 1350)
 @Composable
-private fun PreferencesScreenPreview() {
+internal fun PreferencesScreenPreview() {
   PreferencesScreenPreviewContent(saveEnabled = true)
 }
 
@@ -513,7 +513,7 @@ private fun PreferencesScreenPreview() {
  */
 @Preview(heightDp = Dimens.PREFERENCES_DISABLED_SAVE_PREVIEW_HEIGHT_DP)
 @Composable
-private fun PreferencesScreenSaveDisabledPreview() {
+internal fun PreferencesScreenSaveDisabledPreview() {
   PreferencesScreenPreviewContent(saveEnabled = false)
 }
 
