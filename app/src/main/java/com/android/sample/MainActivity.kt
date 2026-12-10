@@ -59,6 +59,7 @@ import com.android.sample.ui.preferences.PreferencesScreen
 import com.android.sample.ui.preferences.rememberScheduleImportLauncher
 import com.android.sample.ui.profile.LocalProfileButtonState
 import com.android.sample.ui.profile.profileButtonViewModel
+import com.android.sample.ui.sessioncomment.SessionCommentScreen
 import com.android.sample.ui.settings.SettingsScreen
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.isDark
@@ -335,6 +336,8 @@ fun DidYouStudyApp(
         )
       }
 
+      sessionCommentDestination(navController, navigationActions)
+
       navigation(
           startDestination = Screen.GroupSession.route,
           route = Screen.GroupSession.name,
@@ -422,6 +425,31 @@ private fun NavGraphBuilder.editEventDestination(
             }
           }
         },
+    )
+  }
+}
+
+/**
+ * Registers the Session comment screen. A blank event ID goes straight back; Back, Cancel and a
+ * successful Save return to the previous screen.
+ */
+internal fun NavGraphBuilder.sessionCommentDestination(
+    navController: NavHostController,
+    navigationActions: NavigationActions,
+) {
+  composable(
+      Screen.SessionComment.ROUTE,
+      arguments = listOf(navArgument(Screen.EVENT_ID_ARGUMENT) { type = NavType.StringType }),
+  ) { entry ->
+    val eventId = entry.arguments?.getString(Screen.EVENT_ID_ARGUMENT).orEmpty()
+    if (eventId.isBlank()) {
+      LaunchedEffect(Unit) { navController.runIfCurrentEntry(entry, navigationActions::goBack) }
+      return@composable
+    }
+    SessionCommentScreen(
+        eventId = eventId,
+        onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+        onSaved = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
     )
   }
 }
