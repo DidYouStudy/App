@@ -1,7 +1,9 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
 package com.android.sample.model.subject
 
+import com.android.sample.model.FirestorePaths
 import com.google.android.gms.tasks.Task
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
@@ -103,7 +105,7 @@ class TrackedSubjectRepositoryFirestore(
    */
   private suspend fun awaitLocalWrite(ownerId: String, acknowledgement: Task<Void>) {
     metaCollection(ownerId)
-        .whereEqualTo(FieldPath.documentId(), "trackedSubjects")
+        .whereEqualTo(FieldPath.documentId(), TrackedSubjectFirestoreMapper.DOCUMENT)
         .get(Source.CACHE)
         .await()
 
@@ -115,10 +117,10 @@ class TrackedSubjectRepositoryFirestore(
   }
 
   private fun trackedSubjectsDoc(ownerId: String) =
-      metaCollection(ownerId).document("trackedSubjects")
+      metaCollection(ownerId).document(TrackedSubjectFirestoreMapper.DOCUMENT)
 
   private fun metaCollection(ownerId: String) =
-      firestore.collection("users").document(ownerId).collection("meta")
+      firestore.collection(FirestorePaths.USERS).document(ownerId).collection(FirestorePaths.META)
 
   private fun validateOwner(ownerId: String) {
     requireArgument(ownerId.isNotBlank() && '/' !in ownerId)

@@ -1,7 +1,9 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.event
 
+import com.android.sample.model.FirestorePaths
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
@@ -99,7 +101,8 @@ class EventsRepositoryFirestore(
    */
   override suspend fun getImportedEvents(ownerId: String): Result<List<PersonalEvent>> = execute {
     validate(ownerId)
-    val snapshot = events(ownerId).whereNotEqualTo("importKey", null).get().await()
+    val snapshot =
+        events(ownerId).whereNotEqualTo(EventFirestoreMapper.IMPORT_KEY, null).get().await()
     checkOwner(ownerId)
     snapshot.documents
         .map { EventFirestoreMapper.decode(it.id, ownerId, requireNotNull(it.data)) }
@@ -221,11 +224,18 @@ class EventsRepositoryFirestore(
 
   /** Resolves the private collection; the parent user document need not exist. */
   private fun events(owner: String) =
-      firestore.collection("users").document(owner).collection("events")
+      firestore
+          .collection(FirestorePaths.USERS)
+          .document(owner)
+          .collection(EventFirestoreMapper.COLLECTION)
 
   /** Resolves the single subject summary document. */
   private fun subjects(owner: String) =
-      firestore.collection("users").document(owner).collection("meta").document("subjects")
+      firestore
+          .collection(FirestorePaths.USERS)
+          .document(owner)
+          .collection(FirestorePaths.META)
+          .document(SubjectCatalogFirestoreMapper.DOCUMENT)
 
   /** Rejects invalid document path segments before contacting Firestore. */
   private fun validate(owner: String, id: String? = null) {
