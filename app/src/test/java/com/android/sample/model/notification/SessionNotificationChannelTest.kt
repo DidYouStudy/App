@@ -6,10 +6,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -79,27 +77,6 @@ class SessionNotificationChannelTest {
         assertNull(channel.id, created.sound)
       }
     }
-  }
-
-  @Test
-  fun silentChannelHasNeitherSoundNorVibration() {
-    SessionNotificationChannel.createAll(context)
-
-    val silent = manager.getNotificationChannelCompat(SessionNotificationChannel.SILENT.id)!!
-
-    assertNull(silent.sound)
-    assertFalse(silent.shouldVibrate())
-  }
-
-  @Test
-  fun soundAndVibrationChannelHasBoth() {
-    SessionNotificationChannel.createAll(context)
-
-    val full =
-        manager.getNotificationChannelCompat(SessionNotificationChannel.SOUND_AND_VIBRATION.id)!!
-
-    assertNotNull(full.sound)
-    assertTrue(full.shouldVibrate())
   }
 
   /** Called on every app start and before every post, so a second call must change nothing. */

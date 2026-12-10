@@ -182,7 +182,10 @@ class SessionNotificationContentTest {
             payload(NotificationKind.SESSION_END, subject = "   ", type = EventType.LAB),
         )
 
-    assertEquals("${context.getString(R.string.event_type_lab)} reached its planned end. Remember to end your session!", text)
+    assertEquals(
+        "${context.getString(R.string.event_type_lab)} reached its planned end. Remember to end your session!",
+        text,
+    )
   }
 
   /** The built notification carries the title and the text of its reminder. */
