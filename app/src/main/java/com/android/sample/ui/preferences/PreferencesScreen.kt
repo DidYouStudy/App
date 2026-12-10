@@ -47,6 +47,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
@@ -170,6 +171,7 @@ fun PreferencesScreen(
                 subjects = subjects,
                 onSubjectAdd = viewModel::addSubject,
                 onSubjectToggle = viewModel::toggleSubject,
+                onSubjectPriorityChange = viewModel::setSubjectPriority,
                 subjectsSaveFailed = subjectsSaveFailed,
                 onTrackedEventTypeToggle = { eventType ->
                   draft =
@@ -221,7 +223,9 @@ fun PreferencesScreen(
  * @param subjects Subjects of the "Choose subjects to track" section, sorted.
  * @param onSubjectAdd Called with a typed subject name; returns true if it was accepted.
  * @param onSubjectToggle Called with a subject's spelling when its checkbox is tapped.
- * @param subjectsSaveFailed Whether saving the subjects failed.
+ * @param onSubjectPriorityChange Called with a tracked subject's spelling and the priority button
+ *   (1 to 5) the student tapped.
+ * @param subjectsSaveFailed Whether saving the subjects or their priorities failed.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
  *   selection cannot be saved).
  */
@@ -246,6 +250,7 @@ fun PreferenceScreenStateless(
     subjects: List<TrackedSubjectItem> = emptyList(),
     onSubjectAdd: (String) -> Boolean = { false },
     onSubjectToggle: (String) -> Unit = {},
+    onSubjectPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
     subjectsSaveFailed: Boolean = false,
 ) {
   var showImportHelp by rememberSaveable { mutableStateOf(false) }
@@ -374,6 +379,7 @@ fun PreferenceScreenStateless(
             subjects = subjects,
             onAdd = onSubjectAdd,
             onToggle = onSubjectToggle,
+            onPriorityChange = onSubjectPriorityChange,
         )
 
         // Keeps the last row clear of the pinned Save button
@@ -482,10 +488,11 @@ private val UserPreferencesSaver: Saver<UserPreferences, Any> =
     )
 
 /*
-   Preview with the selected preferences being the ones from the mockup on Figma
+   Preview with the selected preferences and the subject cards (tracked ones with their priority,
+   untracked ones without) being the ones from the mockup on Figma
 */
 
-@Preview
+@Preview(heightDp = 1350)
 @Composable
 private fun PreferencesScreenPreview() {
   MaterialTheme {
@@ -503,6 +510,14 @@ private fun PreferencesScreenPreview() {
         onBreakFrequencySelect = {},
         onTrackedEventTypeToggle = {},
         onSaveClick = {},
+        subjects =
+            listOf(
+                TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(5)),
+                TrackedSubjectItem("CompSec", tracked = true, priority = SubjectPriority(4)),
+                TrackedSubjectItem("ModStoch", tracked = true),
+                TrackedSubjectItem("SHS", tracked = false),
+                TrackedSubjectItem("SwEnt", tracked = false),
+            ),
     )
   }
 }
