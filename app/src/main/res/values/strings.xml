@@ -418,4 +418,27 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
+
+    <!-- Session notifications (start, breaks, planned end) -->
+    <!-- The four channels differ only in sound and vibration; the app picks one from the
+         "Timer sound" and "Timer vibration" settings. The names show in the system settings. -->
+    <string name="notification_channel_name">Session reminders</string>
+    <string name="notification_channel_name_sound">Session reminders (sound only)</string>
+    <string name="notification_channel_name_vibration">Session reminders (vibration only)</string>
+    <string name="notification_channel_name_silent">Session reminders (silent)</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end. The app uses the channel that matches your Timer sound and Timer vibration settings.</string>
+    <string name="notification_title_start_soon">Starting soon</string>
+    <string name="notification_title_break_start">Break time!</string>
+    <string name="notification_title_break_end">Time to focus!</string>
+    <string name="notification_title_session_end">Session over</string>
+    <!-- %1$s: the event's subject (or its type when it has none), %2$s: its start time in the
+         device's format, such as "14:00" or "2:00 PM". A clock time rather than "in N minutes",
+         so the text stays right when the reminder is late or read later. -->
+    <string name="notification_text_start_soon">%1$s starts at %2$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_start">Take a rest from %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_end">The break is over. Back to %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_session_end">%1$s reached its planned end. Remember to end your session!</string>
 </resources>
