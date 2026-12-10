@@ -307,7 +307,9 @@ private fun SessionsSection(
               modifier = Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.SESSIONS),
               verticalArrangement = Arrangement.spacedBy(Spacing.medium),
           ) {
-            uiState.sessions.forEach { SessionCard(it, zoneId) }
+            uiState.sessions.forEach {
+              SessionCard(it, uiState.sessionFeedback[it.eventId], zoneId)
+            }
           }
     }
   }
@@ -381,10 +383,11 @@ internal fun overviewPercent(studied: Duration, planned: Duration): Int =
 
 /**
  * One session: its ring, day, actual and planned focus and event type, then its feedback block
- * below a divider. The feedback is a placeholder until it is wired to the feedback data (#539).
+ * below a divider. The feedback is the student's text [feedback], or a placeholder when none was
+ * left.
  */
 @Composable
-private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId) {
+private fun SessionCard(session: SessionFocusStat, feedback: String?, zoneId: ZoneId) {
   val locale = LocalConfiguration.current.locales[0]
   val day =
       DateTimeFormatter.ofPattern(DAY_WITH_NAME_PATTERN, locale)
@@ -456,9 +459,11 @@ private fun SessionCard(session: SessionFocusStat, zoneId: ZoneId) {
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       Text(
-          text = stringResource(R.string.subject_stats_feedback_placeholder),
+          text = feedback ?: stringResource(R.string.subject_stats_feedback_placeholder),
           style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color =
+              if (feedback == null) MaterialTheme.colorScheme.onSurfaceVariant
+              else MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
       )
     }

@@ -203,6 +203,22 @@ class SubjectStatsDetailScreenTest {
   }
 
   @Test
+  fun sessionCardShowsTheStudentsFeedbackInsteadOfThePlaceholder() {
+    setContent(
+        state(sessions = listOf(perfect, half), feedback = mapOf("perfect" to "Great focus"))
+    )
+
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .performScrollTo()
+        .assertTextEquals("Great focus")
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("half"))
+        .performScrollTo()
+        .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
+  }
+
+  @Test
   fun sessionCardShowsItsEventTypeAndAFeedbackPlaceholder() {
     setContent(state(sessions = listOf(perfect, half)))
 
@@ -334,12 +350,14 @@ class SubjectStatsDetailScreenTest {
       isLoading: Boolean = false,
       isSignedOut: Boolean = false,
       error: SubjectStatsDetailError? = null,
+      feedback: Map<String, String> = emptyMap(),
   ) =
       SubjectStatsDetailUiState(
           subject = "Algebra",
           weeks = weeks,
           selectedWeek = current,
           sessions = sessions,
+          sessionFeedback = feedback,
           isLoading = isLoading,
           isSignedOut = isSignedOut,
           error = error,
