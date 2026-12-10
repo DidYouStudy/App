@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationResync
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -38,11 +39,17 @@ sealed interface AppUiState {
   data class Error(val message: String) : AppUiState
 }
 
-/** Owns app-wide authentication state and the first authenticated destination. */
+/**
+ * Owns app-wide authentication state and the first authenticated destination.
+ *
+ * @param notificationResync rebuilds the session notifications at each sign-in and sign-out; null
+ *   leaves them untouched.
+ */
 class AppViewModel(
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
     private val onboardingStore: OnboardingStore = OnboardingStoreProvider.getStore(),
+    private val notificationResync: SessionNotificationResync? = null,
 ) : ViewModel() {
   companion object {
     private const val SIGN_IN_TIMEOUT_MILLIS = 10_000L
@@ -107,6 +114,10 @@ class AppViewModel(
           loadDestination(user.uid)
         }
       }
+    }
+    notificationResync?.let { resync ->
+      // Separate from the collector above, so that neither waits for the other's reads.
+      viewModelScope.launch { authRepository.currentUser.collect { resync.resync() } }
     }
   }
 
@@ -189,6 +200,7 @@ class AppViewModelFactory(
         authRepository,
         preferencesRepository,
         onboardingStore ?: OnboardingStoreProvider.getStore(),
+        SessionNotificationResync(authRepository, preferences = preferencesRepository),
     )
         as T
   }
