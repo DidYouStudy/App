@@ -11,6 +11,7 @@ import com.android.sample.model.studylog.StudyLogTarget
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -40,8 +41,6 @@ class StudyLogObservationTest {
     logs.stopInterval(OWNER, id, start.plus(Duration.ofMinutes(30)))
     return logs.observeLog(OWNER, id).first().getOrNull() ?: error("log not saved")
   }
-
-  private suspend fun Flow<Result<StudyLog?>>.first() = toList().first()
 
   @Test
   fun emitsTheWeekLogsRightAwayAndNothingElseWhenNoLogIsMissing() = runBlocking {
