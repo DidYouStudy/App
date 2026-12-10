@@ -33,8 +33,6 @@ import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Spacing
 
-private const val ISA_URL = "https://isa.epfl.ch"
-
 /**
  * Displays the instructions for importing a schedule.
  *
@@ -87,7 +85,7 @@ internal fun ScheduleImportHelpDialog(onDismiss: () -> Unit, modifier: Modifier 
           ImportHelpStep(
               number = 1,
               text = stepOneText,
-              onClick = { uriHandler.openUri(ISA_URL) },
+              onClick = { uriHandler.openUri("https://$linkText") },
               onClickLabel = stringResource(R.string.preferences_import_help_link_click_label),
           )
           ImportHelpStep(
