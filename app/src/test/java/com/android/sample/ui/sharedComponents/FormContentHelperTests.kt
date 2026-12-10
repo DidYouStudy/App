@@ -14,15 +14,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -341,6 +346,7 @@ class FormContentHelperTests {
       AddTaskInputField(
           onAddTask = { addedTaskText = it },
           testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
       )
     }
 
@@ -358,6 +364,7 @@ class FormContentHelperTests {
       AddTaskInputField(
           onAddTask = { invoked = true },
           testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
       )
     }
 
@@ -370,7 +377,13 @@ class FormContentHelperTests {
   /** The add-task field refuses input beyond 200 characters. */
   @Test
   fun addTaskInputFieldStopsAt200Characters() {
-    composeTestRule.setContent { AddTaskInputField(onAddTask = {}, testTag = "add_task_tag") }
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = {},
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+      )
+    }
 
     composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(201))
 
@@ -381,10 +394,167 @@ class FormContentHelperTests {
   @Test
   fun addTaskInputFieldDisabledIsNotEnabled() {
     composeTestRule.setContent {
-      AddTaskInputField(onAddTask = {}, testTag = "add_task_tag", enabled = false)
+      AddTaskInputField(
+          onAddTask = {},
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = false,
+      )
     }
 
     composeTestRule.onNodeWithTag("add_task_tag").assertIsDisplayed().assertIsNotEnabled()
+  }
+
+  /** Renders [AddTaskInputField] the way the form does, with the production submit-button tag. */
+  private fun setAddTaskInputFieldContent(
+      onAddTask: (String) -> Unit = {},
+      enabled: Boolean = true,
+  ) {
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = onAddTask,
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = enabled,
+      )
+    }
+  }
+
+  /** Returns the "+" button of the add-task field, looked up by its production test tag. */
+  private fun addTaskSubmitButton() =
+      composeTestRule.onNodeWithTag(
+          FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          useUnmergedTree = true,
+      )
+
+  /** Tapping the "+" button reports the typed text to onAddTask. */
+  @Test
+  fun addTaskInputFieldPlusButtonInvokesOnAddTaskWithTypedText() {
+    var addedTaskText = ""
+    setAddTaskInputFieldContent(onAddTask = { addedTaskText = it })
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("New Checklist Task")
+    addTaskSubmitButton().performClick()
+
+    assertEquals("New Checklist Task", addedTaskText)
+  }
+
+  /**
+   * Tapping the "+" button clears the field, so the same text is not submitted twice and a second
+   * task can be typed and added right after the first.
+   */
+  @Test
+  fun addTaskInputFieldPlusButtonClearsInputAndAllowsAddingSeveralTasks() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val addedTasks = mutableListOf<String>()
+    setAddTaskInputFieldContent(onAddTask = { addedTasks.add(it) })
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("First task")
+    addTaskSubmitButton().performClick()
+
+    // The placeholder is only shown again once the field has been cleared.
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.event_planning_add_task_placeholder))
+        .assertIsDisplayed()
+    addTaskSubmitButton().assertIsNotEnabled().performClick()
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Second task")
+    addTaskSubmitButton().performClick()
+
+    assertEquals(listOf("First task", "Second task"), addedTasks)
+  }
+
+  /** The "+" button is disabled and does nothing while the field is empty or only whitespace. */
+  @Test
+  fun addTaskInputFieldPlusButtonIsDisabledAndInertWhenTextIsBlank() {
+    var invoked = false
+    setAddTaskInputFieldContent(onAddTask = { invoked = true })
+
+    addTaskSubmitButton().assertIsDisplayed().assertIsNotEnabled().performClick()
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("   ")
+    addTaskSubmitButton().assertIsNotEnabled().performClick()
+
+    assertFalse(invoked)
+  }
+
+  /** The "+" button becomes enabled as soon as the field holds non-blank text. */
+  @Test
+  fun addTaskInputFieldPlusButtonBecomesEnabledOnceTextIsTyped() {
+    setAddTaskInputFieldContent()
+
+    addTaskSubmitButton().assertIsNotEnabled()
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Read chapter 3")
+
+    addTaskSubmitButton().assertIsEnabled()
+  }
+
+  /** A disabled add-task field (task limit reached) also disables its "+" button. */
+  @Test
+  fun addTaskInputFieldPlusButtonIsDisabledWhenFieldIsDisabled() {
+    val enabled = mutableStateOf(true)
+    var invoked = false
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = { invoked = true },
+          testTag = "add_task_tag",
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
+          enabled = enabled.value,
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("A task")
+    addTaskSubmitButton().assertIsEnabled()
+
+    composeTestRule.runOnIdle { enabled.value = false }
+
+    addTaskSubmitButton().assertIsDisplayed().assertIsNotEnabled().performClick()
+
+    assertFalse(invoked)
+  }
+
+  /** The "+" button is announced to accessibility services with the "Add task" description. */
+  @Test
+  fun addTaskInputFieldPlusButtonHasAddTaskContentDescription() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val description = context.getString(R.string.event_planning_add_task_content_description)
+    setAddTaskInputFieldContent()
+
+    composeTestRule
+        .onNode(
+            hasContentDescription(description) and
+                hasAnyAncestor(hasTestTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON)),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+  }
+
+  /**
+   * The submit-button tag comes from the caller: a custom tag is applied to the "+" button and the
+   * production tag is then absent, while the text field keeps its own tag.
+   */
+  @Test
+  fun addTaskInputFieldAppliesTheGivenSubmitButtonTestTag() {
+    var addedTaskText = ""
+    composeTestRule.setContent {
+      AddTaskInputField(
+          onAddTask = { addedTaskText = it },
+          testTag = "add_task_tag",
+          submitButtonTestTag = "custom_submit_tag",
+      )
+    }
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("Tagged task")
+    composeTestRule
+        .onNodeWithTag("custom_submit_tag", useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertIsEnabled()
+        .performClick()
+
+    assertEquals("Tagged task", addedTaskText)
+    composeTestRule
+        .onAllNodesWithTag(FormContentTestTags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .assertCountEquals(0)
   }
 
   @Test
@@ -742,6 +912,7 @@ class FormContentHelperTests {
         AddTaskInputField(
             onAddTask = {},
             testTag = "focus_task_input",
+            submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
         )
       }
     }

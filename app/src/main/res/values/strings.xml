@@ -106,6 +106,17 @@
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
@@ -228,6 +239,7 @@
     <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <string name="event_planning_add_task_content_description">Add task</string>
     <plurals name="event_planning_tasks_limit_reached">
         <item quantity="one">You can add up to %1$d task.</item>
         <item quantity="other">You can add up to %1$d tasks.</item>
@@ -286,6 +298,36 @@
     <string name="event_details_delete">Delete event</string>
     <string name="event_details_group_session">Group session</string>
     <string name="event_details_not_found">This event could not be displayed</string>
+
+    <!-- Session comment screen -->
+    <string name="session_comment_title">Session comment</string>
+    <string name="session_comment_back_description">Back</string>
+    <string name="session_comment_context">%1$s · %2$s, %3$s – %4$s</string>
+    <string name="session_comment_subject_fallback">Untitled event</string>
+    <string name="session_comment_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="session_comment_duration_minutes">%1$dm</string>
+    <string name="session_comment_focused">%1$s focused</string>
+    <string name="session_comment_planned">of %1$s planned</string>
+    <string name="session_comment_no_focus">No focus time recorded</string>
+    <string name="session_comment_hint">How did this session go? Type or dictate a few words.</string>
+    <string name="session_comment_field_label">Your comment</string>
+    <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_dictate">Dictate</string>
+    <string name="session_comment_dictation_prompt">Say your comment</string>
+    <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
+    <plurals name="session_comment_dictation_truncated">
+        <item quantity="one">Only part of what you said fits (%1$d character max)</item>
+        <item quantity="other">Only part of what you said fits (%1$d characters max)</item>
+    </plurals>
+    <string name="session_comment_save">Save</string>
+    <string name="session_comment_cancel">Cancel</string>
+    <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
+    <string name="session_comment_error_load">Couldn\'t load this session</string>
+    <string name="session_comment_error_signed_out">Sign in to add a comment</string>
+    <string name="session_comment_discard_title">Discard changes?</string>
+    <string name="session_comment_discard_text">Your comment hasn\'t been saved.</string>
+    <string name="session_comment_discard_confirm">Discard</string>
+    <string name="session_comment_discard_keep">Keep editing</string>
 
     <!-- Group Sessions Screen -->
     <string name="group_session_title">Group sessions</string>

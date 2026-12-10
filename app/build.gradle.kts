@@ -223,6 +223,10 @@ dependencies {
 }
 
 tasks.withType<Test> {
+  // All Robolectric unit tests share one test JVM, and Gradle's default 512 MB heap ran out
+  // (OutOfMemoryError in CI) once the suite grew. CI runners have 16 GB of memory.
+  maxHeapSize = "2g"
+
   // Configure Jacoco for each tests
   configure<JacocoTaskExtension> {
     isIncludeNoLocationClasses = true

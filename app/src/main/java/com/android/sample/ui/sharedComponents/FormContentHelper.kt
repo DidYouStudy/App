@@ -272,8 +272,14 @@ fun TaskRowItem(
 /**
  * Pill text field that triggers adding a checklist item.
  *
- * @param onAddTask Called with non-blank text submitted via the keyboard action.
+ * A task is submitted either with the keyboard Done action or by tapping the leading "+" button.
+ * Both paths share the same submission logic: the text is only reported when the field is [enabled]
+ * and not blank, and the field is cleared afterwards. The "+" button is disabled (and reported as
+ * such to accessibility services) while there is nothing to submit; its appearance is unchanged.
+ *
+ * @param onAddTask Called with non-blank text submitted via the keyboard action or the "+" button.
  * @param testTag Test tag applied to the input field.
+ * @param submitButtonTestTag Test tag applied to the clickable "+" button.
  * @param modifier Optional modifier for the input field.
  * @param enabled Whether the user can type and submit new tasks.
  */
@@ -281,6 +287,7 @@ fun TaskRowItem(
 fun AddTaskInputField(
     onAddTask: (String) -> Unit,
     testTag: String,
+    submitButtonTestTag: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
@@ -289,6 +296,15 @@ fun AddTaskInputField(
   val shape = RoundedCornerShape(Dimens.cornerPill)
   val bringIntoViewRequester = remember { BringIntoViewRequester() }
   val coroutineScope = rememberCoroutineScope()
+  val canSubmit = enabled && text.isNotBlank()
+
+  // Single submission path shared by the keyboard Done action and the "+" button.
+  fun submitTask() {
+    if (canSubmit) {
+      onAddTask(text)
+      text = ""
+    }
+  }
 
   TextField(
       value = text,
@@ -306,28 +322,29 @@ fun AddTaskInputField(
         )
       },
       leadingIcon = {
-        Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = null,
-            tint =
-                if (enabled) {
-                  MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                  MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = AlphaTokens.DISABLED)
-                },
-        )
+        IconButton(
+            onClick = { submitTask() },
+            enabled = canSubmit,
+            modifier = Modifier.testTag(submitButtonTestTag),
+        ) {
+          Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription =
+                  stringResource(R.string.event_planning_add_task_content_description),
+              tint =
+                  if (enabled) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                        alpha = AlphaTokens.DISABLED
+                    )
+                  },
+          )
+        }
       },
       singleLine = true,
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-      keyboardActions =
-          KeyboardActions(
-              onDone = {
-                if (enabled && text.isNotBlank()) {
-                  onAddTask(text)
-                  text = ""
-                }
-              }
-          ),
+      keyboardActions = KeyboardActions(onDone = { submitTask() }),
       colors = formTextFieldColors(),
       shape = shape,
       modifier =
@@ -977,6 +994,7 @@ object FormContentTestTags {
 
   // Tasks
   const val ADD_TASK_BUTTON = "form_content_add_task_button"
+  const val ADD_TASK_SUBMIT_BUTTON = "form_content_add_task_submit_button"
   const val TASKS_LIMIT_MESSAGE = "form_content_tasks_limit_message"
   const val TASK_ITEM_PREFIX = "form_content_task_item_"
   const val TASK_CHECKBOX_PREFIX = "form_content_task_checkbox_"

@@ -10,14 +10,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -246,6 +253,12 @@ fun PreferenceScreenStateless(
     onSubjectPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
     subjectsSaveFailed: Boolean = false,
 ) {
+  var showImportHelp by rememberSaveable { mutableStateOf(false) }
+
+  if (showImportHelp) {
+    ScheduleImportHelpDialog(onDismiss = { showImportHelp = false })
+  }
+
   // outer box which contains the full screen content
   Box(
       modifier =
@@ -272,10 +285,9 @@ fun PreferenceScreenStateless(
             stringResource(id = R.string.preferences_import_schedule_label),
             Tags.IMPORT_SCHEDULE_LABEL,
         )
-        WidePillButton(
-            stringResource(id = R.string.preferences_import_schedule_button),
-            onImportClick,
-            Tags.IMPORT_SCHEDULE_BUTTON,
+        ImportScheduleRow(
+            onImportClick = onImportClick,
+            onHelpClick = { showImportHelp = true },
         )
         Text(
             text = stringResource(R.string.preferences_import_schedule_file_type),
@@ -395,6 +407,40 @@ fun PreferenceScreenStateless(
           onClick = onSaveClick,
           testTag = Tags.SAVE_BUTTON,
           enabled = saveEnabled,
+      )
+    }
+  }
+}
+
+/**
+ * Displays the schedule import action alongside its help button.
+ *
+ * @param onImportClick Called when the import button is tapped.
+ * @param onHelpClick Called when the help button is tapped.
+ */
+@Composable
+private fun ImportScheduleRow(onImportClick: () -> Unit, onHelpClick: () -> Unit) {
+  Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    WidePillButton(
+        text = stringResource(id = R.string.preferences_import_schedule_button),
+        onClick = onImportClick,
+        testTag = Tags.IMPORT_SCHEDULE_BUTTON,
+        modifier = Modifier.weight(1f),
+    )
+    FilledTonalIconButton(
+        onClick = onHelpClick,
+        modifier =
+            Modifier.size(Dimens.preferencesWideButtonHeight)
+                .testTag(Tags.IMPORT_SCHEDULE_HELP_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+          contentDescription =
+              stringResource(R.string.preferences_import_schedule_help_description),
       )
     }
   }

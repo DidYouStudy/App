@@ -58,7 +58,8 @@ import java.time.format.DateTimeFormatter
  *
  * Enforces at compile-time that all task-related actions must be supplied together.
  *
- * @property onAddTask Called with a non-blank task title submitted via the keyboard action.
+ * @property onAddTask Called with a non-blank task title submitted via the keyboard action or the
+ *   "+" button of the task input field.
  * @property onToggleTask Called with the index of the task to toggle completion.
  * @property onDeleteTask Called with the index of the task to delete.
  */
@@ -324,6 +325,7 @@ fun EventFormContent(
       AddTaskInputField(
           onAddTask = taskActions.onAddTask,
           testTag = FormContentTestTags.ADD_TASK_BUTTON,
+          submitButtonTestTag = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON,
           enabled = !uiState.isTaskLimitReached,
       )
       if (uiState.isTaskLimitReached) {
