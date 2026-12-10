@@ -60,7 +60,8 @@ class GroupSessionMapContentTest {
               GroupSession(
                   id = id,
                   createdBy = "creator",
-                  memberIds = listOf("creator"),
+                  // A joined session lists the current user among its members, like real data.
+                  memberIds = if (isMember) listOf("creator", "member") else listOf("creator"),
                   details =
                       EventDetails(
                           type = EventType.STUDY_SESSION,
@@ -216,7 +217,7 @@ class GroupSessionMapContentTest {
             onJoin = {},
             onLeave = {},
             onEdit = {},
-            initialSelectedRoom = "CM 1 121",
+            initialSelectedRoom = cm.name,
         )
       }
     }
@@ -227,6 +228,8 @@ class GroupSessionMapContentTest {
     composeTestRule.waitForIdle()
     // ...and it must not reopen when the room has a session again.
     currentRooms.value = rooms
+    // Let the recomposition and its LaunchedEffect run before checking the list.
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
   }
@@ -235,7 +238,7 @@ class GroupSessionMapContentTest {
   @Test
   fun leaveOnAJoinedCard_reportsTheSessionId() {
     var left: String? = null
-    setContent(onLeave = { left = it }, initialSelectedRoom = "INM 202")
+    setContent(onLeave = { left = it }, initialSelectedRoom = inm.name)
 
     composeTestRule.onNodeWithText(LEAVE_LABEL).performClick()
 
