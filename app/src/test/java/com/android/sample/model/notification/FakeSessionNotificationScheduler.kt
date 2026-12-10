@@ -3,6 +3,7 @@ package com.android.sample.model.notification
 
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.preferences.UserPreferences
+import java.time.Duration
 
 /** A [SessionNotificationScheduler] for tests that records its calls. */
 class FakeSessionNotificationScheduler : SessionNotificationScheduler {
@@ -41,11 +42,10 @@ class FakeSessionNotificationScheduler : SessionNotificationScheduler {
     cancelAllCount++
   }
 
-  /** How many times [scheduleRefresh] was called. */
-  var refreshCount = 0
-    private set
+  /** The delay of every [scheduleRefresh] call so far, oldest first. */
+  val refreshDelays = mutableListOf<Duration>()
 
-  override fun scheduleRefresh() {
-    refreshCount++
+  override fun scheduleRefresh(delay: Duration) {
+    refreshDelays.add(delay)
   }
 }

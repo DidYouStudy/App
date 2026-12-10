@@ -101,10 +101,10 @@ class AlarmSessionNotificationScheduler(
     }
   }
 
-  /** Sets the refresh alarm [SessionNotificationScheduler.REFRESH_INTERVAL] after now. */
-  override fun scheduleRefresh() {
+  /** Sets the refresh alarm [delay] after now. */
+  override fun scheduleRefresh(delay: Duration) {
     try {
-      refreshAlarm.set(clock.instant().plus(SessionNotificationScheduler.REFRESH_INTERVAL))
+      refreshAlarm.set(clock.instant().plus(delay))
     } catch (exception: Exception) {
       Log.w(TAG, "Could not schedule the next refresh", exception)
     }

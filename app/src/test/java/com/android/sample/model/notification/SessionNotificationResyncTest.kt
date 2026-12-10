@@ -59,12 +59,12 @@ class SessionNotificationResyncTest {
 
     assertEquals(1, scheduler.cancelAllCount)
     assertTrue(scheduler.rescheduled.isEmpty())
-    assertEquals(0, scheduler.refreshCount)
+    assertTrue(scheduler.refreshDelays.isEmpty())
   }
 
   /**
    * The events read are those in progress or starting before the horizon ends, plus its margin of
-   * an hour; past ones and later ones are left out.
+   * an hour; past ones and later ones are left out. The next refresh is a full interval away.
    */
   @Test
   fun reschedulesTheEventsAroundTheHorizon() = runTest {
@@ -89,6 +89,8 @@ class SessionNotificationResyncTest {
     val call = scheduler.rescheduled.single()
     assertEquals(listOf("in-progress", "tomorrow", "at-horizon"), call.events.map { it.id })
     assertEquals(stored, call.preferences)
+    // Each refresh asked for replaces the previous one: the last one is in force.
+    assertEquals(SessionNotificationScheduler.REFRESH_INTERVAL, scheduler.refreshDelays.last())
   }
 
   /** A user without stored preferences gets the default ones. */
@@ -102,8 +104,8 @@ class SessionNotificationResyncTest {
   }
 
   /**
-   * When the events cannot be read, the notifications already scheduled are left alone and the next
-   * refresh is still asked for.
+   * When the events cannot be read, the notifications already scheduled are left alone and a retry
+   * is asked for soon.
    */
   @Test
   fun keepsTheNotificationsWhenTheEventsCannotBeRead() = runTest {
@@ -122,7 +124,7 @@ class SessionNotificationResyncTest {
 
     assertTrue(scheduler.rescheduled.isEmpty())
     assertEquals(0, scheduler.cancelAllCount)
-    assertEquals(1, scheduler.refreshCount)
+    assertEquals(SessionNotificationScheduler.RETRY_INTERVAL, scheduler.refreshDelays.last())
   }
 
   /** A repository that throws does not make the resync throw, and changes nothing. */
@@ -145,8 +147,8 @@ class SessionNotificationResyncTest {
   }
 
   /**
-   * A read that never answers ends the resync without changing the notifications, and frees the
-   * next resync to run.
+   * A read that never answers ends the resync without changing the notifications, leaves a retry
+   * soon, and frees the next resync to run.
    */
   @Test
   fun aStalledReadTimesOutAndLetsTheNextResyncRun() = runTest {
@@ -164,6 +166,7 @@ class SessionNotificationResyncTest {
 
     assertTrue(scheduler.rescheduled.isEmpty())
     assertEquals(0, scheduler.cancelAllCount)
+    assertEquals(SessionNotificationScheduler.RETRY_INTERVAL, scheduler.refreshDelays.last())
 
     resync().resync()
 

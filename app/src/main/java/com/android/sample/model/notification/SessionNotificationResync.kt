@@ -39,8 +39,10 @@ class SessionNotificationResync(
    * [SessionNotificationScheduler.HORIZON], or cancels them all when nobody is signed in.
    *
    * When the events cannot be read, or the reads outlast [TIMEOUT_MILLIS], the notifications
-   * already scheduled are kept. Missing or unreadable preferences fall back to the defaults. Only
-   * cancellation is thrown.
+   * already scheduled are kept and the next resync comes after
+   * [SessionNotificationScheduler.RETRY_INTERVAL] instead of
+   * [SessionNotificationScheduler.REFRESH_INTERVAL]. Missing or unreadable preferences fall back to
+   * the defaults. Only cancellation is thrown.
    */
   suspend fun resync() {
     try {
@@ -63,8 +65,9 @@ class SessionNotificationResync(
       scheduler.cancelAll()
       return
     }
-    // Asked before reading, so that a failed read still leaves the next refresh.
-    scheduler.scheduleRefresh()
+    // Asked before reading, so that a failed or timed-out read leaves a retry soon: after a reboot
+    // no alarm is left to keep.
+    scheduler.scheduleRefresh(SessionNotificationScheduler.RETRY_INTERVAL)
     val now = clock.instant()
     val until = now.plus(SessionNotificationScheduler.HORIZON).plus(READ_MARGIN)
     val stored =
@@ -75,6 +78,7 @@ class SessionNotificationResync(
     val userPreferences =
         preferences.getPreferences(userId).getOrNull() ?: UserPreferences(userId = userId)
     scheduler.rescheduleAll(stored, userPreferences)
+    scheduler.scheduleRefresh(SessionNotificationScheduler.REFRESH_INTERVAL)
   }
 
   private companion object {

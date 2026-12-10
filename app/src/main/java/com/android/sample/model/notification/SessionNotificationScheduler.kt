@@ -30,17 +30,20 @@ interface SessionNotificationScheduler {
   fun cancelAll()
 
   /**
-   * Asks for a resync in about [REFRESH_INTERVAL], replacing the one asked before, so that events
-   * entering the horizon get their notifications.
+   * Asks for a resync in about [delay], replacing the one asked before, so that events entering the
+   * horizon get their notifications.
    */
-  fun scheduleRefresh()
+  fun scheduleRefresh(delay: Duration)
 
   companion object {
     /** How far ahead notifications are scheduled. */
     val HORIZON: Duration = Duration.ofHours(48)
 
-    /** How long after a resync the next one is asked for. */
+    /** How long after a successful resync the next one is asked for. */
     val REFRESH_INTERVAL: Duration = Duration.ofHours(24)
+
+    /** How long after a failed resync the next one is asked for. */
+    val RETRY_INTERVAL: Duration = Duration.ofMinutes(15)
   }
 }
 
@@ -54,7 +57,7 @@ object NoOpSessionNotificationScheduler : SessionNotificationScheduler {
 
   override fun cancelAll() = Unit
 
-  override fun scheduleRefresh() = Unit
+  override fun scheduleRefresh(delay: Duration) = Unit
 }
 
 /**

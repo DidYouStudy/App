@@ -254,13 +254,13 @@ class AlarmSessionNotificationSchedulerTest {
     assertEquals(expected().size, scheduled().size)
   }
 
-  /** The refresh alarm is set one refresh interval after now. */
+  /** The refresh alarm is set the given delay after now. */
   @Test
-  fun scheduleRefreshSetsTheRefreshOneIntervalAhead() {
-    scheduler.scheduleRefresh()
+  fun scheduleRefreshSetsTheRefreshTheDelayAhead() {
+    scheduler.scheduleRefresh(SessionNotificationScheduler.RETRY_INTERVAL)
 
     assertEquals(
-        now.plus(SessionNotificationScheduler.REFRESH_INTERVAL).toEpochMilli(),
+        now.plus(SessionNotificationScheduler.RETRY_INTERVAL).toEpochMilli(),
         scheduled().single().triggerAtMs,
     )
   }
@@ -284,7 +284,7 @@ class AlarmSessionNotificationSchedulerTest {
   fun cancelAllRemovesEveryAlarmAndNotification() {
     scheduler.scheduleForEvent(event("event-1"), preferences)
     scheduler.scheduleForEvent(event("event-2"), preferences)
-    scheduler.scheduleRefresh()
+    scheduler.scheduleRefresh(SessionNotificationScheduler.REFRESH_INTERVAL)
     val shown =
         NotificationCompat.Builder(context, "channel")
             .setSmallIcon(R.drawable.ic_notification)

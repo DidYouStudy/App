@@ -178,7 +178,7 @@ class AppViewModel(
    * their saved preferences; only [Screen.Auth] stays off-limits once signed in.
    */
   fun canNavigateTo(screen: Screen): Boolean =
-      when (val state = mutableUiState.value) {
+      when (mutableUiState.value) {
         AppUiState.Loading -> false
         is AppUiState.Error -> screen == Screen.Auth
         AppUiState.SignIn,
