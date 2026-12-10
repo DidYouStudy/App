@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.sharedComponents
 
 import androidx.compose.foundation.shape.CircleShape
@@ -7,6 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -192,5 +197,105 @@ class SegmentedChoiceRowTest {
 
     assertEquals(firstWidth.value, secondWidth.value, 1f)
     assertEquals(firstWidth.value, thirdWidth.value, 1f)
+  }
+
+  /** Sets no accessibility description unless the caller asks for one. */
+  @Test
+  fun segmentedChoiceRowSetsNoContentDescriptionByDefault() {
+    composeTestRule.setContent {
+      MaterialTheme {
+        SegmentedChoiceRow(
+            items = testOptions,
+            isSelected = { false },
+            onClick = {},
+            label = { it.label },
+            testTag = { "tag_${it.id}" },
+            role = Role.RadioButton,
+        )
+      }
+    }
+
+    testOptions.forEach { option ->
+      composeTestRule
+          .onNodeWithTag("tag_${option.id}")
+          .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+    }
+  }
+
+  /** Describes each item with the supplied text and keeps the selected state. */
+  @Test
+  fun segmentedChoiceRowExposesTheContentDescriptionAndTheSelectedState() {
+    composeTestRule.setContent {
+      MaterialTheme {
+        SegmentedChoiceRow(
+            items = testOptions,
+            isSelected = { it.id == "2" },
+            onClick = {},
+            label = { it.label },
+            testTag = { "tag_${it.id}" },
+            role = Role.RadioButton,
+            contentDescription = { "Describe ${it.id}" },
+        )
+      }
+    }
+
+    testOptions.forEach { option ->
+      composeTestRule
+          .onNodeWithTag("tag_${option.id}")
+          .assertContentDescriptionEquals("Describe ${option.id}")
+    }
+    composeTestRule.onNodeWithTag("tag_1").assertIsNotSelected()
+    composeTestRule.onNodeWithTag("tag_2").assertIsSelected()
+    composeTestRule.onNodeWithTag("tag_3").assertIsNotSelected()
+  }
+
+  /** Still reacts to taps when the items are described. */
+  @Test
+  fun segmentedChoiceRowWithContentDescriptionTriggersOnClickWhenTapped() {
+    var selectedId by mutableStateOf("1")
+
+    composeTestRule.setContent {
+      MaterialTheme {
+        SegmentedChoiceRow(
+            items = testOptions,
+            isSelected = { it.id == selectedId },
+            onClick = { selectedId = it.id },
+            label = { it.label },
+            testTag = { "tag_${it.id}" },
+            role = Role.RadioButton,
+            contentDescription = { "Describe ${it.id}" },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("tag_3").performClick()
+
+    composeTestRule.runOnIdle { assertEquals("3", selectedId) }
+    composeTestRule.onNodeWithTag("tag_3").assertIsSelected()
+    composeTestRule.onNodeWithTag("tag_1").assertIsNotSelected()
+  }
+
+  /** An item whose description is null keeps its visible label as its accessible text. */
+  @Test
+  fun segmentedChoiceRowKeepsTheLabelForItemsWithoutADescription() {
+    composeTestRule.setContent {
+      MaterialTheme {
+        SegmentedChoiceRow(
+            items = testOptions,
+            isSelected = { false },
+            onClick = {},
+            label = { it.label },
+            testTag = { "tag_${it.id}" },
+            role = Role.RadioButton,
+            contentDescription = { if (it.id == "1") "Describe 1" else null },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("tag_1").assertContentDescriptionEquals("Describe 1")
+    composeTestRule
+        .onNodeWithTag("tag_2")
+        .assertTextEquals("Option 2")
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
   }
 }
