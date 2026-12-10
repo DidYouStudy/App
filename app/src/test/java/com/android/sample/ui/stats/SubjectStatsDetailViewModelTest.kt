@@ -199,14 +199,6 @@ class SubjectStatsDetailViewModelTest {
   }
 
   @Test
-  fun perceivedDifficultyAndAiFeedbackArePlaceholdersForNow() {
-    val state = createViewModel().uiState.value
-
-    assertNull(state.perceivedDifficulty)
-    assertNull(state.aiFeedback)
-  }
-
-  @Test
   fun isLoadingUntilTheWeekFirstArrives() {
     val neverEmits =
         object : EventsRepository by events {
@@ -500,17 +492,86 @@ class SubjectStatsDetailViewModelTest {
   }
 
   @Test
-  fun failedDecisionObservationFallsBackToTheDefaultDecisions() {
-    val failingDecisions =
+  fun failedDecisionObservationShowsTheLoadErrorAndKeepsTheSessions() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    var failing = false
+    val flaky =
         object : TrackedSubjectRepository by subjects {
           override fun observeDecisions(ownerId: String): Flow<Result<SubjectDecisions>> =
-              flowOf(Result.failure(RuntimeException("offline")))
+              if (failing) flowOf(Result.failure(RuntimeException("offline")))
+              else subjects.observeDecisions(ownerId)
         }
+    val viewModel = createViewModel(decisions = flaky)
+    assertEquals(1, viewModel.uiState.value.sessions.size)
 
-    val state = createViewModel(decisions = failingDecisions).uiState.value
+    failing = true
+    viewModel.retry()
 
-    assertNull(state.error)
-    assertFalse(state.isLoading)
+    val state = viewModel.uiState.value
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+    assertEquals(1, state.sessions.size)
+  }
+
+  @Test
+  fun switchingWeekWhileLoadingFailsDoesNotShowTheOtherWeeksSessions() {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    var failing = false
+    val flaky =
+        object : EventsRepository by events {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> =
+              if (failing) flowOf(Result.failure(RuntimeException("offline")))
+              else events.observeEvents(ownerId, from, to)
+        }
+    val viewModel = createViewModel(eventsRepository = flaky)
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+
+    failing = true
+    viewModel.selectWeek(PREVIOUS_MONDAY)
+
+    val state = viewModel.uiState.value
+    assertEquals(PREVIOUS_MONDAY, state.selectedWeek)
+    assertEquals(SubjectStatsDetailError.LOAD_FAILED, state.error)
+    assertTrue(state.sessions.isEmpty())
+  }
+
+  @Test
+  fun minuteTicksDoNotReopenTheMovedLogObservations() = runBlocking {
+    val event = saveEvent("math", "Math", CURRENT_WEEK_SESSION)
+    record(event, plannedStart = Instant.parse(PREVIOUS_WEEK_SESSION))
+    var observations = 0
+    val counting =
+        object : StudyLogRepository by logs {
+          override fun observeLog(
+              ownerId: String,
+              eventId: String,
+          ): Flow<Result<StudyLog?>> {
+            observations++
+            return logs.observeLog(ownerId, eventId)
+          }
+        }
+    createViewModel(studyLogs = counting)
+    assertEquals(1, observations)
+
+    ticks.emit(Unit)
+    ticks.emit(Unit)
+
+    assertEquals(1, observations)
+  }
+
+  @Test
+  fun ticksAfterTheWeekHasEndedAreIgnored() = runBlocking {
+    record(saveEvent("math", "Math", CURRENT_WEEK_SESSION))
+    val viewModel = createViewModel()
+    clock.now = Instant.parse("2026-11-03T12:00:00Z")
+
+    ticks.emit(Unit)
+
+    assertEquals(1, viewModel.uiState.value.sessions.size)
+    assertNull(viewModel.uiState.value.error)
   }
 
   @Test

@@ -8,7 +8,6 @@ import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.PersonalEvent
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.session.minuteTicks
@@ -16,10 +15,12 @@ import com.android.sample.model.stats.SessionFocusStat
 import com.android.sample.model.stats.StatsInput
 import com.android.sample.model.stats.StatsRange
 import com.android.sample.model.stats.StudyStatisticsCalculator
+import com.android.sample.model.stats.observeLogsWithMoved
 import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectKey
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
@@ -31,20 +32,22 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Failures of the subject detail screen that the UI maps to localized messages. */
 enum class SubjectStatsDetailError {
-  /** The events or study logs of the selected week could not be observed. */
+  /** The events, study logs or subject decisions of the selected week could not be observed. */
   LOAD_FAILED,
 }
 
 /** Tunable values of [SubjectStatsDetailViewModel]. */
 object SubjectStatsDetailConstants {
-  /** Number of weeks offered as chips, the current week included. */
-  const val WEEK_CHIP_COUNT = 8
+  /** Number of weeks offered as chips, the current week included (about one semester). */
+  const val WEEK_CHIP_COUNT = 22
 }
 
 /**
@@ -54,10 +57,6 @@ object SubjectStatsDetailConstants {
  * @property weeks Mondays of the selectable weeks, the current week first, then earlier weeks.
  * @property selectedWeek Monday of the selected week; always one of [weeks].
  * @property sessions the subject's counted sessions of [selectedWeek], ordered by start.
- * @property perceivedDifficulty overall perceived difficulty, or null until it is produced (it is
- *   not computed by this screen).
- * @property aiFeedback AI-generated feedback, or null until it is produced (it is not computed by
- *   this screen).
  * @property isLoading true until the selected week's data first arrives.
  * @property isSignedOut true when nobody is signed in, so there is nothing to show.
  * @property error the last load failure, cleared by the next successful load or a retry; the last
@@ -68,8 +67,6 @@ data class SubjectStatsDetailUiState(
     val weeks: List<LocalDate> = emptyList(),
     val selectedWeek: LocalDate,
     val sessions: List<SessionFocusStat> = emptyList(),
-    val perceivedDifficulty: String? = null,
-    val aiFeedback: String? = null,
     val isLoading: Boolean = true,
     val isSignedOut: Boolean = false,
     val error: SubjectStatsDetailError? = null,
@@ -86,8 +83,8 @@ data class SubjectStatsDetailUiState(
  * The weeks are computed from the injected [clock] (its time zone decides where a week starts), and
  * the sessions come from [StudyStatisticsCalculator], so the figures match the Dashboard's.
  *
- * @property subject the subject to show; matched to sessions ignoring case and accents like the
- *   calculator does.
+ * @property subject the subject to show; matched to sessions ignoring case and surrounding
+ *   whitespace like the calculator does.
  * @property authRepository source for the signed-in user.
  * @property preferencesRepository source for break settings and tracked event types; documented
  *   defaults are used if it fails.
@@ -172,7 +169,14 @@ class SubjectStatsDetailViewModel(
       return
     }
     _uiState.update {
-      it.copy(selectedWeek = week, isLoading = true, isSignedOut = false, error = null)
+      it.copy(
+          selectedWeek = week,
+          // Sessions of another week must not stay under this week's chip, even on failure.
+          sessions = if (it.selectedWeek == week) it.sessions else emptyList(),
+          isLoading = true,
+          isSignedOut = false,
+          error = null,
+      )
     }
     val preferences = loadPreferences(userId)
     val range = StudyStatisticsCalculator.weekRange(week, clock.zone)
@@ -181,27 +185,27 @@ class SubjectStatsDetailViewModel(
               eventsRepository.observeEvents(userId, range.start, range.end),
               studyLogRepository.observeLogs(userId, range.start, range.end),
               trackedSubjectRepository.observeDecisions(userId),
-              minuteTicks.onStart { emit(Unit) },
-          ) { events, logs, decisions, _ ->
+          ) { events, logs, decisions ->
             Triple(events, logs, decisions)
           }
           .collectLatest { (events, logs, decisions) ->
             val eventList = events.getOrNull()
             val logList = logs.getOrNull()
-            if (eventList == null || logList == null) {
+            val decisionList = decisions.getOrNull()
+            if (eventList == null || logList == null || decisionList == null) {
               // Keep the last sessions (possibly cached) and let the user retry.
               showLoadError()
               return@collectLatest
             }
-            val input =
-                statsInput(
-                    eventList,
-                    logList,
-                    decisions.getOrDefault(SubjectDecisions()),
-                    preferences,
-                )
-            applySessions(range, input)
-            collectMovedLogs(userId, range, input)
+            val input = statsInput(eventList, logList, decisionList, preferences)
+            // The minute ticks are combined after the logs are gathered, so a tick recounts the
+            // sessions without restarting the observation of the moved logs.
+            studyLogRepository
+                .observeLogsWithMoved(userId, eventList, input.logsByEventId) {
+                  it.countsForThisSubject(input)
+                }
+                .combine(weekTicks(range)) { logs, _ -> logs }
+                .collect { logs -> applySessions(range, input.copy(logsByEventId = logs)) }
           }
     } catch (e: CancellationException) {
       throw e
@@ -211,20 +215,14 @@ class SubjectStatsDetailViewModel(
   }
 
   /**
-   * Adds the logs of this subject's events that the week query misses (it filters on the planned
-   * start saved in the log, so an event moved from another week has to be observed on its own).
+   * Emits right away, then at each minute boundary until [range] has ended: sessions only change
+   * with time while the week is not over, and the ticks of a past week would only recount it.
    */
-  private suspend fun collectMovedLogs(userId: String, range: StatsRange, input: StatsInput) {
-    val missing =
-        input.events
-            .filter { it.id !in input.logsByEventId && it.countsForThisSubject(input) }
-            .map { studyLogRepository.observeLog(userId, it.id) }
-    if (missing.isEmpty()) return
-    combine(missing) { results -> results.mapNotNull { it.getOrNull() } }
-        .collect { moved ->
-          val logs = input.logsByEventId + moved.associateBy { it.eventId }
-          applySessions(range, input.copy(logsByEventId = logs))
-        }
+  private fun weekTicks(range: StatsRange): Flow<Unit> = flow {
+    emit(Unit)
+    if (clock.instant() < range.end) {
+      emitAll(minuteTicks.takeWhile { clock.instant() < range.end })
+    }
   }
 
   /** Whether the event is this screen's subject and may count in the statistics. */
@@ -275,8 +273,7 @@ class SubjectStatsDetailViewModel(
   }
 
   /** Whether [other] is this screen's subject, compared the way the calculator groups subjects. */
-  private fun sameSubject(other: String): Boolean =
-      SubjectCatalogFirestoreMapper.key(other) == SubjectCatalogFirestoreMapper.key(subject)
+  private fun sameSubject(other: String): Boolean = SubjectKey.of(other) == SubjectKey.of(subject)
 
   private companion object {
     /** Returns the Monday of the week containing [date]. */
