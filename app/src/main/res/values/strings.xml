@@ -213,7 +213,6 @@
     <string name="settings_reminders_off_title">Turn off reminders</string>
     <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
     <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
-    <string name="settings_reminders_dialog_cancel">Cancel</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->

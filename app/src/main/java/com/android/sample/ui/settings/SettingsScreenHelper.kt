@@ -431,7 +431,7 @@ internal fun ReminderSettingsDialog(
             onClick = onDismiss,
             modifier = Modifier.testTag(SettingsScreenTestTags.REMINDERS_DIALOG_CANCEL_BUTTON),
         ) {
-          Text(stringResource(R.string.settings_reminders_dialog_cancel))
+          Text(stringResource(R.string.cancel))
         }
       },
   )
