@@ -8,9 +8,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Tells the UI that events were just saved, so it may offer to turn the reminders on.
  *
- * A ViewModel creates the signal after every save. The UI decides whether to act on it: only the
- * first time, and only if the device lets the app ask (see `NotificationPermission.shouldOffer`).
- * It then clears the signal. It is a holder of its own, not part of a ViewModel's state, because
+ * A ViewModel creates the signal after every successful save of a personal event, and after an
+ * import that saved events. The UI decides whether to act on it, for instance only the first time,
+ * and then clears the signal. It is a holder of its own, not part of a ViewModel's state, because
  * the screen that saved may be closed before the offer is shown.
  */
 class EventSavedSignal {

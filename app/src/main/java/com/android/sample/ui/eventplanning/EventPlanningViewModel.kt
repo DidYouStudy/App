@@ -926,11 +926,10 @@ class EventPlanningViewModel(
         }
     val result = eventsRepository.saveEvent(event)
     if (result.isSuccess) {
-      // The notifications are scheduled before the user is asked for the permission. Waiting for
-      // the
-      // answer is not a good idea: the events saved meanwhile would have no alarms. The cost is
-      // alarms that never show when the user refuses; skipping them while the device does not show
-      // notifications is left to the alarm window and re-arming work (PR 3 of #392).
+      // The notifications are scheduled before the user answers the permission prompt, on purpose:
+      // waiting for the answer would leave the events saved meanwhile without alarms. The cost is
+      // alarms that never show if the user refuses. Limiting alarms, and skipping them while the
+      // device does not show notifications, is left to later work on issue #392.
       scheduleNotifications(userId, event)
       savedSignal.create()
     }

@@ -111,9 +111,8 @@ class ScheduleImportViewModel(
         preferencesRepository.getPreferences(ownerId).getOrNull()
             ?: UserPreferences(userId = ownerId)
     summary.savedEvents.forEach { scheduler.scheduleForEvent(it, preferences) }
-    // Scheduled before the user is asked for the permission, as for a single event (see
-    // EventPlanningViewModel.savePersonalEvent); the alarm window of PR 3 of #392 bounds their
-    // number.
+    // Scheduled before the user answers the permission prompt, as for a single event (see
+    // EventPlanningViewModel.savePersonalEvent).
     savedSignal.create()
   }
 

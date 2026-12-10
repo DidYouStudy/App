@@ -73,6 +73,8 @@ class DidYouStudyAppTest {
 
   @Before
   fun setUp() {
+    // A signal left pending by an earlier test would show the reminders prompt over the app.
+    EventSavedSignal.shared.clear()
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(profileRepository)
@@ -204,8 +206,8 @@ class DidYouStudyAppTest {
   }
 
   /**
-   * Verifies that when the user logs out,[DidYouStudyApp] handles the logout state and navigates to
-   * the authentication screen.
+   * Verifies that when the user logs out, [DidYouStudyApp] handles the logout state and navigates
+   * to the authentication screen.
    */
   @Test
   fun didYouStudyApp_navigatesToAuth_onLogOut() {
