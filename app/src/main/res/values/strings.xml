@@ -440,5 +440,5 @@
     <!-- %1$s: the event's subject (or its type when it has none) -->
     <string name="notification_text_break_end">The break is over. Back to %1$s.</string>
     <!-- %1$s: the event's subject (or its type when it has none) -->
-    <string name="notification_text_session_end">%1$s has ended. Well done!</string>
+    <string name="notification_text_session_end">%1$s reached its planned end. Remember to end your session!</string>
 </resources>
