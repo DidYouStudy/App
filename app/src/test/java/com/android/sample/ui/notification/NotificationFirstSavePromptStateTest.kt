@@ -6,6 +6,7 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.model.notification.EventSavedSignal
+import com.android.sample.model.notification.NotificationPermissionStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -77,6 +78,8 @@ class NotificationFirstSavePromptStateTest {
     prompt.onSaved()
 
     assertNull(prompt.dialog)
+    assertFalse(signal.pending.value)
+    assertFalse(NotificationPermissionStore(context).hasOffered())
   }
 
   /** "Continue" closes the offer and shows the system's dialog, which it counts as asked. */

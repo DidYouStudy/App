@@ -2,6 +2,7 @@
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.ImportSummary
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
 import com.android.sample.model.notification.EventSavedSignal
@@ -33,6 +34,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScheduleImportViewModelTest {
@@ -374,6 +378,36 @@ class ScheduleImportViewModelTest {
     viewModel.importSchedule { ByteArrayInputStream("nope".toByteArray()) }
 
     awaitSettled()
+    assertFalse(savedSignal.pending.value)
+  }
+
+  /**
+   * A successful import that saved no event, as one that only removed stale events, creates no
+   * signal: there is nothing new whose reminders could be offered.
+   */
+  @Test
+  fun importSchedule_successWithoutSavedEvents_createsNoSavedSignal() = runTest {
+    val importer = mock<ScheduleImporter>()
+    whenever(importer.import(any(), any()))
+        .thenReturn(
+            Result.success(
+                ImportSummary(imported = 0, skipped = 0, removedEventIds = listOf("old"))
+            )
+        )
+    val viewModel =
+        ScheduleImportViewModel(
+            importer,
+            auth,
+            trackedSubjects,
+            FakePreferencesRepository(),
+            scheduler,
+            savedSignal,
+        )
+
+    viewModel.importSchedule { ByteArrayInputStream(ByteArray(0)) }
+
+    assertEquals(ScheduleImportState.Success(0), viewModel.state.value)
+    assertEquals(listOf("old"), scheduler.cancelledEventIds)
     assertFalse(savedSignal.pending.value)
   }
 
