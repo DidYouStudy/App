@@ -169,12 +169,16 @@ data class GroupSessionParticipant(
 )
 
 /** The open roster, including the full count while individual profiles are loading. */
-data class GroupSessionParticipantsSheet(
+data class GroupSessionParticipantsSheetState(
     val sessionSubject: String?,
     val participantCount: Int,
     val rows: List<GroupSessionParticipant>,
-    val isLoading: Boolean,
 ) {
+  /** True while some participants have no row yet. */
+  val isLoading: Boolean
+    get() = rows.size < participantCount
+
+  /** True when at least one participant's profile could not be read. */
   val hasError: Boolean
     get() = rows.any { it.isUnavailable }
 }
@@ -220,7 +224,7 @@ data class GroupSessionsUiState(
     val userLocation: Location? = null,
     val error: GroupSessionsError? = null,
     val isOffline: Boolean = false,
-    val participantsSheet: GroupSessionParticipantsSheet? = null,
+    val participantsSheet: GroupSessionParticipantsSheetState? = null,
     val preciseLocationState: PreciseLocationState = PreciseLocationState.INIT,
     val permissionDialog: ActivePermissionDialog = ActivePermissionDialog.NONE,
     val pendingPermissionPrompt: Boolean = false,
@@ -974,11 +978,10 @@ class GroupSessionsViewModel(
     _uiState.update {
       it.copy(
           participantsSheet =
-              GroupSessionParticipantsSheet(
+              GroupSessionParticipantsSheetState(
                   sessionSubject = session.details.subject,
                   participantCount = orderedIds.size,
                   rows = rows,
-                  isLoading = rows.size < orderedIds.size,
               )
       )
     }

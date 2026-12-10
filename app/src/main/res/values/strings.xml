@@ -105,6 +105,17 @@
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
@@ -138,11 +149,15 @@
     <string name="preferences_subjects_input_hint">Enter subject name</string>
     <string name="preferences_subjects_add_button">Add</string>
     <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <!-- %1$d: priority chosen for the subject, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_label">Priority %1$d of %2$d</string>
+    <!-- Spoken by screen readers for a priority button; %1$d: priority it sets, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_option_description">Set priority %1$d of %2$d</string>
     <plurals name="preferences_subjects_limit_reached">
         <item quantity="one">You can have up to %1$d subject.</item>
         <item quantity="other">You can have up to %1$d subjects.</item>
     </plurals>
-    <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
+    <string name="preferences_subjects_save_failed">Could not save your subjects or their priorities. Try saving again.</string>
     <plurals name="preferences_subjects_counter">
         <item quantity="one">%1$d of %2$d subject tracked</item>
         <item quantity="other">%1$d of %2$d subjects tracked</item>
@@ -282,6 +297,29 @@
     <string name="event_details_group_session">Group session</string>
     <string name="event_details_not_found">This event could not be displayed</string>
 
+    <!-- Session comment screen -->
+    <string name="session_comment_title">Session comment</string>
+    <string name="session_comment_back_description">Back</string>
+    <string name="session_comment_context">%1$s · %2$s, %3$s – %4$s</string>
+    <string name="session_comment_subject_fallback">Untitled event</string>
+    <string name="session_comment_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="session_comment_duration_minutes">%1$dm</string>
+    <string name="session_comment_focused">%1$s focused</string>
+    <string name="session_comment_planned">of %1$s planned</string>
+    <string name="session_comment_no_focus">No focus time recorded</string>
+    <string name="session_comment_hint">How did this session go? Write a few words.</string>
+    <string name="session_comment_field_label">Your comment</string>
+    <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_save">Save</string>
+    <string name="session_comment_cancel">Cancel</string>
+    <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
+    <string name="session_comment_error_load">Couldn\'t load this session</string>
+    <string name="session_comment_error_signed_out">Sign in to add a comment</string>
+    <string name="session_comment_discard_title">Discard changes?</string>
+    <string name="session_comment_discard_text">Your comment hasn\'t been saved.</string>
+    <string name="session_comment_discard_confirm">Discard</string>
+    <string name="session_comment_discard_keep">Keep editing</string>
+
     <!-- Group Sessions Screen -->
     <string name="group_session_title">Group sessions</string>
     <string name="group_session_add_title">Add new group session</string>
@@ -414,4 +452,27 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
+
+    <!-- Session notifications (start, breaks, planned end) -->
+    <!-- The four channels differ only in sound and vibration; the app picks one from the
+         "Timer sound" and "Timer vibration" settings. The names show in the system settings. -->
+    <string name="notification_channel_name">Session reminders</string>
+    <string name="notification_channel_name_sound">Session reminders (sound only)</string>
+    <string name="notification_channel_name_vibration">Session reminders (vibration only)</string>
+    <string name="notification_channel_name_silent">Session reminders (silent)</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end. The app uses the channel that matches your Timer sound and Timer vibration settings.</string>
+    <string name="notification_title_start_soon">Starting soon</string>
+    <string name="notification_title_break_start">Break time!</string>
+    <string name="notification_title_break_end">Time to focus!</string>
+    <string name="notification_title_session_end">Session over</string>
+    <!-- %1$s: the event's subject (or its type when it has none), %2$s: its start time in the
+         device's format, such as "14:00" or "2:00 PM". A clock time rather than "in N minutes",
+         so the text stays right when the reminder is late or read later. -->
+    <string name="notification_text_start_soon">%1$s starts at %2$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_start">Take a rest from %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_end">The break is over. Back to %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_session_end">%1$s reached its planned end. Remember to end your session!</string>
 </resources>
