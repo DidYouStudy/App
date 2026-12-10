@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -586,6 +588,24 @@ class SessionCommentScreenTest {
     settle()
 
     node(SessionCommentScreenTestTags.FIELD).assertIsNotFocused()
+  }
+
+  // A48: repeated Dictate taps without a speech app replace the message instead of queueing it
+  @Test
+  fun repeatedDictateWithoutSpeechApp_showsOneSnackbarAtATime() {
+    setStatefulContent()
+    composeTestRule.mainClock.autoAdvance = false
+    val message = string(R.string.session_comment_dictation_unavailable)
+
+    repeat(3) {
+      node(SessionCommentScreenTestTags.DICTATE_BUTTON).performClick()
+      composeTestRule.mainClock.advanceTimeBy(500)
+    }
+    composeTestRule.onAllNodesWithText(message).assertCountEquals(1)
+
+    // A short snackbar lasts 4 s: a queued one would still be on screen 6 s later.
+    composeTestRule.mainClock.advanceTimeBy(6_000)
+    composeTestRule.onNodeWithText(message).assertDoesNotExist()
   }
 }
 

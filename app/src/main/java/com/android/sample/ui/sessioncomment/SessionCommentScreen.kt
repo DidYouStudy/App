@@ -126,10 +126,17 @@ fun SessionCommentScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   val unavailableMessage = stringResource(R.string.session_comment_dictation_unavailable)
   val scope = rememberCoroutineScope()
+  // Replaces the visible message instead of queueing: repeated taps show one snackbar, not a chain.
+  val showMessage: (String) -> Unit = { message ->
+    scope.launch {
+      snackbarHostState.currentSnackbarData?.dismiss()
+      snackbarHostState.showSnackbar(message)
+    }
+  }
   val dictate =
       rememberDictationLauncher(
           onText = viewModel::onDictationResult,
-          onUnavailable = { scope.launch { snackbarHostState.showSnackbar(unavailableMessage) } },
+          onUnavailable = { showMessage(unavailableMessage) },
       )
 
   LaunchedEffect(eventId) { viewModel.load(eventId) }
