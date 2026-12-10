@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -141,7 +142,11 @@ fun SessionCommentScreen(
 
   LaunchedEffect(eventId) { viewModel.load(eventId) }
   val truncatedMessage =
-      stringResource(R.string.session_comment_dictation_truncated, StudyLogLimits.COMMENT)
+      pluralStringResource(
+          R.plurals.session_comment_dictation_truncated,
+          StudyLogLimits.COMMENT,
+          StudyLogLimits.COMMENT,
+      )
   LaunchedEffect(state.isDictationTruncated) {
     if (state.isDictationTruncated) {
       viewModel.onDictationTruncationShown()

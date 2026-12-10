@@ -314,7 +314,10 @@
     <string name="session_comment_dictate">Dictate</string>
     <string name="session_comment_dictation_prompt">Say your comment</string>
     <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
-    <string name="session_comment_dictation_truncated">Only part of what you said fits (%1$d characters max)</string>
+    <plurals name="session_comment_dictation_truncated">
+        <item quantity="one">Only part of what you said fits (%1$d character max)</item>
+        <item quantity="other">Only part of what you said fits (%1$d characters max)</item>
+    </plurals>
     <string name="session_comment_save">Save</string>
     <string name="session_comment_cancel">Cancel</string>
     <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>

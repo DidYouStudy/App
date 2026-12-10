@@ -632,7 +632,13 @@ class SessionCommentScreenTest {
 
     node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
     composeTestRule
-        .onNodeWithText(string(R.string.session_comment_dictation_truncated, 500))
+        .onNodeWithText(
+            composeTestRule.activity.resources.getQuantityString(
+                R.plurals.session_comment_dictation_truncated,
+                500,
+                500,
+            )
+        )
         .assertIsDisplayed()
   }
 }
