@@ -222,7 +222,7 @@ internal fun EventDetailsStateless(
           display != null ->
               EventDetailsBody(
                   display = display,
-                  tasksEnabled = !isBusy,
+                  actionsEnabled = !isBusy,
                   onToggleTask = onToggleTask,
                   comment = comment,
                   onEditComment = onEditComment,
@@ -256,7 +256,9 @@ internal fun EventDetailsStateless(
 @Composable
 private fun EventDetailsBody(
     display: EventDetailsDisplay,
-    tasksEnabled: Boolean,
+    // False while the event is busy (loading, deleting, updating tasks): turns off the task toggles
+    // and the comment button.
+    actionsEnabled: Boolean,
     onToggleTask: (Int) -> Unit,
     comment: EventCommentState,
     onEditComment: () -> Unit,
@@ -332,14 +334,14 @@ private fun EventDetailsBody(
                 isCompleted = task.isCompleted,
                 onToggle = { onToggleTask(index) },
                 checkboxTag = EventDetailsScreenTestTags.taskCheckbox(index),
-                enabled = tasksEnabled,
+                enabled = actionsEnabled,
             )
           }
         }
       }
     }
     if (!display.isGroupSession) {
-      EventDetailsComment(comment, tasksEnabled, onEditComment)
+      EventDetailsComment(comment, actionsEnabled, onEditComment)
     }
   }
 }
