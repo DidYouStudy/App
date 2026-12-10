@@ -62,14 +62,11 @@ class NotificationFirstSavePromptState(
 
   /**
    * Handles a save: the signal is cleared, and the prompt is shown only if [permission] says it
-   * should be and the screen is not [suppressed]. A suppressed save does not count as the offer, so
-   * the next save can still make it.
-   *
-   * @param suppressed Whether no dialog may be shown now, as during onboarding.
+   * should be, that is the first time and only where the system can still ask.
    */
-  fun onSaved(suppressed: Boolean) {
+  fun onSaved() {
     signal.clear()
-    if (suppressed || !permission.shouldOffer()) return
+    if (!permission.shouldOffer()) return
     permission.markOffered()
     dialog = FirstSavePromptDialog.ASK
   }
@@ -107,12 +104,10 @@ class NotificationFirstSavePromptState(
  * Creates the [NotificationFirstSavePromptState] of the app. Whenever the signal is created, it is
  * handled (see [NotificationFirstSavePromptState.onSaved]). An open dialog survives rotation.
  *
- * @param suppressed Whether no dialog may be shown now, as during onboarding.
  * @param signal The signal to watch.
  */
 @Composable
 fun rememberNotificationFirstSavePrompt(
-    suppressed: Boolean,
     signal: EventSavedSignal = EventSavedSignal.shared,
 ): NotificationFirstSavePromptState {
   val context = LocalContext.current
@@ -141,6 +136,6 @@ fun rememberNotificationFirstSavePrompt(
       }
 
   val pending by signal.pending.collectAsStateWithLifecycle()
-  LaunchedEffect(pending, suppressed) { if (pending) prompt.onSaved(suppressed) }
+  LaunchedEffect(pending) { if (pending) prompt.onSaved() }
   return prompt
 }

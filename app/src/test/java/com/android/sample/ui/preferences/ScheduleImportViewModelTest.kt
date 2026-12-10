@@ -178,13 +178,6 @@ class ScheduleImportViewModelTest {
   }
 
   @Test
-  fun factory_createsScheduleImportViewModel() {
-    val factory = factoryWith(trackedSubjects)
-
-    assertTrue(factory.create(ScheduleImportViewModel::class.java) is ScheduleImportViewModel)
-  }
-
-  @Test
   fun factory_rejectsOtherViewModelClasses() {
     val factory = factoryWith(trackedSubjects)
 

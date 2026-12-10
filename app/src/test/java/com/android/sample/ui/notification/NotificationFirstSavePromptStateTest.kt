@@ -47,7 +47,7 @@ class NotificationFirstSavePromptStateTest {
   @Test
   @Config(sdk = [33])
   fun firstSaveShowsTheOffer() {
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
 
     assertEquals(FirstSavePromptDialog.ASK, prompt.dialog)
     assertFalse(signal.pending.value)
@@ -57,32 +57,21 @@ class NotificationFirstSavePromptStateTest {
   @Test
   @Config(sdk = [33])
   fun laterSaveShowsNothing() {
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
     prompt.onNotNow()
     signal.create()
 
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
 
     assertNull(prompt.dialog)
     assertFalse(signal.pending.value)
-  }
-
-  /** During onboarding nothing is shown, and the offer is kept for a later save. */
-  @Test
-  @Config(sdk = [33])
-  fun suppressedSaveShowsNothingAndKeepsTheOffer() {
-    prompt.onSaved(suppressed = true)
-
-    assertNull(prompt.dialog)
-    assertFalse(signal.pending.value)
-    assertTrue(permission.shouldOffer())
   }
 
   /** Before Android 13 the system has no question to ask, so there is nothing to offer. */
   @Test
   @Config(sdk = [32])
   fun saveOnAndroid12ShowsNothing() {
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
 
     assertNull(prompt.dialog)
   }
@@ -91,7 +80,7 @@ class NotificationFirstSavePromptStateTest {
   @Test
   @Config(sdk = [33])
   fun continueShowsTheSystemDialog() {
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
 
     prompt.onContinue()
 
@@ -104,7 +93,7 @@ class NotificationFirstSavePromptStateTest {
   @Test
   @Config(sdk = [33])
   fun notNowKeepsTheSystemDialogAvailable() {
-    prompt.onSaved(suppressed = false)
+    prompt.onSaved()
 
     prompt.onNotNow()
 
