@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.Event
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
@@ -651,12 +652,21 @@ class DashboardViewModel(
         }
   }
 
+  /**
+   * Returns why this event is not tracked, or `null` when both its type and subject are tracked.
+   */
+  private fun EventDetails.untrackedReason(): UntrackedReason? =
+      when {
+        type !in latestPreferences.trackedEventTypes -> UntrackedReason.EVENT_TYPE
+        !latestSubjectDecisions.isTracked(subject) -> UntrackedReason.SUBJECT
+        else -> null
+      }
+
+  /** Whether both the event's type and subject are tracked in preferences. */
+  private fun EventDetails.isTracked(): Boolean = untrackedReason() == null
+
   /** Whether the event's subject and type are tracked, which is needed to count in statistics. */
-  private fun PersonalEvent.canAffectStats(): Boolean {
-    val subject = details.subject ?: return false
-    return details.type in latestPreferences.trackedEventTypes &&
-        latestSubjectDecisions.isTracked(subject)
-  }
+  private fun PersonalEvent.canAffectStats(): Boolean = details.isTracked()
 
   /** Publishes the tracked subjects and event types that decide which logs are observed. */
   private fun updateStatsEligibility() {
@@ -834,15 +844,8 @@ class DashboardViewModel(
           StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
       val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
       val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
-      val isEventTypeTracked = event.details.type in latestPreferences.trackedEventTypes
-      val isSubjectTracked = latestSubjectDecisions.isTracked(event.details.subject)
-      val canRecord = event is PersonalEvent && isEventTypeTracked && isSubjectTracked
-      val untrackedReason =
-          when {
-            event !is PersonalEvent || canRecord -> null
-            !isEventTypeTracked -> UntrackedReason.EVENT_TYPE
-            else -> UntrackedReason.SUBJECT
-          }
+      val canRecord = event is PersonalEvent && event.details.isTracked()
+      val untrackedReason = if (event is PersonalEvent) event.details.untrackedReason() else null
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
