@@ -51,6 +51,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -69,6 +70,12 @@ import kotlinx.coroutines.launch
 
 /** Default priority level assigned when a student opts to start tracking a new subject. */
 internal const val DEFAULT_TRACKED_SUBJECT_PRIORITY = 3
+
+/**
+ * Grace window allowing a newly created event's start time to be slightly before the current minute
+ * so the minute rolling over while the user fills in the form does not trigger a past-start error.
+ */
+internal val PAST_START_GRACE: Duration = Duration.ofMinutes(5)
 
 /**
  * State of the post-save prompt asking whether to track an unseen personal-event subject.
@@ -782,7 +789,11 @@ class EventPlanningViewModel(
       fail(EventPlanningError.INVALID_TIME_RANGE)
       return null
     }
-    if (!isEditing && startsAt.isBefore(clock.instant())) {
+    // Compare at minute precision with a short grace window: the time picker selects hours and
+    // minutes (seconds = 0), and the minute may roll over while the user fills in the form.
+    val earliestAllowedStart =
+        clock.instant().minus(PAST_START_GRACE).truncatedTo(ChronoUnit.MINUTES)
+    if (!isEditing && startsAt.isBefore(earliestAllowedStart)) {
       fail(EventPlanningError.EVENT_IN_PAST)
       return null
     }
