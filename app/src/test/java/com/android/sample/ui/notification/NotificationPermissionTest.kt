@@ -184,7 +184,6 @@ class NotificationPermissionTest {
 
   /** The offer is made when the system can ask and it has not been made before. */
   @Test
-  @Config(sdk = [33])
   fun shouldOfferWhenTheSystemCanAskAndNotOfferedYet() {
     setPermissionGranted(false)
 
@@ -193,7 +192,6 @@ class NotificationPermissionTest {
 
   /** After the offer, "Not now" included, it is not made again, yet the system can still ask. */
   @Test
-  @Config(sdk = [33])
   fun shouldNotOfferAgainButCanStillAskTheSystem() {
     setPermissionGranted(false)
 

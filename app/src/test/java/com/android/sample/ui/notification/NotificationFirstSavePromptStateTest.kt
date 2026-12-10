@@ -49,7 +49,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** The first save, when the system can ask, shows the offer and uses up the signal. */
   @Test
-  @Config(sdk = [33])
   fun firstSaveShowsTheOffer() {
     prompt.onSaved()
 
@@ -59,7 +58,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** Once offered, a later save shows nothing, even if the offer was dismissed. */
   @Test
-  @Config(sdk = [33])
   fun laterSaveShowsNothing() {
     prompt.onSaved()
     prompt.onNotNow()
@@ -84,7 +82,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** "Continue" closes the offer and shows the system's dialog, which it counts as asked. */
   @Test
-  @Config(sdk = [33])
   fun continueShowsTheSystemDialog() {
     prompt.onSaved()
 
@@ -97,7 +94,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** "Not now" closes the offer without using up the system's dialog, left to the switch. */
   @Test
-  @Config(sdk = [33])
   fun notNowKeepsTheSystemDialogAvailable() {
     prompt.onSaved()
 
@@ -117,7 +113,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** "Configure" closes the dialog and opens the reminders' page in Android's settings. */
   @Test
-  @Config(sdk = [33])
   fun configureOpensTheChannelSettings() {
     dialogState.value = FirstSavePromptDialog.CONFIGURE
 
@@ -129,7 +124,6 @@ class NotificationFirstSavePromptStateTest {
 
   /** "Close" ends the prompt without opening Android's settings. */
   @Test
-  @Config(sdk = [33])
   fun closeDoesNotOpenTheSettings() {
     dialogState.value = FirstSavePromptDialog.CONFIGURE
 
