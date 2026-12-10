@@ -16,6 +16,7 @@ import com.android.sample.model.notification.ScheduledNotification
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
 import java.time.Instant
+import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +34,7 @@ class SessionNotificationContentTest {
   private val context = ApplicationProvider.getApplicationContext<Application>()
   private val startsAt = Instant.parse("2026-10-28T13:00:00Z")
   private val defaultTimeZone = TimeZone.getDefault()
+  private val defaultLocale = Locale.getDefault()
 
   /** Builds a payload whose notification is of [kind], due [minutesBefore] before the start. */
   private fun payload(
@@ -78,16 +80,21 @@ class SessionNotificationContentTest {
     )
   }
 
-  /** Fixes the time zone, so the start time in the texts does not depend on the test machine. */
+  /**
+   * Fixes the time zone and the locale, so the start time in the texts does not depend on the test
+   * machine.
+   */
   @Before
-  fun useUtc() {
+  fun useUtcAndUsLocale() {
     TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    Locale.setDefault(Locale.US)
   }
 
-  /** Puts back the machine's time zone and the default 12/24-hour setting. */
+  /** Puts back the machine's time zone, its locale and the default 12/24-hour setting. */
   @After
   fun restoreTimeSettings() {
     TimeZone.setDefault(defaultTimeZone)
+    Locale.setDefault(defaultLocale)
     Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
   }
 
