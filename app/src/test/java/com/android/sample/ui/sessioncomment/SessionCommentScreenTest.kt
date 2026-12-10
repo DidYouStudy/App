@@ -8,6 +8,8 @@ import android.content.pm.ResolveInfo
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.InspectableValue
+import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -49,6 +51,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -549,6 +552,25 @@ class SessionCommentScreenTest {
     node(SessionCommentScreenTestTags.FIELD)
         .assertTextEquals(string(R.string.session_comment_field_label), full)
     node(SessionCommentScreenTestTags.COUNTER).assertTextEquals("500 / 500")
+  }
+
+  // A46: the screen pads for the keyboard, so Save, Cancel and the cursor stay above it
+  @Test
+  fun screen_padsForTheKeyboard() {
+    isDebugInspectorInfoEnabled = true
+    try {
+      composeTestRule.setContent { SessionCommentStateless(state = loadedState(), zone = zone) }
+
+      val modifierNames =
+          node(SessionCommentScreenTestTags.SCREEN)
+              .fetchSemanticsNode()
+              .layoutInfo
+              .getModifierInfo()
+              .mapNotNull { (it.modifier as? InspectableValue)?.nameFallback }
+      assertTrue("imePadding missing from $modifierNames", "imePadding" in modifierNames)
+    } finally {
+      isDebugInspectorInfoEnabled = false
+    }
   }
 }
 
