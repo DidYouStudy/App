@@ -738,6 +738,30 @@ class DashboardViewModelCurrentSessionsTest {
     assertNull(viewModel.uiState.value.currentSessions.single().untrackedReason)
   }
 
+  /**
+   * When both the event type and subject are untracked, EVENT_TYPE takes precedence over SUBJECT.
+   */
+  @Test
+  fun untrackedEventTypeTakesPrecedenceOverUntrackedSubject() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("History" to false))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "history-course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "History", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    val card = viewModel.uiState.value.currentSessions.single()
+    assertFalse(card.canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, card.untrackedReason)
+  }
+
   /** Starting and pausing recording updates isRecording and logs. */
   @Test
   fun startRecordingAndPauseRecording() = runTest {
