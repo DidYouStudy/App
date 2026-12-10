@@ -89,7 +89,7 @@ class AlarmSessionNotificationSchedulerTest {
     val wrapped =
         object : ContextWrapper(context) {
           override fun getSystemService(name: String): Any? =
-              if (name == Context.ALARM_SERVICE) alarmService else super.getSystemService(name)
+              if (name == ALARM_SERVICE) alarmService else super.getSystemService(name)
 
           override fun getApplicationContext(): Context = this
         }
