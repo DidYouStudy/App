@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,10 +47,18 @@ internal fun SectionLabel(text: String, testTag: String, modifier: Modifier = Mo
 /**
  * Displays a full-width pill-shaped button.
  *
+ * The disabled container is fully opaque: Material's default disabled container is the content
+ * color at 12% opacity, which lets anything scrolled behind a floating button show through. The
+ * default disabled color is therefore composited over the screen background, which keeps the usual
+ * grayed-out Material 3 look (in light and dark themes) while hiding what is behind the button.
+ *
  * @param text Text shown inside the button.
  * @param onClick Action invoked when the button is clicked.
  * @param testTag Test tag applied to the button for UI tests.
  * @param modifier Modifier applied to the button.
+ * @param enabled Whether the button accepts taps. A disabled button keeps an opaque container.
+ * @param emphasized Whether the button uses the primary container color, for the main action of a
+ *   screen, instead of the tonal one used by secondary actions.
  */
 @Composable
 internal fun WidePillButton(
@@ -57,10 +67,19 @@ internal fun WidePillButton(
     testTag: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    emphasized: Boolean = false,
 ) {
+  val background = MaterialTheme.colorScheme.background
+  val defaultColors =
+      if (emphasized) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors()
+  val opaqueDisabledContainer = defaultColors.disabledContainerColor.compositeOver(background)
+  val colors =
+      if (emphasized) ButtonDefaults.buttonColors(disabledContainerColor = opaqueDisabledContainer)
+      else ButtonDefaults.filledTonalButtonColors(disabledContainerColor = opaqueDisabledContainer)
   FilledTonalButton(
       onClick = onClick,
       enabled = enabled,
+      colors = colors,
       shape = CircleShape,
       modifier =
           modifier.fillMaxWidth().height(Dimens.preferencesWideButtonHeight).testTag(testTag),
