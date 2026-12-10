@@ -14,8 +14,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -37,6 +39,7 @@ import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepositoryFirestore
 import com.android.sample.model.event.GroupSession
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryFirestore
 import com.android.sample.model.preferences.PreferencesRepositoryFirestore
 import com.android.sample.model.preferences.TimeOfDay
@@ -314,6 +317,53 @@ class EndToEndTest {
         .toObject(UserPreferences::class.java)
   }
 
+  /**
+   * Marks [subject] as tracked for the Google account behind [picker] and, when [withCurrentEvent]
+   * is true, stores a personal event on that subject that started ten minutes ago and ends in fifty
+   * (so the dashboard shows it as the current event). Uses a separate Firebase app and waits for
+   * the server to acknowledge the writes. Returns the stored event, or null when none was
+   * requested.
+   */
+  private fun seedTrackedSubject(subject: String, withCurrentEvent: Boolean): PersonalEvent? =
+      withSeedClient(picker) { uid, seedDb, seedAuth ->
+        TrackedSubjectRepositoryFirestore(seedDb, seedAuth)
+            .saveDecisions(uid, mapOf(subject to true))
+            .getOrThrow()
+        val events = EventsRepositoryFirestore(seedDb, seedAuth)
+        val event =
+            if (withCurrentEvent) {
+              val now = Instant.now()
+              PersonalEvent(
+                      id = events.newEventId(),
+                      ownerId = uid,
+                      details =
+                          EventDetails(
+                              type = EventType.STUDY_SESSION,
+                              subject = subject,
+                              startsAt = now.minus(Duration.ofMinutes(10)),
+                              endsAt = now.plus(Duration.ofMinutes(50)),
+                          ),
+                      createdAt = now,
+                  )
+                  .also { events.saveEvent(it).getOrThrow() }
+            } else {
+              null
+            }
+        // Writes return once cached locally: wait for the server before the seed client is
+        // released.
+        withTimeout(TIMEOUT_MILLIS.milliseconds) { seedDb.waitForPendingWrites().await() }
+        event
+      }
+
+  /**
+   * Waits until the node tagged [tag] exists and is enabled (tracking buttons cool down briefly).
+   */
+  private fun waitForEnabledTag(tag: String) {
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+      composeRule.onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+    }
+  }
+
   @Test
   fun firstTimeUser_completesPreferences_usesApp_andLogsOut() {
     // Signed out at launch: the sign-in screen is shown and the Auth emulator has no session.
@@ -584,6 +634,122 @@ class EndToEndTest {
   }
 
   /**
+   * Dashboard journey on a running event: the event shows in "Your day" and as the current event,
+   * time tracking can be started and paused, and ending the event (after confirming) removes the
+   * current-event card and shortens the stored event to now.
+   */
+  @Test
+  fun dashboard_showsCurrentEvent_tracksTime_andEndsIt() {
+    val uid = seedReturningUser { UserPreferences(userId = it) }.userId
+    val event = seedTrackedSubject(SUBJECT, withCurrentEvent = true)!!
+    signInThroughUi()
+    assertOnDashboard()
+
+    // The running event is listed in "Your day" and shown as the current event.
+    waitForTag(DashboardContentTestTags.sessionItem(0))
+    composeRule
+        // The row merges its children, so the subject text is only in the unmerged tree.
+        .onNodeWithTag(DashboardContentTestTags.sessionSubject(0), useUnmergedTree = true)
+        .assertTextContains(SUBJECT)
+    composeRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertDoesNotExist()
+    // The card is clickable, so its own tag is only in the unmerged tree: wait on the section.
+    waitForTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+
+    // Tracking: Start turns into Pause, and Pause turns back into Start.
+    waitForEnabledTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+    composeRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).performClick()
+    waitForEnabledTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON)
+    composeRule.onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON).assertDoesNotExist()
+    composeRule.onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON).performClick()
+    waitForEnabledTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+    composeRule.onNodeWithTag(DashboardContentTestTags.PAUSE_TRACKING_BUTTON).assertDoesNotExist()
+
+    // Cancelling the end-event dialog keeps the event running.
+    composeRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).performClick()
+    waitForTag(DashboardContentTestTags.END_EVENT_DIALOG)
+    composeRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG_CANCEL).performClick()
+    composeRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
+    composeRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD, useUnmergedTree = true)
+        .assertIsDisplayed()
+
+    // Confirming ends it: no current event any more, yet it stays in "Your day".
+    composeRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).performClick()
+    waitForTag(DashboardContentTestTags.END_EVENT_DIALOG)
+    composeRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG_CONFIRM).performClick()
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+      composeRule
+          .onAllNodesWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+          .fetchSemanticsNodes()
+          .isEmpty()
+    }
+    composeRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertIsDisplayed()
+
+    // The stored event now ends at the moment it was ended, not fifty minutes later.
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+      storedEvents(uid).singleOrNull()?.getTimestamp("endsAt")?.toDate()?.toInstant()?.let {
+        it.isBefore(event.details.endsAt)
+      } == true
+    }
+    val storedEnd = storedEvents(uid).single().getTimestamp("endsAt")!!.toDate().toInstant()
+    assertTrue("The event ends now at the latest", !storedEnd.isAfter(Instant.now()))
+    assertTrue("The event keeps its start", storedEnd.isAfter(event.details.startsAt))
+  }
+
+  /**
+   * Dashboard journey on an empty day: the empty-day message and the stats hint are shown, the
+   * stats card switches between the general view and a tracked subject, and the add button opens
+   * the event form.
+   */
+  @Test
+  fun dashboard_emptyDay_statsSelectsSubject_andAddMenuOpensEventForm() {
+    seedReturningUser { UserPreferences(userId = it) }
+    seedTrackedSubject(SUBJECT, withCurrentEvent = false)
+    signInThroughUi()
+    assertOnDashboard()
+
+    // Nothing planned: empty-day message, no current event.
+    waitForTag(DashboardContentTestTags.EMPTY_DAY)
+    composeRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertIsDisplayed()
+    composeRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertDoesNotExist()
+
+    // General stats come first, with the hint explaining that no session was counted yet.
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).performScrollTo()
+    composeRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR)
+        .assertTextContains(string(R.string.dashboard_stats_general))
+    composeRule.onNodeWithTag(DashboardContentTestTags.STAT_FOCUS_SCORE).assertIsDisplayed()
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_HINT).assertExists()
+
+    // Picking the tracked subject shows its own stats and priority instead of the general ones.
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).performClick()
+    waitForTag(DashboardContentTestTags.statsSubjectOption(0))
+    composeRule.onNodeWithTag(DashboardContentTestTags.statsSubjectOption(0)).performClick()
+    waitForTag(DashboardContentTestTags.SUBJECT_STATS)
+    composeRule.onNodeWithTag(DashboardContentTestTags.SUBJECT_PRIORITY).assertExists()
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).assertTextContains(SUBJECT)
+
+    // Going back to the general option hides the subject stats again.
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).performClick()
+    waitForTag(DashboardContentTestTags.STATS_OPTION_WEEK)
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_OPTION_WEEK).performClick()
+    composeRule.waitUntil(timeoutMillis = TIMEOUT_MILLIS) {
+      composeRule
+          .onAllNodesWithTag(DashboardContentTestTags.SUBJECT_STATS)
+          .fetchSemanticsNodes()
+          .isEmpty()
+    }
+
+    // The add button opens the menu, whose "Event" entry opens the event form.
+    composeRule.onNodeWithTag(DashboardContentTestTags.ADD_BUTTON).performClick()
+    composeRule.onNodeWithTag(DashboardContentTestTags.FAB_MENU_EVENT_BUTTON).performClick()
+    waitForTag(EventTags.SCREEN_CONTAINER)
+    composeRule.onNodeWithTag(NavigationTestTags.BOTTOM_NAVIGATION_MENU).assertDoesNotExist()
+  }
+
+  /**
    * Sends an HTTP DELETE to an emulator REST endpoint that wipes its state.
    *
    * Fails with an [IllegalStateException] naming the URL and status when the emulator does not
@@ -607,6 +773,9 @@ class EndToEndTest {
     const val STORAGE_PORT = 9199
     const val PROJECT_ID = "demo-didyoustudy"
     const val TIMEOUT_MILLIS = 30_000L
+
+    /** Subject tracked by the dashboard tests. */
+    const val SUBJECT = "E2E Dashboard Maths"
 
     /** A room of the bundled campus locations (`campus_locations.json`), used by the event test. */
     const val LOCATION = "AAB 0 26"
