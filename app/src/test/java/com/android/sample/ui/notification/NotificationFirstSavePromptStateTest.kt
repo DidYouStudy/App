@@ -27,11 +27,14 @@ class NotificationFirstSavePromptStateTest {
   private var systemDialogsShown = 0
   private var channelSettingsOpened = 0
 
+  /** The dialog shown; tests set it to start from a dialog that the user would have reached. */
+  private val dialogState = mutableStateOf<FirstSavePromptDialog?>(null)
+
   private val prompt =
       NotificationFirstSavePromptState(
           permission = permission,
           signal = signal,
-          dialogState = mutableStateOf<FirstSavePromptDialog?>(null),
+          dialogState = dialogState,
           requestPermission = { systemDialogsShown++ },
           openChannelSettings = { channelSettingsOpened++ },
       )
@@ -104,20 +107,16 @@ class NotificationFirstSavePromptStateTest {
 
   /** Allowing leads to the "configure" dialog; refusing ends the prompt. */
   @Test
-  @Config(sdk = [33])
   fun theAnswerDecidesWhetherToConfigure() {
-    prompt.onPermissionAnswer(granted = true)
-    assertEquals(FirstSavePromptDialog.CONFIGURE, prompt.dialog)
-
-    prompt.onPermissionAnswer(granted = false)
-    assertNull(prompt.dialog)
+    assertEquals(FirstSavePromptDialog.CONFIGURE, dialogAfterAnswer(granted = true))
+    assertNull(dialogAfterAnswer(granted = false))
   }
 
   /** "Configure" closes the dialog and opens the reminders' page in Android's settings. */
   @Test
   @Config(sdk = [33])
   fun configureOpensTheChannelSettings() {
-    prompt.onPermissionAnswer(granted = true)
+    dialogState.value = FirstSavePromptDialog.CONFIGURE
 
     prompt.onConfigure()
 
@@ -129,7 +128,7 @@ class NotificationFirstSavePromptStateTest {
   @Test
   @Config(sdk = [33])
   fun closeDoesNotOpenTheSettings() {
-    prompt.onPermissionAnswer(granted = true)
+    dialogState.value = FirstSavePromptDialog.CONFIGURE
 
     prompt.onClose()
 

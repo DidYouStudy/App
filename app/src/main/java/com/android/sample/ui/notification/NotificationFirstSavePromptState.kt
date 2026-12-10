@@ -83,11 +83,6 @@ class NotificationFirstSavePromptState(
     dialog = null
   }
 
-  /** Handles the answer to the system's permission dialog (see [dialogAfterAnswer]). */
-  fun onPermissionAnswer(granted: Boolean) {
-    dialog = dialogAfterAnswer(granted)
-  }
-
   /** "Configure": closes the dialog and opens the reminders' page in Android's settings. */
   fun onConfigure() {
     dialog = null
@@ -114,6 +109,7 @@ fun rememberNotificationFirstSavePrompt(
   val permission = remember(context) { NotificationPermission(context) }
   val dialogState = rememberSaveable { mutableStateOf<FirstSavePromptDialog?>(null) }
 
+  // The launcher is created before the state, so the answer is written to the dialog directly.
   val launcher =
       rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         dialogState.value = dialogAfterAnswer(granted)
