@@ -67,6 +67,7 @@ class GroupSessionMapContentTest {
       id: String,
       subject: String,
       isCreator: Boolean = false,
+      isMember: Boolean = false,
       isActionInProgress: Boolean = false,
   ) =
       GroupSessionItem(
@@ -349,7 +350,7 @@ class GroupSessionMapContentTest {
   /** With no rooms at all, the map still shows and no list opens, even for a selected name. */
   @Test
   fun content_withNoRooms_showsTheMapAndNoList() {
-    setContent(initialSelectedRoom = "AAB 0 26", shownRooms = emptyList())
+    setContent(initialSelectedRoom = "AAB 0 26", roomsToShow = emptyList())
 
     composeTestRule.onNodeWithText(MAP_TITLE).assertIsDisplayed()
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
@@ -452,6 +453,8 @@ class GroupSessionMapContentTest {
     composeTestRule.onNodeWithText(LEAVE_LABEL).performClick()
 
     assertEquals("s5", left)
+  }
+
   /** A pending join in the selected room shows progress and ignores card taps. */
   @Test
   fun pendingJoinOnACard_showsProgressAndIgnoresTap() {
