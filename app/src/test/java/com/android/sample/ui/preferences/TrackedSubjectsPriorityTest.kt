@@ -136,6 +136,8 @@ class TrackedSubjectsPriorityTest {
   @Test
   fun tappingAButton_updatesTheLabelAndTheSelectedState_andReportsTheChoice() {
     setSection(TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(4)))
+    // One literal, so a wrong string or swapped format arguments cannot pass unnoticed.
+    priorityLabel("Algebra").performScrollTo().assertTextEquals("Priority 4 of 5")
 
     button("Algebra", 2).tap()
 
@@ -196,6 +198,8 @@ class TrackedSubjectsPriorityTest {
           .assertContentDescriptionEquals(description(it.value))
           .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
     }
+    // One literal, so a wrong string or swapped format arguments cannot pass unnoticed.
+    button("Algebra", 2).assertContentDescriptionEquals("Set priority 2 of 5")
     assertOnlySelected("Algebra", 2)
   }
 
