@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Tests what the app knows about the device's notification permission, before Android 13 (SDK 32)
- * and from it (SDK 33 and later).
+ * and from it (the default level of `robolectric.properties`, SDK 34, which behaves as 33 here).
  */
 @RunWith(RobolectricTestRunner::class)
 class NotificationPermissionTest {
@@ -85,7 +85,6 @@ class NotificationPermissionTest {
 
   /** Notifications are off until the user grants the permission. */
   @Test
-  @Config(sdk = [33])
   fun isNotAllowedOnAndroid13WithoutThePermission() {
     setPermissionGranted(false)
 
@@ -94,7 +93,6 @@ class NotificationPermissionTest {
 
   /** With the permission granted and nothing blocked, notifications are allowed. */
   @Test
-  @Config(sdk = [33])
   fun isAllowedOnAndroid13WithThePermission() {
     setPermissionGranted(true)
 
@@ -103,7 +101,6 @@ class NotificationPermissionTest {
 
   /** The permission does not help if the user then blocked the app in the device's settings. */
   @Test
-  @Config(sdk = [33])
   fun isNotAllowedOnAndroid13WhenGrantedButBlockedInSettings() {
     setPermissionGranted(true)
     blockInSettings()
@@ -117,7 +114,6 @@ class NotificationPermissionTest {
 
   /** A channel turned off drops the reminders, although the app's notifications are allowed. */
   @Test
-  @Config(sdk = [33])
   fun isNotAllowedWhenTheChannelIsTurnedOff() {
     setPermissionGranted(true)
     createChannel(NotificationManager.IMPORTANCE_NONE)
@@ -138,7 +134,6 @@ class NotificationPermissionTest {
 
   /** A channel the user made silent, or left as it was created, still shows the reminders. */
   @Test
-  @Config(sdk = [33])
   fun isAllowedWhenTheChannelIsOnEvenIfSilent() {
     setPermissionGranted(true)
     createChannel(NotificationManager.IMPORTANCE_LOW)
@@ -149,14 +144,12 @@ class NotificationPermissionTest {
 
   /** The channel is created on the first start; until then it cannot be a reason to block. */
   @Test
-  @Config(sdk = [33])
   fun isChannelNotBlockedWhenItDoesNotExistYet() {
     assertFalse(permission.isChannelBlocked())
   }
 
   /** The dialog can be shown when the permission is missing and the app has never asked. */
   @Test
-  @Config(sdk = [33])
   fun canAskTheSystemOnAndroid13WhenNeverAsked() {
     setPermissionGranted(false)
 
@@ -168,7 +161,6 @@ class NotificationPermissionTest {
    * helper, as after a restart, still knows it.
    */
   @Test
-  @Config(sdk = [33])
   fun cannotAskTheSystemAgainOnceAsked() {
     setPermissionGranted(false)
 
@@ -180,7 +172,6 @@ class NotificationPermissionTest {
 
   /** There is nothing to ask when the permission is already granted. */
   @Test
-  @Config(sdk = [33])
   fun cannotAskTheSystemWhenGranted() {
     setPermissionGranted(true)
 

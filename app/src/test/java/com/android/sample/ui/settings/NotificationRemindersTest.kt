@@ -54,7 +54,6 @@ class NotificationRemindersTest {
 
   /** While the system can still ask, turning on shows its dialog and no dialog of the app. */
   @Test
-  @Config(sdk = [33])
   fun turningOnAsksTheSystemWhenItCanStillAsk() {
     shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
@@ -67,7 +66,6 @@ class NotificationRemindersTest {
 
   /** After the system dialog was shown without a grant, turning on leads to Android's settings. */
   @Test
-  @Config(sdk = [33])
   fun turningOnOpensTheSettingsDialogWhenTheSystemCannotAsk() {
     shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
     permission.markAsked()
@@ -92,7 +90,6 @@ class NotificationRemindersTest {
 
   /** Notifications are allowed but the category is off: the dialog leads to its own page. */
   @Test
-  @Config(sdk = [33])
   fun turningOnOpensTheCategoryDialogWhenOnlyTheCategoryIsOff() {
     shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     switchChannelOff()
@@ -105,7 +102,6 @@ class NotificationRemindersTest {
 
   /** Confirming the category dialog opens the category page, not the app's page. */
   @Test
-  @Config(sdk = [33])
   fun confirmingTheCategoryDialogOpensTheCategoryPage() {
     shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     switchChannelOff()
@@ -120,7 +116,6 @@ class NotificationRemindersTest {
 
   /** The app cannot revoke the permission, so turning off leads to Android's settings. */
   @Test
-  @Config(sdk = [33])
   fun turningOffOpensTheTurnOffDialog() {
     shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
@@ -132,7 +127,6 @@ class NotificationRemindersTest {
 
   /** Confirming a dialog opens the app's notification page and closes the dialog. */
   @Test
-  @Config(sdk = [33])
   fun confirmingClosesTheDialogAndOpensTheSettings() {
     reminders.onSwitchChange(false)
 
@@ -145,7 +139,6 @@ class NotificationRemindersTest {
 
   /** Dismissing a dialog closes it and leaves Android's settings alone. */
   @Test
-  @Config(sdk = [33])
   fun dismissingClosesTheDialogWithoutOpeningTheSettings() {
     reminders.onSwitchChange(false)
 
