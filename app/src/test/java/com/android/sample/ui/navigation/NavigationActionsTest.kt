@@ -135,6 +135,14 @@ class NavigationActionsTest {
     assertEquals("event_details/{eventId}?kind={kind}", Screen.EventDetails.ROUTE)
   }
 
+  /** [Screen.SessionComment] encodes the event ID as one path segment (A37). */
+  @Test
+  fun sessionCommentRouteEncodesTheEventId() {
+    assertEquals("session_comment/e1", Screen.SessionComment("e1").route)
+    assertEquals("session_comment/a%2Fb", Screen.SessionComment("a/b").route)
+    assertEquals("session_comment/{eventId}", Screen.SessionComment.ROUTE)
+  }
+
   /** A missing or unknown kind argument falls back to personal. */
   @Test
   fun eventKindArgumentParsesKnownKindsAndFallsBackToPersonal() {
