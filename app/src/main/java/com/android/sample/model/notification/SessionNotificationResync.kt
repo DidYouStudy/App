@@ -14,6 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Rebuilds the scheduled notifications from the signed-in user's stored events.
@@ -36,12 +37,16 @@ class SessionNotificationResync(
    * Replaces the scheduled notifications with those of the user's events within
    * [SessionNotificationScheduler.HORIZON], or cancels them all when nobody is signed in.
    *
-   * When the events cannot be read, the notifications already scheduled are kept. Missing or
-   * unreadable preferences fall back to the defaults. Only cancellation is thrown.
+   * When the events cannot be read, or the reads outlast [TIMEOUT_MILLIS], the notifications
+   * already scheduled are kept. Missing or unreadable preferences fall back to the defaults. Only
+   * cancellation is thrown.
    */
   suspend fun resync() {
     try {
-      lock.withLock { rebuild() }
+      lock.withLock {
+        withTimeoutOrNull(TIMEOUT_MILLIS) { rebuild() }
+            ?: Log.w(TAG, "The resync timed out; the scheduled notifications are kept")
+      }
     } catch (exception: CancellationException) {
       throw exception
     } catch (exception: Exception) {
@@ -76,6 +81,9 @@ class SessionNotificationResync(
 
     /** How far past the horizon events are read: their start reminder can fall within it. */
     val READ_MARGIN: Duration = Duration.ofHours(1)
+
+    /** How long a resync may wait for its reads, below the receiver's 8 seconds. */
+    const val TIMEOUT_MILLIS = 5_000L
 
     /** Shared by every instance, so that two resyncs never interleave. */
     val lock = Mutex()

@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
@@ -244,7 +245,7 @@ class AppViewModelTest {
     val destinations = mutableListOf<Screen>()
 
     viewModel.onSignedIn(destinations::add)
-    advanceTimeBy(10_001)
+    advanceTimeBy(10_001.milliseconds)
     runCurrent()
 
     assertEquals(

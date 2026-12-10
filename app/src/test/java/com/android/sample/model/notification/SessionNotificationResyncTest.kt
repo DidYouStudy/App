@@ -14,6 +14,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -141,6 +142,32 @@ class SessionNotificationResyncTest {
 
     assertTrue(scheduler.rescheduled.isEmpty())
     assertEquals(0, scheduler.cancelAllCount)
+  }
+
+  /**
+   * A read that never answers ends the resync without changing the notifications, and frees the
+   * next resync to run.
+   */
+  @Test
+  fun aStalledReadTimesOutAndLetsTheNextResyncRun() = runTest {
+    signIn()
+    val stalled =
+        object : EventsRepository by InMemoryEventsRepository() {
+          override fun observeEvents(
+              ownerId: String,
+              from: Instant,
+              to: Instant,
+          ): Flow<Result<List<PersonalEvent>>> = flow { awaitCancellation() }
+        }
+
+    resync(stalled).resync()
+
+    assertTrue(scheduler.rescheduled.isEmpty())
+    assertEquals(0, scheduler.cancelAllCount)
+
+    resync().resync()
+
+    assertEquals(1, scheduler.rescheduled.size)
   }
 
   /** Preferences kept in memory; [stored] is what every read returns. */

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 sealed interface AppUiState {
   data object Loading : AppUiState
@@ -135,7 +136,7 @@ class AppViewModel(
     mutableUiState.value = AppUiState.Loading
     viewModelScope.launch {
       val user =
-          withTimeoutOrNull(SIGN_IN_TIMEOUT_MILLIS) {
+          withTimeoutOrNull(SIGN_IN_TIMEOUT_MILLIS.milliseconds) {
             authRepository.currentUser.first { it != null }
           }
       if (user == null) {
