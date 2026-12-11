@@ -52,8 +52,20 @@ object DashboardContentTestTags {
    */
   fun sessionItem(index: Int) = "dashboard_sessionItem_$index"
 
-  /** Tag for the time range text within the session row at [index]. */
+  /** Tag for the time column within the session row at [index]. */
   fun sessionTime(index: Int) = "dashboard_sessionTime_$index"
+
+  /** Tag for the start time text within the session row at [index]. */
+  fun sessionStartTime(index: Int) = "dashboard_sessionStartTime_$index"
+
+  /** Tag for the end time text within the session row at [index]. */
+  fun sessionEndTime(index: Int) = "dashboard_sessionEndTime_$index"
+
+  /** Tag for the vertical timeline rail and dot within the session row at [index]. */
+  fun sessionTimelineRail(index: Int) = "dashboard_sessionTimelineRail_$index"
+
+  /** Tag for the optional group session participants pill within the session row at [index]. */
+  fun sessionParticipantsPill(index: Int) = "dashboard_sessionParticipantsPill_$index"
 
   /** Tag for the optional location text within the session row at [index]. */
   fun sessionLocation(index: Int) = "dashboard_sessionLocation_$index"

@@ -15,6 +15,9 @@ import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.profile.FakeProfileRepository
+import com.android.sample.model.profile.ProfileRepository
+import com.android.sample.model.profile.UserProfile
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepository
 import com.android.sample.model.studylog.StudyLogRepositoryProvider
@@ -22,6 +25,7 @@ import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
+import com.android.sample.ui.eventplanning.EventKind
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -96,6 +100,7 @@ class DashboardViewModelTest {
       ticks: kotlinx.coroutines.flow.Flow<Unit> = MutableSharedFlow(),
       trackedSubjectRepo: TrackedSubjectRepository? = null,
       studyLogRepo: StudyLogRepository? = null,
+      profileRepo: ProfileRepository? = FakeProfileRepository(),
   ): DashboardViewModel =
       DashboardViewModel(
           authRepository = authRepository,
@@ -105,6 +110,7 @@ class DashboardViewModelTest {
           minuteTicks = ticks,
           trackedSubjectRepository = trackedSubjectRepo,
           studyLogRepository = studyLogRepo,
+          profileRepository = profileRepo,
       )
 
   @Test
@@ -172,6 +178,7 @@ class DashboardViewModelTest {
     assertEquals("BC 01", state.sessions[0].location)
     assertEquals(EventType.STUDY_SESSION, state.sessions[0].eventType)
     assertTrue(state.sessions[0].isClickable)
+    assertEquals(EventKind.PERSONAL, state.sessions[0].eventKind)
 
     assertEquals("14:00", state.sessions[1].startTime)
     assertEquals("15:30", state.sessions[1].endTime)
@@ -179,7 +186,8 @@ class DashboardViewModelTest {
     assertEquals("Physics", state.sessions[1].subject)
     assertNull(state.sessions[1].location)
     assertEquals(EventType.EXERCISE_SESSION, state.sessions[1].eventType)
-    assertFalse(state.sessions[1].isClickable)
+    assertTrue(state.sessions[1].isClickable)
+    assertEquals(EventKind.GROUP_SESSION, state.sessions[1].eventKind)
   }
 
   @Test
@@ -498,6 +506,191 @@ class DashboardViewModelTest {
         )
     testScheduler.advanceUntilIdle()
     assertEquals(DashboardViewModelError.LOAD_SESSIONS_FAILED, viewModel.uiState.value.error)
+  }
+
+  @Test
+  fun groupSessionMapsParticipantCountAndPersonalEventHasNullCount() = runTest {
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+    val endsAt = Instant.parse("2026-10-28T14:00:00Z")
+    groupSessionsRepository.saveSession(
+        "host-1",
+        GroupSession(
+            id = "gs-1",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            createdBy = "host-1",
+            memberIds = listOf("test-uid", "host-1", "member-2"),
+            createdAt = startsAt,
+        ),
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            id = "pe-1",
+            details =
+                EventDetails(
+                    type = EventType.COURSE,
+                    subject = "Physics",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            ownerId = "test-uid",
+            createdAt = startsAt,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    val sessionsById = viewModel.uiState.value.sessions.associateBy { it.id }
+    assertEquals(3, sessionsById["gs-1"]?.participantCount)
+    assertNull(sessionsById["pe-1"]?.participantCount)
+  }
+
+  @Test
+  fun openParticipantsLoadsProfilesWithHostFirstAndDismissClearsSheet() = runTest {
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+    val endsAt = Instant.parse("2026-10-28T14:00:00Z")
+    groupSessionsRepository.saveSession(
+        "host-1",
+        GroupSession(
+            id = "gs-1",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            createdBy = "host-1",
+            memberIds = listOf("test-uid", "host-1"),
+            createdAt = startsAt,
+        ),
+    )
+    val fakeProfiles =
+        FakeProfileRepository().apply {
+          enqueue(
+              "host-1",
+              Result.success(
+                  UserProfile(
+                      uid = "host-1",
+                      username = "Maya",
+                      profilePictureUrl = "https://img/maya",
+                  )
+              ),
+          )
+          setUsername("test-uid", "Alice")
+        }
+
+    val viewModel = createViewModel(profileRepo = fakeProfiles)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.openParticipants("gs-1")
+    testScheduler.advanceUntilIdle()
+
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertEquals("Algebra", sheet.sessionSubject)
+    assertEquals(2, sheet.participantCount)
+    assertFalse(sheet.isLoading)
+    assertEquals(listOf("host-1", "test-uid"), sheet.rows.map { it.userId })
+    assertTrue(sheet.rows[0].isHost)
+    assertEquals("Maya", sheet.rows[0].username)
+    assertEquals("https://img/maya", sheet.rows[0].profilePictureUrl)
+    assertTrue(sheet.rows[1].isCurrentUser)
+    assertEquals("Alice", sheet.rows[1].username)
+
+    viewModel.dismissParticipants()
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.participantsSheet)
+  }
+
+  @Test
+  fun openParticipantsMarksFailedProfileAsUnavailable() = runTest {
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+    val endsAt = Instant.parse("2026-10-28T14:00:00Z")
+    groupSessionsRepository.saveSession(
+        "host-1",
+        GroupSession(
+            id = "gs-1",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            createdBy = "host-1",
+            memberIds = listOf("host-1", "test-uid"),
+            createdAt = startsAt,
+        ),
+    )
+    val fakeProfiles =
+        FakeProfileRepository().apply {
+          enqueue("host-1", Result.failure(RuntimeException("offline")))
+          setUsername("test-uid", "Alice")
+        }
+
+    val viewModel = createViewModel(profileRepo = fakeProfiles)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.openParticipants("gs-1")
+    testScheduler.advanceUntilIdle()
+
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertEquals(2, sheet.rows.size)
+    assertTrue(sheet.rows[0].isUnavailable)
+    assertNull(sheet.rows[0].username)
+    assertEquals("Alice", sheet.rows[1].username)
+  }
+
+  @Test
+  fun openParticipantsIgnoresUnknownSessionAndSignOutClearsSheet() = runTest {
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+    val endsAt = Instant.parse("2026-10-28T14:00:00Z")
+    groupSessionsRepository.saveSession(
+        "host-1",
+        GroupSession(
+            id = "gs-1",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = startsAt,
+                    endsAt = endsAt,
+                ),
+            createdBy = "host-1",
+            memberIds = listOf("host-1", "test-uid"),
+            createdAt = startsAt,
+        ),
+    )
+    val fakeProfiles =
+        FakeProfileRepository().apply {
+          setUsername("host-1", "Maya")
+          setUsername("test-uid", "Alice")
+        }
+
+    val viewModel = createViewModel(profileRepo = fakeProfiles)
+    testScheduler.advanceUntilIdle()
+
+    viewModel.openParticipants("non-existent")
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.participantsSheet)
+
+    viewModel.openParticipants("gs-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.participantsSheet != null)
+
+    authRepository.currentUser.value = null
+    testScheduler.advanceUntilIdle()
+    assertNull(viewModel.uiState.value.participantsSheet)
   }
 
   @Test
