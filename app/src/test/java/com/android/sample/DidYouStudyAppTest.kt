@@ -187,7 +187,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_saveDuringOnboarding_offersTheReminders() {
-    val user = UserAccount("new-user", null, null, null)
+    val user = UserAccount("new-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferences = DeferredPreferencesRepository(CompletableDeferred(Result.success(null)))
     val onboardingStore = FakeOnboardingStore()
