@@ -751,6 +751,7 @@ class DashboardContentTest {
         .assertDoesNotExist()
   }
 
+  /** Verifies that DashboardSessionRow renders custom trailing content in its bottom-right slot. */
   @Test
   fun sessionRowSupportsTrailingContentSlot() {
     val session =
@@ -763,9 +764,10 @@ class DashboardContentTest {
             location = "CM5",
         )
     composeTestRule.setContent {
-      DashboardContent(
-          sessions = listOf(session),
-          sessionTrailingContent = {
+      DashboardSessionRow(
+          session = session,
+          index = 0,
+          trailingContent = {
             Text(text = "Start now", modifier = Modifier.testTag("custom_trailing_slot"))
           },
       )

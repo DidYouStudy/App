@@ -195,7 +195,6 @@ fun DashboardContent(
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
-    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   Column(
       modifier =
@@ -223,7 +222,6 @@ fun DashboardContent(
         sessions = sessions,
         onEventCardClick = onEventCardClick,
         onParticipantsClick = onParticipantsClick,
-        sessionTrailingContent = sessionTrailingContent,
     )
     DashboardStatsCard(
         stats = stats,
@@ -668,7 +666,6 @@ internal fun DashboardDayCard(
     modifier: Modifier = Modifier,
     onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
     onParticipantsClick: (String) -> Unit = {},
-    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   DashboardCard(testTag = DashboardContentTestTags.YOUR_DAY_CARD, modifier = modifier) {
     DashboardCardTitle(R.string.dashboard_your_day, DashboardContentTestTags.YOUR_DAY_TITLE)
@@ -686,20 +683,16 @@ internal fun DashboardDayCard(
       Column(modifier = Modifier.fillMaxWidth()) {
         sessions.forEachIndexed { index, session ->
           val trailingSlot: (@Composable () -> Unit)? =
-              when {
-                sessionTrailingContent != null -> ({ sessionTrailingContent(session) })
-                session.participantCount != null -> ({
-                      CompactParticipantsPill(
-                          participantCount = session.participantCount,
-                          onClick = { onParticipantsClick(session.id) },
-                          height = Dimens.cornerPill,
-                          modifier =
-                              Modifier.testTag(
-                                  DashboardContentTestTags.sessionParticipantsPill(index)
-                              ),
-                      )
-                    })
-                else -> null
+              session.participantCount?.let { count ->
+                {
+                  CompactParticipantsPill(
+                      participantCount = count,
+                      onClick = { onParticipantsClick(session.id) },
+                      height = Dimens.cornerPill,
+                      modifier =
+                          Modifier.testTag(DashboardContentTestTags.sessionParticipantsPill(index)),
+                  )
+                }
               }
           DashboardSessionRow(
               session = session,
