@@ -1,8 +1,8 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.navigation
 
-import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -10,10 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.DidYouStudyApp
-import com.android.sample.R
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventsRepositoryProvider
@@ -58,8 +56,6 @@ class NotImplementedToastNavigationTest {
   @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   private val userId = "not-implemented-user"
-  private val expectedMessage =
-      ApplicationProvider.getApplicationContext<Context>().getString(R.string.toast_not_implemented)
 
   /** Starts a signed-in, onboarded session so the app opens on the Dashboard. */
   @Before
@@ -97,15 +93,16 @@ class NotImplementedToastNavigationTest {
     StudyLogRepositoryProvider.setRepository(null)
   }
 
-  /** The stats card's "View more options" shows the toast (Your day is not a placeholder). */
+  /**
+   * On the default Dashboard (General stats), Your day shows no toast and More options is hidden.
+   */
   @Test
-  fun dashboardCardsShowNotImplementedToast() {
+  fun dashboardCardsDoNotShowNotImplementedToastOnGeneralStats() {
     composeRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
     composeRule.waitForIdle()
     assertEquals(0, ShadowToast.shownToastCount())
 
-    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performScrollTo()
-    tapAndExpectToast(DashboardContentTestTags.STATS_MORE_OPTIONS, expectedCount = 1)
+    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
   }
 
   /** Adding study locations in Preferences (opened from Settings) opens the dialog. */
@@ -132,15 +129,6 @@ class NotImplementedToastNavigationTest {
   private fun openSettings() {
     composeRule.onNodeWithTag(ProfileButtonTestTags.PROFILE_BUTTON).performClick()
     composeRule.waitUntil(timeoutMillis = 5_000) { exists(SettingsScreenTestTags.SCREEN) }
-  }
-
-  /** Taps [tag], then checks that a new toast with the expected text was shown. */
-  private fun tapAndExpectToast(tag: String, expectedCount: Int) {
-    composeRule.onNodeWithTag(tag).performClick()
-    composeRule.waitForIdle()
-
-    assertEquals(expectedCount, ShadowToast.shownToastCount())
-    assertEquals(expectedMessage, ShadowToast.getTextOfLatestToast())
   }
 
   /** Whether a node with [tag] is currently in the semantics tree. */

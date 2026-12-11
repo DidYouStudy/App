@@ -399,13 +399,16 @@ class DashboardContentTest {
         .assertTextEquals(context.getString(R.string.dashboard_your_stats))
   }
 
-  /** Tapping "View more options" invokes its callback while tapping the day card does not. */
+  /**
+   * Tapping "View more options" for a subject invokes its callback; tapping the day card does not.
+   */
   @Test
   fun tappingMoreOptionsInvokesOnMoreStatsClick() {
     var moreStatsClicks = 0
     composeTestRule.setContent {
       DashboardContent(
           sessions = emptyList(),
+          subjectStats = listOf(DashboardSubjectStat(subject = "Math")),
           onMoreStatsClick = { moreStatsClicks++ },
       )
     }
@@ -413,6 +416,11 @@ class DashboardContentTest {
     composeTestRule.onNodeWithTag(DashboardContentTestTags.YOUR_DAY_CARD).performClick()
     assertEquals(0, moreStatsClicks)
 
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR)
+        .performScrollTo()
+        .performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.statsSubjectOption(0)).performClick()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS)
         .performScrollTo()

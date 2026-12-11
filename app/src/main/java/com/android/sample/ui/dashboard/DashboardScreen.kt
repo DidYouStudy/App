@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
  * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
- *   subject; when null, or while the whole week is selected, a "not implemented" toast is shown.
+ *   subject; when null, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -142,7 +142,7 @@ fun DashboardScreen(
  * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
  * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
- *   subject; when null, or while the whole week is selected, a "not implemented" toast is shown.
+ *   subject; when null, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -252,7 +252,7 @@ fun DashboardScreen(
                 onParticipantsClick = onParticipantsClick,
                 stats = uiState.stats.toDisplayStats(),
                 onMoreStatsClick = { subject ->
-                  if (subject != null && onMoreStatsClick != null) {
+                  if (onMoreStatsClick != null) {
                     onMoreStatsClick(subject)
                   } else {
                     notImplemented()
