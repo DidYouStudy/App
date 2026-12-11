@@ -35,6 +35,7 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
@@ -149,6 +150,8 @@ class EditEventScreenTest {
             clock = clock,
             preferencesRepository = prefsRepo,
             trackedSubjectRepository = trackedSubjectRepository,
+            // A signal of its own: a save must not leave the app-wide one set for later tests.
+            savedSignal = EventSavedSignal(),
         )
     testDispatcher.scheduler.advanceUntilIdle()
     return viewModel
