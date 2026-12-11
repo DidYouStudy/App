@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.espresso.Espresso
 import com.android.sample.DidYouStudyApp
 import com.android.sample.MainActivity
 import com.android.sample.model.auth.AuthRepository
@@ -52,6 +53,7 @@ import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
 import com.android.sample.ui.profile.ProfileButtonTestTags
 import com.android.sample.ui.settings.SettingsScreenTestTags
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -495,6 +497,7 @@ class NavigationTests {
     composeTestRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
     composeTestRule.onNodeWithTag(cardTag).performClick()
     tapRepeatedly(EventDetailsScreenTestTags.DELETE_BUTTON)
+    confirmDelete()
 
     checkCalendarScreenIsDisplayed()
     composeTestRule.onNodeWithTag(cardTag).assertDoesNotExist()
@@ -503,9 +506,67 @@ class NavigationTests {
     composeTestRule.onNodeWithTag(secondCardTag).performClick()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).performClick()
     tapRepeatedly(EventPlanningScreenTestTags.DELETE_BUTTON)
+    confirmDelete()
 
     checkCalendarScreenIsDisplayed()
     composeTestRule.onNodeWithTag(secondCardTag).assertDoesNotExist()
+  }
+
+  /** Delete in Details only opens the confirmation; cancelling keeps the event and the screen. */
+  @Test
+  fun cancellingDeleteFromEventDetailsKeepsTheEvent() {
+    val cardTag = addCalendarEvent()
+    composeTestRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+    composeTestRule.onNodeWithTag(cardTag).performClick()
+
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    cancelDelete()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.BACK_BUTTON).performClick()
+    checkCalendarScreenIsDisplayed()
+    composeTestRule.onNodeWithTag(cardTag).assertIsDisplayed()
+  }
+
+  /** Back on the confirmation in Details closes only the dialog; the event is kept. */
+  @Test
+  fun pressingBackOnDeleteConfirmationFromEventDetailsKeepsTheEvent() {
+    val cardTag = addCalendarEvent()
+    composeTestRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+    composeTestRule.onNodeWithTag(cardTag).performClick()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+
+    Espresso.pressBack()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.BACK_BUTTON).performClick()
+    checkCalendarScreenIsDisplayed()
+    composeTestRule.onNodeWithTag(cardTag).assertIsDisplayed()
+  }
+
+  /** Delete in Edit only opens the confirmation; cancelling keeps the event and the editor. */
+  @Test
+  fun cancellingDeleteFromEditEventKeepsTheEventAndStaysOnTheEditor() {
+    val cardTag = addCalendarEvent()
+    composeTestRule.onNodeWithTag(NavigationTestTags.CALENDAR_TAB).performClick()
+    composeTestRule.onNodeWithTag(cardTag).performClick()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.EDIT_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.DELETE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    cancelDelete()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.SCREEN_CONTAINER).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.BACK_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.BACK_BUTTON).performClick()
+    checkCalendarScreenIsDisplayed()
+    composeTestRule.onNodeWithTag(cardTag).assertIsDisplayed()
   }
 
   /** Seeds a visible card for today and returns its Calendar tag. */
@@ -531,6 +592,16 @@ class NavigationTests {
       trackedSubjects.saveDecisions(userId, mapOf("Navigation test event" to false)).getOrThrow()
     }
     return CalendarTestTags.eventCard(event.id, today.dayOfWeek.value - 1)
+  }
+
+  /** Taps "Delete" in the delete confirmation dialog. */
+  private fun confirmDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CONFIRM_BUTTON).performClick()
+  }
+
+  /** Taps "Cancel" in the delete confirmation dialog. */
+  private fun cancelDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CANCEL_BUTTON).performClick()
   }
 
   /** Sends a burst of touch events to the same control. */
@@ -596,8 +667,17 @@ class NavigationTests {
     composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.SAVE_BUTTON).performClick()
     checkGroupSessionScreenIsDisplayed()
 
+    // Cancelling the confirmation keeps the session and the editor open.
     openGroupSessionEditor(editButtonMatcher)
     composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.DELETE_BUTTON).performClick()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    cancelDelete()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.SCREEN_CONTAINER).assertIsDisplayed()
+
+    // Confirming it deletes the session and returns to the list.
+    composeTestRule.onNodeWithTag(EventPlanningScreenTestTags.DELETE_BUTTON).performClick()
+    confirmDelete()
     checkGroupSessionScreenIsDisplayed()
     composeTestRule.onNode(editButtonMatcher).assertDoesNotExist()
   }
