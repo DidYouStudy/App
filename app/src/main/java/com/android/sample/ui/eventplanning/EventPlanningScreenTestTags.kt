@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.eventplanning
 
@@ -27,6 +28,7 @@ object EventPlanningScreenTestTags {
 
   // Tasks
   const val ADD_TASK_BUTTON = FormContentTestTags.ADD_TASK_BUTTON
+  const val ADD_TASK_SUBMIT_BUTTON = FormContentTestTags.ADD_TASK_SUBMIT_BUTTON
   const val TASKS_LIMIT_MESSAGE = FormContentTestTags.TASKS_LIMIT_MESSAGE
 
   // Actions & Feedback

@@ -1,4 +1,5 @@
 // Co-authored-by: Codex AI Agent
+// Co-authored-by: Claude AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Copilot
 // Co-authored-by: Gemini
@@ -38,11 +39,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Tune
@@ -93,11 +92,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +111,7 @@ import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.Tab
 import com.android.sample.ui.sharedComponents.AddButton
+import com.android.sample.ui.sharedComponents.CompactParticipantsPill
 import com.android.sample.ui.sharedComponents.EventTypeBadge
 import com.android.sample.ui.sharedComponents.MainTopAppBar
 import com.android.sample.ui.sharedComponents.UserAvatar
@@ -1123,48 +1120,11 @@ internal fun GroupSessionCard(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        val participantCount = session.memberIds.size
-        val participantsDescription =
-            pluralStringResource(
-                R.plurals.group_session_view_participants,
-                participantCount,
-                participantCount,
-            )
-        Surface(
+        CompactParticipantsPill(
+            participantCount = session.memberIds.size,
             onClick = onParticipantsClick,
-            shape = RoundedCornerShape(Dimens.cornerLarge),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier =
-                Modifier.height(Dimens.actionButtonHeight)
-                    .testTag(GroupSessionScreenTestTags.PARTICIPANTS_PILL)
-                    .semantics {
-                      contentDescription = participantsDescription
-                      role = Role.Button
-                    },
-        ) {
-          Row(
-              modifier = Modifier.padding(horizontal = Spacing.mediumSmall).clearAndSetSemantics {},
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-          ) {
-            Icon(
-                Icons.Outlined.Groups,
-                contentDescription = null,
-                modifier = Modifier.size(Dimens.iconSizeMedium),
-            )
-            Text(
-                stringResource(R.string.group_session_participant_count, participantCount),
-                style = MaterialTheme.typography.labelMedium,
-            )
-            Spacer(Modifier.width(Spacing.extraExtraSmall))
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = null,
-                modifier = Modifier.size(Dimens.iconSizeSmall),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
+            modifier = Modifier.testTag(GroupSessionScreenTestTags.PARTICIPANTS_PILL),
+        )
 
         GroupSessionCardActions(item, onJoin, onLeave, onEdit, actionsEnabled)
       }

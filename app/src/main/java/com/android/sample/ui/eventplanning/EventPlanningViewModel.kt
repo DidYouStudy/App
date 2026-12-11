@@ -35,6 +35,7 @@ import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferenceDefaults
@@ -51,6 +52,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -69,6 +71,12 @@ import kotlinx.coroutines.launch
 
 /** Default priority level assigned when a student opts to start tracking a new subject. */
 internal const val DEFAULT_TRACKED_SUBJECT_PRIORITY = 3
+
+/**
+ * Grace window allowing a newly created event's start time to be slightly before the current minute
+ * so the minute rolling over while the user fills in the form does not trigger a past-start error.
+ */
+internal val PAST_START_GRACE: Duration = Duration.ofMinutes(5)
 
 /**
  * State of the post-save prompt asking whether to track an unseen personal-event subject.
@@ -202,6 +210,8 @@ data class EventPlanningUiState(
  *   when connectivity is not tracked: the form then never reports offline.
  * @param notificationScheduler schedules saved personal events and cancels deleted ones; null uses
  *   the one of [SessionNotificationSchedulerProvider] at each call.
+ * @param savedSignal created after a personal event is saved, so the UI can offer to turn the
+ *   reminders on.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModel(
@@ -236,6 +246,7 @@ class EventPlanningViewModel(
         },
     private val connectivityObserver: ConnectivityObserver? = null,
     private val notificationScheduler: SessionNotificationScheduler? = null,
+    private val savedSignal: EventSavedSignal = EventSavedSignal.shared,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(EventPlanningUiState())
   val uiState: StateFlow<EventPlanningUiState> = _uiState.asStateFlow()
@@ -782,7 +793,11 @@ class EventPlanningViewModel(
       fail(EventPlanningError.INVALID_TIME_RANGE)
       return null
     }
-    if (!isEditing && startsAt.isBefore(clock.instant())) {
+    // Compare at minute precision with a short grace window: the time picker selects hours and
+    // minutes (seconds = 0), and the minute may roll over while the user fills in the form.
+    val earliestAllowedStart =
+        clock.instant().minus(PAST_START_GRACE).truncatedTo(ChronoUnit.MINUTES)
+    if (!isEditing && startsAt.isBefore(earliestAllowedStart)) {
       fail(EventPlanningError.EVENT_IN_PAST)
       return null
     }
@@ -910,7 +925,14 @@ class EventPlanningViewModel(
           )
         }
     val result = eventsRepository.saveEvent(event)
-    if (result.isSuccess) scheduleNotifications(userId, event)
+    if (result.isSuccess) {
+      // The notifications are scheduled before the user answers the permission prompt, on purpose:
+      // waiting for the answer would leave the events saved meanwhile without alarms. The cost is
+      // alarms that never show if the user refuses. Limiting alarms, and skipping them while the
+      // device does not show notifications, is left to later work on issue #392.
+      scheduleNotifications(userId, event)
+      savedSignal.create()
+    }
     return result
   }
 

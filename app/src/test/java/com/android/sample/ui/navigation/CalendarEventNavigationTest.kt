@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.DidYouStudyApp
 import com.android.sample.model.auth.AuthRepositoryProvider
@@ -51,6 +52,7 @@ import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.calendar.CalendarTestTags
 import com.android.sample.ui.eventplanning.EventDetailsScreenTestTags as DetailsTags
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as EditTags
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags as ConfirmTags
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -237,6 +239,7 @@ class CalendarEventNavigationTest {
     composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Hosted revision")
 
     composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    confirmDelete()
 
     assertCalendarWeekIsDisplayed()
     composeRule.onNodeWithTag(card).assertDoesNotExist()
@@ -419,10 +422,56 @@ class CalendarEventNavigationTest {
     composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).performTouchInput {
       repeat(3) { click(center) }
     }
+    confirmDelete()
 
     assertCalendarWeekIsDisplayed()
     composeRule.onNodeWithTag(selectedCardTag).assertDoesNotExist()
     assertEquals(1, events.deleteAttempts)
+  }
+
+  /** Tapping Delete in Details only asks for confirmation: the event is kept until confirmed. */
+  @Test
+  fun detailsDeleteAsksForConfirmationBeforeDeleting() {
+    openDetails()
+
+    composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).performClick()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertIsDisplayed()
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Operating systems")
+    assertEquals(0, events.deleteAttempts)
+    val stored = runBlocking { events.getEvent(userId, selectedEvent.id).getOrThrow() }
+    assertEquals(selectedEvent, stored)
+  }
+
+  /** Cancelling the confirmation keeps the event, and Back then returns to its Calendar card. */
+  @Test
+  fun detailsDeleteCancelKeepsTheEvent() {
+    openDetails()
+    composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).performClick()
+
+    cancelDelete()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertDoesNotExist()
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Operating systems")
+    assertEquals(0, events.deleteAttempts)
+    composeRule.onNodeWithTag(DetailsTags.BACK_BUTTON).performClick()
+    assertCalendarWeekIsDisplayed()
+    composeRule.onNodeWithTag(selectedCardTag).assertIsDisplayed()
+  }
+
+  /** Back on the confirmation closes only the dialog: Details and the event stay. */
+  @Test
+  fun systemBackOnDetailsDeleteConfirmationKeepsDetailsOpen() {
+    openDetails()
+    composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).performClick()
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertIsDisplayed()
+
+    Espresso.pressBack()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertDoesNotExist()
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Operating systems")
+    assertEquals(0, events.deleteAttempts)
   }
 
   /** Deleting in Edit also removes the deleted event's Details entry. */
@@ -433,10 +482,75 @@ class CalendarEventNavigationTest {
     composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performTouchInput {
       repeat(3) { click(center) }
     }
+    confirmDelete()
 
     assertCalendarWeekIsDisplayed()
     composeRule.onNodeWithTag(selectedCardTag).assertDoesNotExist()
     assertEquals(1, events.deleteAttempts)
+  }
+
+  /** Cancelling the confirmation in Edit keeps the event and the unsaved form edits. */
+  @Test
+  fun editDeleteCancelKeepsTheEventAndUnsavedEdits() {
+    openEdit()
+    replaceDescription("Unsaved description")
+    composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertIsDisplayed()
+    assertEquals(0, events.deleteAttempts)
+
+    cancelDelete()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertDoesNotExist()
+    composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Operating systems")
+    composeRule.onNodeWithTag(EditTags.DESCRIPTION_INPUT).assertTextContains("Unsaved description")
+    assertEquals(0, events.deleteAttempts)
+    val stored = runBlocking { events.getEvent(userId, selectedEvent.id).getOrThrow() }
+    assertEquals(selectedEvent, stored)
+  }
+
+  /** Back on the confirmation in Edit closes only the dialog: the editor and its edits stay. */
+  @Test
+  fun systemBackOnEditDeleteConfirmationKeepsTheEditorOpen() {
+    openEdit()
+    replaceDescription("Unsaved description")
+    composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertIsDisplayed()
+
+    Espresso.pressBack()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertDoesNotExist()
+    composeRule.onNodeWithTag(EditTags.DESCRIPTION_INPUT).assertTextContains("Unsaved description")
+    assertEquals(0, events.deleteAttempts)
+  }
+
+  /** A host who cancels the confirmation keeps the group session and stays in its editor. */
+  @Test
+  fun hostCancelsGroupSessionDeleteInEditAndKeepsTheSession() {
+    val hosted =
+        GroupSession(
+            id = "hosted-session",
+            createdBy = userId,
+            memberIds = listOf(userId),
+            details = event("unused", previousMonday.plusDays(2), "Hosted revision").details,
+            createdAt = selectedEvent.createdAt,
+        )
+    runBlocking { groupSessions.saveSession(userId, hosted).getOrThrow() }
+    val card = CalendarTestTags.eventCard(hosted.id, dayIndex = 2)
+    composeRule.onNodeWithTag(card).performTouchInput { click(center) }
+    composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).performClick()
+    composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Hosted revision")
+
+    composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertIsDisplayed()
+    cancelDelete()
+
+    composeRule.onNodeWithTag(ConfirmTags.DIALOG).assertDoesNotExist()
+    composeRule.onNodeWithTag(EditTags.SUBJECT_SELECTOR).assertTextContains("Hosted revision")
+    val stored = runBlocking { groupSessions.getSession(hosted.id).getOrThrow() }
+    assertEquals(hosted, stored)
+    composeRule.onNodeWithTag(EditTags.BACK_BUTTON).performClick()
+    composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Hosted revision")
   }
 
   /** A failed write keeps the user on the screen where the action started. */
@@ -446,6 +560,7 @@ class CalendarEventNavigationTest {
     openDetails()
 
     composeRule.onNodeWithTag(DetailsTags.DELETE_BUTTON).performClick()
+    confirmDelete()
     composeRule.onNodeWithTag(DetailsTags.SUBJECT).assertTextContains("Operating systems")
     assertEquals(1, events.deleteAttempts)
     composeRule.onNodeWithTag(DetailsTags.EDIT_BUTTON).performClick()
@@ -458,6 +573,10 @@ class CalendarEventNavigationTest {
     composeRule.onNodeWithTag(EditTags.ERROR_TEXT).assertIsDisplayed()
     assertEquals(1, events.saveAttempts)
     composeRule.onNodeWithTag(EditTags.DELETE_BUTTON).performClick()
+    // The clock is paused: advance a frame so that the confirmation dialog is composed.
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.waitForIdle()
+    confirmDelete()
     composeRule.mainClock.advanceTimeByFrame()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag(EditTags.ERROR_TEXT).assertIsDisplayed()
@@ -465,6 +584,16 @@ class CalendarEventNavigationTest {
 
     val storedEvent = runBlocking { events.getEvent(userId, selectedEvent.id).getOrThrow() }
     assertEquals(selectedEvent, storedEvent)
+  }
+
+  /** Taps "Delete" in the delete confirmation dialog. */
+  private fun confirmDelete() {
+    composeRule.onNodeWithTag(ConfirmTags.CONFIRM_BUTTON).performClick()
+  }
+
+  /** Taps "Cancel" in the delete confirmation dialog. */
+  private fun cancelDelete() {
+    composeRule.onNodeWithTag(ConfirmTags.CANCEL_BUTTON).performClick()
   }
 
   /** Opens the second card and verifies its identity from the rendered subject. */

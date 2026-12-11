@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Sonnet 5.5
@@ -7,6 +8,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
@@ -35,6 +38,8 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.profile.FakeProfileRepository
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,6 +60,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verifyBlocking
 import org.mockito.kotlin.whenever
 import org.robolectric.annotation.Config
@@ -135,6 +141,7 @@ class EventDetailsScreenTest {
           eventsRepository,
           InMemoryGroupSessionsRepository(),
           FakeProfileRepository(),
+          InMemoryStudyLogRepository(),
       )
 
   private fun stubGetEvent(result: Result<PersonalEvent>) {
@@ -160,6 +167,26 @@ class EventDetailsScreenTest {
   }
 
   private fun string(id: Int, vararg args: Any) = context.getString(id, *args)
+
+  /** Taps the screen's delete button, which opens the confirmation dialog. */
+  private fun tapDelete() {
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
+  }
+
+  /** Taps "Delete" in the confirmation dialog. */
+  private fun confirmDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CONFIRM_BUTTON).performClick()
+  }
+
+  /** Taps "Cancel" in the confirmation dialog. */
+  private fun cancelDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CANCEL_BUTTON).performClick()
+  }
+
+  /** Asserts the repository was never asked to delete an event. */
+  private fun verifyEventNotDeleted() {
+    verifyBlocking(eventsRepository, never()) { deleteEvent(any(), any()) }
+  }
 
   @Before
   fun setUp() {
@@ -370,6 +397,7 @@ class EventDetailsScreenTest {
             eventsRepository,
             InMemoryGroupSessionsRepository(),
             FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
         )
     composeTestRule.setContent {
       EventDetailsScreen(eventId = "missing", kind = EventKind.GROUP_SESSION, viewModel = viewModel)
@@ -408,6 +436,7 @@ class EventDetailsScreenTest {
             eventsRepository,
             groupSessions,
             FakeProfileRepository(),
+            InMemoryStudyLogRepository(),
         )
     composeTestRule.setContent {
       EventDetailsScreen(
@@ -601,7 +630,14 @@ class EventDetailsScreenTest {
     profiles.setUsername("bob", "Bob")
     val session = sampleGroupSession(createdBy = USER_ID, memberIds = listOf(USER_ID, "bob"))
     runBlocking { groupSessions.saveSession(USER_ID, session).getOrThrow() }
-    val viewModel = EventDetailsViewModel(authRepository, eventsRepository, groupSessions, profiles)
+    val viewModel =
+        EventDetailsViewModel(
+            authRepository,
+            eventsRepository,
+            groupSessions,
+            profiles,
+            InMemoryStudyLogRepository(),
+        )
 
     composeTestRule.setContent {
       EventDetailsScreen(
@@ -710,7 +746,8 @@ class EventDetailsScreenTest {
     setStatefulContent(createViewModel(), events)
     settle()
 
-    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
+    tapDelete()
+    confirmDelete()
     settle()
 
     assertEquals(listOf("back"), events)
@@ -727,9 +764,12 @@ class EventDetailsScreenTest {
     }
     setStatefulContent(createViewModel(), events)
     settle()
+    tapDelete()
+    // Let the dialog finish composing before the test clock is paused for the snackbar.
+    settle()
     holdSnackbarOnScreen()
 
-    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
+    confirmDelete()
     testDispatcher.scheduler.advanceUntilIdle()
     showSnackbar()
 
@@ -737,6 +777,156 @@ class EventDetailsScreenTest {
         .onNodeWithText(string(R.string.event_planning_error_failed_to_delete_event))
         .assertIsDisplayed()
     assertFalse(events.contains("back"))
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+  }
+
+  // Stateful screen: delete confirmation dialog
+
+  /** The delete confirmation dialog is not shown until the delete button is tapped. */
+  @Test
+  fun confirmationDialogIsNotShownUntilDeleteIsTapped() {
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel())
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+  }
+
+  /** Tapping delete opens the confirmation dialog without deleting or leaving the screen. */
+  @Test
+  fun tappingDeleteOpensTheConfirmationWithoutDeletingTheEvent() {
+    val events = mutableListOf<String>()
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel(), events)
+    settle()
+
+    tapDelete()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(ConfirmDeleteEventDialogTestTags.TITLE)
+        .assertTextEquals(string(R.string.confirm_delete_event_dialog_title))
+    verifyEventNotDeleted()
+    assertTrue(events.isEmpty())
+  }
+
+  /** Tapping "Cancel" in the dialog closes it and keeps the event. */
+  @Test
+  fun cancellingTheConfirmationKeepsTheEvent() {
+    val events = mutableListOf<String>()
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel(), events)
+    settle()
+    tapDelete()
+    settle()
+
+    cancelDelete()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).assertIsEnabled()
+    verifyEventNotDeleted()
+    assertTrue(events.isEmpty())
+  }
+
+  /** Pressing Back on the dialog closes it without deleting the event. */
+  @Test
+  fun pressingBackOnTheConfirmationDismissesItWithoutDeleting() {
+    val events = mutableListOf<String>()
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel(), events)
+    settle()
+    tapDelete()
+    settle()
+
+    Espresso.pressBack()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
+    verifyEventNotDeleted()
+    assertTrue(events.isEmpty())
+  }
+
+  /** Tapping "Delete" in the dialog closes it, deletes the event and navigates back. */
+  @Test
+  fun confirmingTheDialogClosesItAndDeletesTheEvent() {
+    val events = mutableListOf<String>()
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel(), events)
+    settle()
+    tapDelete()
+    settle()
+
+    confirmDelete()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
+    verifyBlocking(eventsRepository) { deleteEvent(USER_ID, EVENT_ID) }
+    assertEquals(listOf("back"), events)
+  }
+
+  /** After cancelling, the dialog can be opened again and confirmed to delete the event. */
+  @Test
+  fun confirmationCanBeReopenedAfterBeingCancelled() {
+    val events = mutableListOf<String>()
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    setStatefulContent(createViewModel(), events)
+    settle()
+    tapDelete()
+    cancelDelete()
+    settle()
+    verifyEventNotDeleted()
+
+    tapDelete()
+    settle()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    confirmDelete()
+    settle()
+
+    verifyBlocking(eventsRepository) { deleteEvent(USER_ID, EVENT_ID) }
+    assertEquals(listOf("back"), events)
+  }
+
+  /** An open confirmation dialog is still open after the instance state is restored. */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun confirmationStaysOpenAcrossStateRestoration() {
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    val viewModel = createViewModel()
+    val restorationTester = SavedInstanceStateRestorer(composeTestRule)
+    restorationTester.setContent { EventDetailsScreen(eventId = EVENT_ID, viewModel = viewModel) }
+    settle()
+    tapDelete()
+    settle()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    verifyEventNotDeleted()
+  }
+
+  /** A dismissed confirmation dialog stays closed after the instance state is restored. */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun dismissedConfirmationStaysClosedAcrossStateRestoration() {
+    stubGetEvent(Result.success(samplePersonalEvent()))
+    val viewModel = createViewModel()
+    val restorationTester = SavedInstanceStateRestorer(composeTestRule)
+    restorationTester.setContent { EventDetailsScreen(eventId = EVENT_ID, viewModel = viewModel) }
+    settle()
+    tapDelete()
+    cancelDelete()
+    settle()
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    settle()
+
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
   }
 
