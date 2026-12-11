@@ -2,6 +2,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.navigation
 
 import androidx.navigation.NavDestination
@@ -141,6 +142,17 @@ class NavigationActionsTest {
     assertEquals("session_comment/e1", Screen.SessionComment("e1").route)
     assertEquals("session_comment/a%2Fb", Screen.SessionComment("a/b").route)
     assertEquals("session_comment/{eventId}", Screen.SessionComment.ROUTE)
+  }
+
+  /** [Screen.SubjectStatsDetail] puts the encoded subject in its route. */
+  @Test
+  fun subjectStatsDetailRouteCarriesTheEncodedSubject() {
+    assertEquals("subject_stats_detail/Math", Screen.SubjectStatsDetail("Math").route)
+    assertEquals(
+        "subject_stats_detail/Mod%C3%A8les%20%2F%20Algebra",
+        Screen.SubjectStatsDetail("Modèles / Algebra").route,
+    )
+    assertEquals("subject_stats_detail/{subject}", Screen.SubjectStatsDetail.ROUTE)
   }
 
   /** A missing or unknown kind argument falls back to personal. */
