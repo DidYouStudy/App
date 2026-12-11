@@ -55,7 +55,7 @@ class SessionCommentDestinationTest {
 
   @Before
   fun setUp() {
-    auth.currentUser.value = UserAccount(SAMPLE_OWNER_ID, null, null, null)
+    auth.currentUser.value = UserAccount(SAMPLE_OWNER_ID, null, null)
     runBlocking { events.saveEvent(samplePersonalEvent()).getOrThrow() }
     AuthRepositoryProvider.setRepository(auth)
     EventsRepositoryProvider.setRepository(events)

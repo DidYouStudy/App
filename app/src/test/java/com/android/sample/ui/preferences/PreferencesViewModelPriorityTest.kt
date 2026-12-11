@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.auth.UserAccount
@@ -84,7 +85,7 @@ class PreferencesViewModelPriorityTest {
     tracked = InMemoryTrackedSubjectRepository()
     recording = RecordingTrackedSubjectRepository(tracked, log)
     auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
   }
 
   @After
@@ -576,13 +577,13 @@ class PreferencesViewModelPriorityTest {
     `when`(preferences.getPreferences("user-2"))
         .thenReturn(Result.success(UserPreferences(userId = "user-2")))
 
-    auth.currentUser.value = UserAccount("user-2", null, null, null)
+    auth.currentUser.value = UserAccount("user-2", null, null)
 
     assertEquals(emptyList<Pair<String, Int>>(), vm.priorities())
     assertFalse(vm.hasSubjectChanges.value)
 
     // Coming back, the first user's stored priority is shown, not the dropped draft.
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
 
     assertEquals(listOf("Algebra" to 2), vm.priorities())
     assertFalse(vm.hasSubjectChanges.value)

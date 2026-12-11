@@ -1,5 +1,6 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.auth
 
 import com.android.sample.model.auth.AuthRepository
@@ -19,7 +20,7 @@ class TestAuthRepository : AuthRepository {
   override val currentUser = MutableStateFlow<UserAccount?>(null)
   val tokens = mutableListOf<String>()
   var signInAction: suspend (String) -> UserAccount = {
-    val user = UserAccount("test-user", "test@example.com", "Test User", null)
+    val user = UserAccount("test-user", "test@example.com", "Test User")
     currentUser.value = user
     user
   }

@@ -758,7 +758,7 @@ class DashboardScreenTest {
   fun startNowDialog_waitingUntilEventStartsThenConfirmingNoOpsAndDismisses() {
     val authRepo =
         TestAuthRepository().apply {
-          currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+          currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
         }
     val eventsRepo = InMemoryEventsRepository()
     val groupRepo = InMemoryGroupSessionsRepository()
@@ -908,7 +908,7 @@ class DashboardScreenTest {
     val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
     val authRepo =
         TestAuthRepository().apply {
-          currentUser.value = UserAccount("alice", "Alice", "alice@example.com", null)
+          currentUser.value = UserAccount("alice", "alice@example.com", "Alice")
         }
     val eventsRepo = InMemoryEventsRepository()
     val groupRepo = InMemoryGroupSessionsRepository()

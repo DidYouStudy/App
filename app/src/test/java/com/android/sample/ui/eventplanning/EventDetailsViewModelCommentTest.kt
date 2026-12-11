@@ -54,7 +54,7 @@ class EventDetailsViewModelCommentTest {
   private val testDispatcher = UnconfinedTestDispatcher()
   private val now = Instant.parse("2026-11-02T10:00:00Z")
   private val clock = Clock.fixed(now, ZoneId.of("Europe/Berlin"))
-  private val currentUser = MutableStateFlow<UserAccount?>(UserAccount(OWNER, null, null, null))
+  private val currentUser = MutableStateFlow<UserAccount?>(UserAccount(OWNER, null, null))
   private lateinit var authRepository: AuthRepository
   private lateinit var eventsRepository: EventsRepository
   private val groupSessions = InMemoryGroupSessionsRepository()

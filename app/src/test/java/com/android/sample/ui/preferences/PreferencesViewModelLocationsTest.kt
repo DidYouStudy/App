@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.auth.UserAccount
@@ -40,7 +41,7 @@ class PreferencesViewModelLocationsTest {
   fun setUp() {
     Dispatchers.setMain(dispatcher)
     preferences = RecordingPreferencesRepository(UserPreferences(userId = userId))
-    auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     locations = FakeCampusLocationRepository(defaultLocations)
   }
 

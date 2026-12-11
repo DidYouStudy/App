@@ -410,7 +410,7 @@ class CalendarViewModelTest {
   private fun createViewModel() = CalendarViewModel(authRepository, scheduleUseCase(), clock)
 
   /** Creates a minimal authenticated account for observation tests. */
-  private fun account(uid: String) = UserAccount(uid, null, null, null)
+  private fun account(uid: String) = UserAccount(uid, null, null)
 
   /** Creates a one-hour course event on [date] in the test time zone. */
   private fun event(id: String, ownerId: String, date: LocalDate): PersonalEvent {

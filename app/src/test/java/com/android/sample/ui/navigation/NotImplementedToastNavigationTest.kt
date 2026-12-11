@@ -60,8 +60,7 @@ class NotImplementedToastNavigationTest {
   /** Starts a signed-in, onboarded session so the app opens on the Dashboard. */
   @Before
   fun openDashboard() {
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     val preferences = mock<PreferencesRepository>()
     runBlocking {
       whenever(preferences.getPreferences(userId))

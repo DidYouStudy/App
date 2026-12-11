@@ -1,5 +1,6 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Code
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.auth
 
 import android.app.Activity
@@ -76,7 +77,7 @@ class SignInRouteTest {
   @Test
   fun alreadySignedInUserCallsOnSignedInExactlyOnceWhenRouteAppears() {
     repositoryForTest().currentUser.value =
-        UserAccount("test-user", "test@example.com", "Test User", null)
+        UserAccount("test-user", "test@example.com", "Test User")
 
     setRoute()
 
@@ -104,7 +105,7 @@ class SignInRouteTest {
     assertEquals(listOf(composeTestRule.activity), receivedActivities)
     assertEquals(listOf("fake-token"), repository.tokens)
 
-    completion.complete(UserAccount("test-user", null, null, null))
+    completion.complete(UserAccount("test-user", null, null))
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(SignInScreenTestTags.LOADING).assertDoesNotExist()
     button.assertIsEnabled()
@@ -191,7 +192,7 @@ class SignInRouteTest {
     composeTestRule.onNodeWithTag(SignInScreenTestTags.LOADING).assertIsDisplayed()
     assertEquals(listOf("fake-token", "fake-token"), repository.tokens)
 
-    retryCompletion.complete(UserAccount("test-user", null, null, null))
+    retryCompletion.complete(UserAccount("test-user", null, null))
     composeTestRule.waitForIdle()
   }
 
@@ -201,7 +202,7 @@ class SignInRouteTest {
   }
 
   private fun verifyCallbackRespondsToLaterSignedInUser() {
-    repository.currentUser.value = UserAccount("test-user", null, null, null)
+    repository.currentUser.value = UserAccount("test-user", null, null)
     composeTestRule.waitForIdle()
     assertEquals(1, signedInCount)
   }

@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import android.content.Context
@@ -87,7 +88,7 @@ class PreferencesTrackedEventTypesTest {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     repository = RecordingPreferencesRepository(UserPreferences(userId = userId))
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     viewModel = PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
@@ -270,7 +271,7 @@ class PreferencesTrackedEventTypesTest {
                 )
         )
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     val vmWithDuplicates =
         PreferencesViewModel(repoWithDuplicates, authRepository, InMemoryTrackedSubjectRepository())
 

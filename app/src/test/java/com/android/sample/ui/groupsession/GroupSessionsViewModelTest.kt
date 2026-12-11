@@ -2234,7 +2234,7 @@ class GroupSessionsViewModelTest {
   private fun visibleIds(viewModel: GroupSessionsViewModel): List<String> =
       viewModel.uiState.value.sessions.map { it.session.id }
 
-  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid, null)
+  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid)
 
   private fun session(
       id: String,

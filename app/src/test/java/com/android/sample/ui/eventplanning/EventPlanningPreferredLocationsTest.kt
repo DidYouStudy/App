@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import com.android.sample.model.auth.UserAccount
@@ -81,7 +82,7 @@ class EventPlanningPreferredLocationsTest : EventPlanningViewModelTestBase() {
   fun sameUserWithDifferentDisplayNameDoesNotReloadPreferences() = runTest {
     val viewModel = createViewModel()
 
-    currentUserFlow.value = UserAccount("user123", null, "Different Name", null)
+    currentUserFlow.value = UserAccount("user123", null, "Different Name")
     advanceUntilIdle()
 
     verify(preferencesRepository, times(1)).getPreferences("user123")

@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
@@ -136,7 +137,7 @@ class DashboardViewModelTest {
 
   @Test
   fun signedInUserLoadsTodayEventsAndMapsToDashboardSessions() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     val start1 = Instant.parse("2026-10-28T08:00:00Z") // 09:00 local in Zurich (UTC+1)
     val end1 = Instant.parse("2026-10-28T09:30:00Z") // 10:30 local in Zurich
@@ -202,7 +203,7 @@ class DashboardViewModelTest {
 
   @Test
   fun eventWithNullSubjectKeepsNullSubject() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     val start = Instant.parse("2026-10-28T09:00:00Z")
     val end = Instant.parse("2026-10-28T10:00:00Z")
@@ -229,7 +230,7 @@ class DashboardViewModelTest {
 
   @Test
   fun eventsOutsideTodayAreExcluded() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     val yesterday =
         PersonalEvent(
@@ -252,7 +253,7 @@ class DashboardViewModelTest {
 
   @Test
   fun loadFailureSetsErrorState() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     val failingScheduleUseCase = mock<GetUserScheduleUseCase>()
     whenever(failingScheduleUseCase.invoke(any<String>(), any<LocalDate>()))
@@ -268,7 +269,7 @@ class DashboardViewModelTest {
 
   @Test
   fun exceptionInScheduleStreamSetsErrorState() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     val throwingScheduleUseCase = mock<GetUserScheduleUseCase>()
     whenever(throwingScheduleUseCase.invoke(any<String>(), any<LocalDate>()))
@@ -283,7 +284,7 @@ class DashboardViewModelTest {
 
   @Test
   fun retryRetriesObservationAfterFailure() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
 
     var returnFailure = true
     val scheduleUseCase = mock<GetUserScheduleUseCase>()
@@ -325,7 +326,7 @@ class DashboardViewModelTest {
 
   @Test
   fun userSignOutClearsSessions() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val event =
         PersonalEvent(
             id = "evt1",
@@ -354,7 +355,7 @@ class DashboardViewModelTest {
 
   @Test
   fun realTimeUpdatesReflectedInDashboard() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val viewModel = createViewModel()
 
     assertTrue(viewModel.uiState.value.sessions.isEmpty())
@@ -395,7 +396,7 @@ class DashboardViewModelTest {
   /** Stream exception in study log repository is caught silently without setting an error. */
   @Test
   fun exceptionInLogsStream_isIgnoredSafely() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val mockStudyLogRepository = mock<StudyLogRepository>()
     whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
         .thenReturn(flow { throw RuntimeException("Logs stream crash") })
@@ -408,7 +409,7 @@ class DashboardViewModelTest {
   /** Failure result in study log repository stream is handled gracefully. */
   @Test
   fun failureResultInLogsStream_isHandledGracefully() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val mockStudyLogRepository = mock<StudyLogRepository>()
     whenever(mockStudyLogRepository.observeLogs(any(), any(), any()))
         .thenReturn(flowOf(Result.failure(RuntimeException("Logs failure"))))
@@ -421,7 +422,7 @@ class DashboardViewModelTest {
   /** Stream exception in tracked subject decisions stream is caught safely. */
   @Test
   fun exceptionInDecisionsStream_isHandledSafely() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
     whenever(mockTrackedSubjectRepo.observeDecisions(any()))
         .thenReturn(flow { throw RuntimeException("Decisions stream crash") })
@@ -433,7 +434,7 @@ class DashboardViewModelTest {
   /** Failure result in tracked subject decisions stream uses default decisions. */
   @Test
   fun failureResultInDecisionsStream_usesDefaultDecisions() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val mockTrackedSubjectRepo = mock<TrackedSubjectRepository>()
     whenever(mockTrackedSubjectRepo.observeDecisions(any()))
         .thenReturn(flowOf(Result.failure(RuntimeException("Decisions failure"))))
@@ -446,7 +447,7 @@ class DashboardViewModelTest {
   /** Exception in loadPreferences falls back to defaults. */
   @Test
   fun preferencesException_handlesRuntimeError() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val mockPreferencesRepo = mock<PreferencesRepository>()
     whenever(mockPreferencesRepo.getPreferences(any()))
         .thenThrow(RuntimeException("Preferences error"))
@@ -466,7 +467,7 @@ class DashboardViewModelTest {
   /** Failed startInterval does not trigger saveTasks. */
   @Test
   fun failedStartInterval_doesNotSaveTasks() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    authRepository.currentUser.value = UserAccount("alice", null, null)
     val trackedRepo = TrackedSubjectRepositoryProvider.getRepository()
     trackedRepo.saveDecisions("alice", mapOf("Math" to true))
     eventsRepository.saveEvent(
@@ -520,7 +521,7 @@ class DashboardViewModelTest {
 
   @Test
   fun groupSessionMapsParticipantCountAndPersonalEventHasNullCount() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -564,7 +565,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsLoadsProfilesWithHostFirstAndDismissClearsSheet() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -622,7 +623,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsMarksFailedProfileAsUnavailable() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -662,7 +663,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsIgnoresUnknownSessionAndSignOutClearsSheet() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -705,7 +706,7 @@ class DashboardViewModelTest {
 
   @Test
   fun canStartNowIsTrueOnlyForUpcomingPersonalEventsOfAnyType() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant() // 2026-10-28T12:00:00Z
 
     val pastEvent =
@@ -803,7 +804,7 @@ class DashboardViewModelTest {
 
   @Test
   fun minuteTickRefreshesCanStartNowWhenUpcomingEventStarts() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     var currentInstant = Instant.parse("2026-10-28T12:00:00Z")
     val mutableClock =
         object : Clock() {
@@ -851,7 +852,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowShiftsStartAndEndPreservingDurationFieldsAndDoesNotStartStudyLog() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     val originalStart = now.plus(Duration.ofHours(2))
     val originalEnd = originalStart.plus(Duration.ofMinutes(90))
@@ -906,7 +907,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowTruncatesShiftedStartToMinutes() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val subSecondNow = Instant.parse("2026-10-28T12:00:47.123Z")
     val expectedStart = Instant.parse("2026-10-28T12:00:00Z")
     val subSecondClock = Clock.fixed(subSecondNow, zone)
@@ -946,7 +947,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowReschedulesNotificationsOnlyOnSuccess() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     val event =
         PersonalEvent(
@@ -1001,7 +1002,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowIgnoresUnknownEvent() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val spyEventsRepo = mock<EventsRepository>()
     whenever(spyEventsRepo.observeEvents(any(), any(), any())).thenAnswer {
       eventsRepository.observeEvents(it.getArgument(0), it.getArgument(1), it.getArgument(2))
@@ -1016,7 +1017,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowIgnoresGroupSession() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     groupSessionsRepository.saveSession(
         "alice",
@@ -1048,7 +1049,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowIgnoresAlreadyStartedEvent() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     eventsRepository.saveEvent(
         PersonalEvent(
@@ -1090,7 +1091,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowFailureSetsActionErrorAndAllowsRetry() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     val originalStart = now.plus(Duration.ofHours(1))
     val originalEnd = now.plus(Duration.ofHours(2))
@@ -1141,7 +1142,7 @@ class DashboardViewModelTest {
 
   @Test
   fun startEventNowIgnoresDoubleTapWhileSaveInFlight() = runTest {
-    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val now = clock.instant()
     val event =
         PersonalEvent(
