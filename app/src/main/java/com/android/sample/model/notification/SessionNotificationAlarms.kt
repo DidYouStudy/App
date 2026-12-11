@@ -39,7 +39,7 @@ class SessionNotificationAlarms(
    * with a [SecurityException]; the alarm is set inexactly instead, since a late reminder is better
    * than none and a save must never crash because of it.
    */
-  fun set(payload: SessionNotificationPayload, position: Int) {
+  fun schedule(payload: SessionNotificationPayload, position: Int) {
     val pendingIntent =
         PendingIntent.getBroadcast(
             context,
@@ -60,8 +60,8 @@ class SessionNotificationAlarms(
   }
 
   /**
-   * Cancels the one alarm that [set] named with [eventId] and [position]; does nothing if there is
-   * none. To cancel all alarms of an event, call this for each of its positions.
+   * Cancels the one alarm that [schedule] named with [eventId] and [position]; does nothing if
+   * there is none. To cancel all alarms of an event, call this for each of its positions.
    */
   fun cancel(eventId: String, position: Int) {
     val intent =

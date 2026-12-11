@@ -49,10 +49,10 @@ class SessionNotificationAlarmsTest {
 
   /** Setting a payload schedules exactly one alarm, at the time of its notification. */
   @Test
-  fun setSchedulesOneAlarmAtTheNotification() {
+  fun scheduleSetsOneAlarmAtTheNotification() {
     val payload = payload("event-1")
 
-    alarms.set(payload, 0)
+    alarms.schedule(payload, 0)
 
     assertEquals(1, scheduled().size)
     val alarm = scheduled().single()
@@ -63,10 +63,10 @@ class SessionNotificationAlarmsTest {
 
   /** The alarm carries the payload, so the receiver can read it back when it goes off. */
   @Test
-  fun setAlarmCarriesThePayload() {
+  fun scheduledAlarmCarriesThePayload() {
     val payload = payload("event-1")
 
-    alarms.set(payload, 0)
+    alarms.schedule(payload, 0)
 
     val intent = shadowOf(scheduled().single().operation).savedIntent
     assertEquals(payload, SessionNotificationPayload.fromIntent(intent))
@@ -75,11 +75,11 @@ class SessionNotificationAlarmsTest {
 
   /** A second alarm at the same position of an event replaces the first, time and payload. */
   @Test
-  fun secondSetAtTheSamePositionReplacesTheAlarm() {
-    alarms.set(payload("event-1", at = startsAt.minusSeconds(600)), 0)
+  fun secondScheduleAtTheSamePositionReplacesTheAlarm() {
+    alarms.schedule(payload("event-1", at = startsAt.minusSeconds(600)), 0)
     val later = payload("event-1", at = startsAt.minusSeconds(300)).copy(subject = "Physics")
 
-    alarms.set(later, 0)
+    alarms.schedule(later, 0)
 
     assertEquals(1, scheduled().size)
     val alarm = scheduled().single()
@@ -92,8 +92,8 @@ class SessionNotificationAlarmsTest {
   /** Two positions of one event are two alarms. */
   @Test
   fun twoPositionsGiveTwoAlarms() {
-    alarms.set(payload("event-1"), 0)
-    alarms.set(payload("event-1", at = startsAt), 1)
+    alarms.schedule(payload("event-1"), 0)
+    alarms.schedule(payload("event-1", at = startsAt), 1)
 
     assertEquals(2, scheduled().size)
   }
@@ -101,8 +101,8 @@ class SessionNotificationAlarmsTest {
   /** Two events never share an alarm. */
   @Test
   fun twoEventsGiveTwoAlarms() {
-    alarms.set(payload("event-1"), 0)
-    alarms.set(payload("event-2"), 0)
+    alarms.schedule(payload("event-1"), 0)
+    alarms.schedule(payload("event-2"), 0)
 
     assertEquals(setOf("event-1", "event-2"), scheduled().map { eventIdOf(it) }.toSet())
     assertEquals(2, scheduled().size)
@@ -111,8 +111,8 @@ class SessionNotificationAlarmsTest {
   /** Cancelling removes the one alarm at that position, and no other of the same event. */
   @Test
   fun cancelRemovesOnlyThatPosition() {
-    alarms.set(payload("event-1"), 0)
-    alarms.set(payload("event-1", at = startsAt), 1)
+    alarms.schedule(payload("event-1"), 0)
+    alarms.schedule(payload("event-1", at = startsAt), 1)
 
     alarms.cancel("event-1", 0)
 
@@ -122,8 +122,8 @@ class SessionNotificationAlarmsTest {
   /** Cancelling an alarm of one event leaves the alarms of the other events. */
   @Test
   fun cancelLeavesOtherEvents() {
-    alarms.set(payload("event-1"), 0)
-    alarms.set(payload("event-2"), 0)
+    alarms.schedule(payload("event-1"), 0)
+    alarms.schedule(payload("event-2"), 0)
 
     alarms.cancel("event-1", 0)
 
@@ -133,10 +133,10 @@ class SessionNotificationAlarmsTest {
   /** An alarm can be set again after it was cancelled. */
   @Test
   fun alarmCanBeSetAgainAfterCancel() {
-    alarms.set(payload("event-1"), 0)
+    alarms.schedule(payload("event-1"), 0)
     alarms.cancel("event-1", 0)
 
-    alarms.set(payload("event-1"), 0)
+    alarms.schedule(payload("event-1"), 0)
 
     assertEquals(listOf("event-1"), scheduled().map { eventIdOf(it) })
   }
@@ -144,7 +144,7 @@ class SessionNotificationAlarmsTest {
   /** Cancelling an alarm that does not exist changes nothing, and does not fail. */
   @Test
   fun cancelOfUnknownAlarmIsANoOp() {
-    alarms.set(payload("event-1"), 0)
+    alarms.schedule(payload("event-1"), 0)
 
     alarms.cancel("unknown", 0)
     alarms.cancel("event-1", 7)
@@ -155,8 +155,8 @@ class SessionNotificationAlarmsTest {
   /** The IDs of events can hold any character, and still give distinct alarms. */
   @Test
   fun eventIdsWithSpecialCharactersGiveDistinctAlarms() {
-    alarms.set(payload("a/b"), 0)
-    alarms.set(payload("a b"), 0)
+    alarms.schedule(payload("a/b"), 0)
+    alarms.schedule(payload("a b"), 0)
 
     assertEquals(2, scheduled().size)
     alarms.cancel("a/b", 0)

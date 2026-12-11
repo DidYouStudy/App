@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
@@ -62,6 +63,8 @@ class ScheduleImportLauncherTest {
 
           override suspend fun savePreferences(preferences: UserPreferences) = Result.success(Unit)
         },
+        // A signal of its own: an import must not leave the app-wide one set for later tests.
+        savedSignal = EventSavedSignal(),
     )
   }
 
