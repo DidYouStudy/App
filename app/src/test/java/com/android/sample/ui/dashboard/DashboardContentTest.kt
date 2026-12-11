@@ -1334,26 +1334,27 @@ class DashboardContentTest {
                     endTime = "15:30",
                     subject = "Algorithms",
                     eventType = EventType.STUDY_SESSION,
-                    isClickable = false,
+                    isClickable = true,
+                    eventKind = EventKind.GROUP_SESSION,
                 ),
             ring = createTestRing(),
             canRecord = false,
             isRecording = false,
         )
 
-    var clickedId: String? = null
+    var clickedEvent: Pair<String, EventKind>? = null
     composeTestRule.setContent {
       DashboardContent(
           sessions = emptyList(),
           currentSessions = listOf(groupSession),
-          onEventCardClick = { id, _ -> clickedId = id },
+          onEventCardClick = { id, kind -> clickedEvent = id to kind },
       )
     }
 
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.currentEventCard(0))
         .assertIsDisplayed()
-        .assertHasNoClickAction()
+        .performClick()
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertDoesNotExist()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
@@ -1364,7 +1365,7 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT)
         .assertDoesNotExist()
-    assertNull(clickedId)
+    assertEquals("group-1" to EventKind.GROUP_SESSION, clickedEvent)
   }
 
   /** Rapid double taps on Start/Pause within the cooldown window ignore the second tap. */

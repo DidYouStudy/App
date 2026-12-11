@@ -413,7 +413,7 @@ fun CurrentSessionCard(
           onEndEvent = onEndEvent,
       )
 
-      if (!currentSession.canRecord && currentSession.session.isClickable) {
+      if (!currentSession.canRecord && currentSession.session.eventKind == EventKind.PERSONAL) {
         val helperText =
             when (currentSession.untrackedReason) {
               UntrackedReason.EVENT_TYPE ->
@@ -521,7 +521,7 @@ private fun CurrentSessionControls(
     onPauseTracking: () -> Unit,
     onEndEvent: () -> Unit,
 ) {
-  val canEndEvent = currentSession.session.isClickable
+  val canEndEvent = currentSession.session.eventKind == EventKind.PERSONAL
   val showTrackingToggle = currentSession.canRecord || currentSession.isRecording
   if (!showTrackingToggle && !canEndEvent) return
 
