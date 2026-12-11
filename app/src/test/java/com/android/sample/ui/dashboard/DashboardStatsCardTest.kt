@@ -234,6 +234,7 @@ class DashboardStatsCardTest {
     composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertExists()
 
     subjects = listOf(biology)
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
   }
