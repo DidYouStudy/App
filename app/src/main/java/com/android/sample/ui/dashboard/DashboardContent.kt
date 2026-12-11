@@ -77,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.isSpecified
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
@@ -821,8 +822,9 @@ internal fun DashboardSessionRow(
       val dotRadius = Dimens.sessionTimelineDotSize.toPx() / 2f
       val strokeWidth = Dimens.sessionTimelineLineWidth.toPx()
       val gap = Dimens.sessionTimelineDotGap.toPx()
+      val lineHeight = timeStyle.lineHeight.takeIf { it.isSpecified } ?: timeStyle.fontSize
       val dotCenterY =
-          with(density) { Spacing.extraSmall.toPx() + timeStyle.lineHeight.toPx() }
+          with(density) { Spacing.extraSmall.toPx() + lineHeight.toPx() }
               .coerceIn(dotRadius, (size.height - dotRadius).coerceAtLeast(dotRadius))
 
       // Line segment above the dot (omitted on the first row).
