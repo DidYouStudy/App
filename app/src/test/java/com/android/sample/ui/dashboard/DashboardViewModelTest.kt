@@ -905,6 +905,46 @@ class DashboardViewModelTest {
   }
 
   @Test
+  fun startEventNowTruncatesShiftedStartToMinutes() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val subSecondNow = Instant.parse("2026-10-28T12:00:47.123Z")
+    val expectedStart = Instant.parse("2026-10-28T12:00:00Z")
+    val subSecondClock = Clock.fixed(subSecondNow, zone)
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            id = "evt_truncate",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Analysis",
+                    startsAt = Instant.parse("2026-10-28T14:00:00Z"),
+                    endsAt = Instant.parse("2026-10-28T15:30:00Z"),
+                ),
+            createdAt = Instant.parse("2026-10-28T09:00:00Z"),
+        )
+    )
+    val scheduleUseCase =
+        GetUserScheduleUseCase(
+            eventsRepository = eventsRepository,
+            groupSessionsRepository = groupSessionsRepository,
+            clock = subSecondClock,
+        )
+    val viewModel = createViewModel(scheduleUseCase = scheduleUseCase, clockToUse = subSecondClock)
+
+    viewModel.startEventNow("evt_truncate")
+
+    val saved = eventsRepository.getEvent("alice", "evt_truncate").getOrThrow()
+    assertEquals(expectedStart, saved.details.startsAt)
+    assertEquals(expectedStart.plus(Duration.ofMinutes(90)), saved.details.endsAt)
+    assertEquals(subSecondNow, saved.updatedAt)
+    assertEquals(
+        listOf("evt_truncate"),
+        viewModel.uiState.value.currentSessions.map { it.session.id },
+    )
+  }
+
+  @Test
   fun startEventNowReschedulesNotificationsOnlyOnSuccess() = runTest {
     authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
     val now = clock.instant()

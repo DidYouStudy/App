@@ -355,15 +355,20 @@ class DashboardViewModel(
   fun startEventNow(eventId: String) {
     if (observedStudentId == null) return
     val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
-    val now = clock.instant()
-    if (!event.details.startsAt.isAfter(now)) return
+    val exactNow = clock.instant()
+    if (!event.details.startsAt.isAfter(exactNow)) return
     if (!inFlightStartNows.add(eventId)) return
 
+    val shiftedStart = exactNow.truncatedTo(ChronoUnit.MINUTES)
     val duration = JavaDuration.between(event.details.startsAt, event.details.endsAt)
     val updatedEvent =
         event.copy(
-            details = event.details.copy(startsAt = now, endsAt = now.plus(duration)),
-            updatedAt = now,
+            details =
+                event.details.copy(
+                    startsAt = shiftedStart,
+                    endsAt = shiftedStart.plus(duration),
+                ),
+            updatedAt = exactNow,
         )
     viewModelScope.launch {
       try {
