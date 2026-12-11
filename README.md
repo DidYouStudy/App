@@ -94,8 +94,7 @@ used to manage user accounts, while Firebase Firestore stores and synchronizes
 user profiles, tasks, study sessions, and other study-related data.
 Firebase Storage may be used for larger files such as photos or voice recordings.
 Depending on the features implemented, additional cloud APIs may also be used 
-for tasks such as speech-to-text or image processing, as well as an LLM API 
-for more advanced features such as personalized feedback or quiz generation.
+for tasks such as speech-to-text or image processing.
 
 ## Multi-user support
 Users have individual accounts managed through Firebase Authentication, 
@@ -124,9 +123,7 @@ Throughout the duration of the studying session, it can be seen by other
 users on the app.
 
 ### Camera: 
-The user takes photos of questions that were challenging, the app extracts 
-the questions’ content and generates a quiz given the information from the 
-photos. The user can also take a photo of a course schedule, syllabus, 
+The user can take a photo of a course schedule, syllabus, 
 grading table or exam announcement. The app extracts information such as 
 exam dates, project deadlines, grading weights, recurring weekly exercises or 
 course events. It then shows the extracted fields for confirmation before adding them to the schedule/task.
@@ -138,8 +135,8 @@ feedback such as completion, difficulty, notes, or photos. Basic statistics
 and previously synchronized information also remain available offline.
 Changes made offline are stored locally and synchronized once connectivity is 
 restored. Features that depend on external services, such as advanced 
-personalized recommendations, interactions with other users, 
-or (if implemented) AI-generated quizzes, require an internet connection, 
+personalized recommendations and interactions with other users, 
+require an internet connection, 
 although previously synchronized shared information can still be viewed 
 offline where appropriate.
 
