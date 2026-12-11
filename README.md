@@ -125,7 +125,7 @@ users on the app.
 ## Offline mode
 Without an internet connection, users can still access their study plan and 
 learning history, create and edit tasks, track study sessions, and record 
-feedback such as completion, difficulty, notes, or photos. Basic statistics 
+feedback such as completion, difficulty or notes. Basic statistics 
 and previously synchronized information also remain available offline.
 Changes made offline are stored locally and synchronized once connectivity is 
 restored. Features that depend on external services, such as advanced 
