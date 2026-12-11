@@ -272,7 +272,7 @@ class PreferencesViewModelTest {
    * right after the save and clears the view model, as going back does.
    */
   @Test
-  fun updatePreferences_newBreakSettings_resyncsTheNotifications() = runTest {
+  fun updatePreferences_newBreakLength_resyncsTheNotifications() = runTest {
     val stored = UserPreferences(userId = userId, breakLengthMinutes = 10)
     val updated = stored.copy(breakLengthMinutes = 15)
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(stored))
@@ -291,6 +291,28 @@ class PreferencesViewModelTest {
         )[PreferencesViewModel::class.java]
 
     viewModel.updatePreferences(updated) { store.clear() }
+    advanceUntilIdle()
+
+    assertEquals(1, scheduler.rescheduled.size)
+  }
+
+  /** A save that changes only the break frequency rebuilds the notifications. */
+  @Test
+  fun updatePreferences_newBreakFrequency_resyncsTheNotifications() = runTest {
+    val stored = UserPreferences(userId = userId, breakFrequencyMinutes = 45)
+    val updated = stored.copy(breakFrequencyMinutes = 30)
+    `when`(repository.getPreferences(userId)).thenReturn(Result.success(stored))
+    `when`(repository.savePreferences(updated)).thenReturn(Result.success(Unit))
+    val scheduler = FakeSessionNotificationScheduler()
+    val viewModel =
+        PreferencesViewModel(
+            repository,
+            authRepository,
+            InMemoryTrackedSubjectRepository(),
+            notificationResync = resyncWith(scheduler),
+        )
+
+    viewModel.updatePreferences(updated)
     advanceUntilIdle()
 
     assertEquals(1, scheduler.rescheduled.size)
