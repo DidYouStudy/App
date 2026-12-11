@@ -318,39 +318,42 @@ class EndToEndTest {
   }
 
   /**
-   * Marks [subject] as tracked for the Google account behind [picker] and, when [withCurrentEvent]
-   * is true, stores a personal event on that subject that started ten minutes ago and ends in fifty
-   * (so the dashboard shows it as the current event). Uses a separate Firebase app and waits for
-   * the server to acknowledge the writes. Returns the stored event, or null when none was
-   * requested.
+   * Marks [subject] as tracked for the Google account behind [picker], through a separate Firebase
+   * app, and waits for the server to acknowledge the write.
    */
-  private fun seedTrackedSubject(subject: String, withCurrentEvent: Boolean): PersonalEvent? =
+  private fun seedTrackedSubject(subject: String) {
+    withSeedClient(picker) { uid, seedDb, seedAuth ->
+      TrackedSubjectRepositoryFirestore(seedDb, seedAuth)
+          .saveDecisions(uid, mapOf(subject to true))
+          .getOrThrow()
+      // Writes return once cached locally: wait for the server before the seed client is released.
+      withTimeout(TIMEOUT_MILLIS.milliseconds) { seedDb.waitForPendingWrites().await() }
+    }
+  }
+
+  /**
+   * Stores a personal event on [subject] for the Google account behind [picker] that started ten
+   * minutes ago and ends in fifty, so the dashboard shows it as the current event. Waits for the
+   * server to acknowledge the write and returns the stored event.
+   */
+  private fun seedCurrentEvent(subject: String): PersonalEvent =
       withSeedClient(picker) { uid, seedDb, seedAuth ->
-        TrackedSubjectRepositoryFirestore(seedDb, seedAuth)
-            .saveDecisions(uid, mapOf(subject to true))
-            .getOrThrow()
         val events = EventsRepositoryFirestore(seedDb, seedAuth)
+        val now = Instant.now()
         val event =
-            if (withCurrentEvent) {
-              val now = Instant.now()
-              PersonalEvent(
-                      id = events.newEventId(),
-                      ownerId = uid,
-                      details =
-                          EventDetails(
-                              type = EventType.STUDY_SESSION,
-                              subject = subject,
-                              startsAt = now.minus(Duration.ofMinutes(10)),
-                              endsAt = now.plus(Duration.ofMinutes(50)),
-                          ),
-                      createdAt = now,
-                  )
-                  .also { events.saveEvent(it).getOrThrow() }
-            } else {
-              null
-            }
-        // Writes return once cached locally: wait for the server before the seed client is
-        // released.
+            PersonalEvent(
+                id = events.newEventId(),
+                ownerId = uid,
+                details =
+                    EventDetails(
+                        type = EventType.STUDY_SESSION,
+                        subject = subject,
+                        startsAt = now.minus(Duration.ofMinutes(10)),
+                        endsAt = now.plus(Duration.ofMinutes(50)),
+                    ),
+                createdAt = now,
+            )
+        events.saveEvent(event).getOrThrow()
         withTimeout(TIMEOUT_MILLIS.milliseconds) { seedDb.waitForPendingWrites().await() }
         event
       }
@@ -641,7 +644,8 @@ class EndToEndTest {
   @Test
   fun dashboard_showsCurrentEvent_tracksTime_andEndsIt() {
     val uid = seedReturningUser { UserPreferences(userId = it) }.userId
-    val event = seedTrackedSubject(SUBJECT, withCurrentEvent = true)!!
+    seedTrackedSubject(SUBJECT)
+    val event = seedCurrentEvent(SUBJECT)
     signInThroughUi()
     assertOnDashboard()
 
@@ -704,7 +708,7 @@ class EndToEndTest {
   @Test
   fun dashboard_emptyDay_statsSelectsSubject_andAddMenuOpensEventForm() {
     seedReturningUser { UserPreferences(userId = it) }
-    seedTrackedSubject(SUBJECT, withCurrentEvent = false)
+    seedTrackedSubject(SUBJECT)
     signInThroughUi()
     assertOnDashboard()
 
@@ -721,7 +725,10 @@ class EndToEndTest {
         .onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR)
         .assertTextContains(string(R.string.dashboard_stats_general))
     composeRule.onNodeWithTag(DashboardContentTestTags.STAT_FOCUS_SCORE).assertIsDisplayed()
-    composeRule.onNodeWithTag(DashboardContentTestTags.STATS_HINT).assertExists()
+    composeRule
+        .onNodeWithTag(DashboardContentTestTags.STATS_HINT)
+        .performScrollTo()
+        .assertIsDisplayed()
 
     // Picking the tracked subject shows its own stats and priority instead of the general ones.
     composeRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).performClick()
