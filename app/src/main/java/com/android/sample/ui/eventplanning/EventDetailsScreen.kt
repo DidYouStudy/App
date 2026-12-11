@@ -127,7 +127,8 @@ fun EventDetailsScreen(
   val isOffline = rememberIsOffline()
   val snackbarHostState = remember { SnackbarHostState() }
   val errorMessage = uiState.error?.let { stringResource(it.stringResource) }
-  var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
+  // Keyed on the event so that an open confirmation cannot carry over to a different event.
+  var showDeleteConfirmation by rememberSaveable(eventId) { mutableStateOf(false) }
 
   LaunchedEffect(eventId, kind) { viewModel.loadEvent(eventId, kind) }
 

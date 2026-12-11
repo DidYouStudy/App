@@ -72,7 +72,8 @@ fun EditEventScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
-  var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
+  // Keyed on the event so that an open confirmation cannot carry over to a different event.
+  var showDeleteConfirmation by rememberSaveable(eventId) { mutableStateOf(false) }
 
   LaunchedEffect(viewModel, eventId, eventKind) { viewModel.loadEvent(eventId, eventKind) }
 

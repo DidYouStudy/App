@@ -665,6 +665,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository).deleteEvent("user-1", storedEvent.id) }
   }
 
+  /** The delete confirmation dialog is not shown until the Delete button is tapped. */
   @Test
   fun confirmationIsNotShownUntilDeleteIsTapped() {
     showEditScreen(createViewModel())
@@ -672,6 +673,7 @@ class EditEventScreenTest {
     assertDeleteDialogClosed()
   }
 
+  /** Tapping Delete on a personal event opens the dialog without deleting the event. */
   @Test
   fun deleteButtonOpensConfirmationWithoutDeletingAPersonalEvent() {
     var eventDeleted = false
@@ -684,6 +686,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
   }
 
+  /** Cancelling the dialog keeps the personal event, the unsaved edits and the screen. */
   @Test
   fun cancellingConfirmationKeepsPersonalEventAndUnsavedEdits() {
     val viewModel = createViewModel()
@@ -710,6 +713,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
   }
 
+  /** Pressing Back on the dialog closes only the dialog: nothing is deleted or left. */
   @Test
   fun pressingBackOnConfirmationDismissesItWithoutDeletingOrLeavingTheScreen() {
     val viewModel = createViewModel()
@@ -736,6 +740,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
   }
 
+  /** After cancelling, the dialog can be opened again and confirmed to delete the event. */
   @Test
   fun confirmationCanBeReopenedAfterBeingCancelled() {
     var eventDeleted = false
@@ -752,6 +757,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository).deleteEvent("user-1", storedEvent.id) }
   }
 
+  /** An open confirmation dialog is still open after the instance state is restored. */
   @OptIn(ExperimentalTestApi::class)
   @Test
   fun confirmationStaysOpenAcrossStateRestoration() {
@@ -777,6 +783,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
   }
 
+  /** A dismissed confirmation dialog stays closed after the instance state is restored. */
   @Test
   fun dismissedConfirmationStaysClosedAcrossStateRestoration() {
     val viewModel = createViewModel()
@@ -943,6 +950,7 @@ class EditEventScreenTest {
     runBlocking { verify(groupSessionsRepository).deleteSession("user-1", "session-1") }
   }
 
+  /** Tapping Delete on a group session opens the dialog without deleting the session. */
   @Test
   fun deleteButtonOpensConfirmationWithoutDeletingAGroupSession() {
     val sessionId = stubHostedGroupSession()
@@ -962,6 +970,7 @@ class EditEventScreenTest {
     runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
   }
 
+  /** Cancelling the dialog keeps the group session and the editor open. */
   @Test
   fun cancellingConfirmationKeepsTheGroupSession() {
     val sessionId = stubHostedGroupSession()
@@ -982,6 +991,7 @@ class EditEventScreenTest {
     runBlocking { verify(groupSessionsRepository, never()).deleteSession(any(), any()) }
   }
 
+  /** Pressing Back on the dialog closes only the dialog and keeps the group session. */
   @Test
   fun pressingBackOnConfirmationKeepsTheGroupSession() {
     val sessionId = stubHostedGroupSession()
@@ -1005,6 +1015,7 @@ class EditEventScreenTest {
     runBlocking { verify(groupSessionsRepository, never()).deleteSession(any(), any()) }
   }
 
+  /** Confirming the dialog closes it and deletes the group session. */
   @Test
   fun confirmingClosesTheDialogAndDeletesTheGroupSession() {
     val sessionId = stubHostedGroupSession()

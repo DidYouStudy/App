@@ -782,6 +782,7 @@ class EventDetailsScreenTest {
 
   // Stateful screen: delete confirmation dialog
 
+  /** The delete confirmation dialog is not shown until the delete button is tapped. */
   @Test
   fun confirmationDialogIsNotShownUntilDeleteIsTapped() {
     stubGetEvent(Result.success(samplePersonalEvent()))
@@ -791,6 +792,7 @@ class EventDetailsScreenTest {
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
   }
 
+  /** Tapping delete opens the confirmation dialog without deleting or leaving the screen. */
   @Test
   fun tappingDeleteOpensTheConfirmationWithoutDeletingTheEvent() {
     val events = mutableListOf<String>()
@@ -809,6 +811,7 @@ class EventDetailsScreenTest {
     assertTrue(events.isEmpty())
   }
 
+  /** Tapping "Cancel" in the dialog closes it and keeps the event. */
   @Test
   fun cancellingTheConfirmationKeepsTheEvent() {
     val events = mutableListOf<String>()
@@ -828,6 +831,7 @@ class EventDetailsScreenTest {
     assertTrue(events.isEmpty())
   }
 
+  /** Pressing Back on the dialog closes it without deleting the event. */
   @Test
   fun pressingBackOnTheConfirmationDismissesItWithoutDeleting() {
     val events = mutableListOf<String>()
@@ -846,6 +850,7 @@ class EventDetailsScreenTest {
     assertTrue(events.isEmpty())
   }
 
+  /** Tapping "Delete" in the dialog closes it, deletes the event and navigates back. */
   @Test
   fun confirmingTheDialogClosesItAndDeletesTheEvent() {
     val events = mutableListOf<String>()
@@ -863,6 +868,7 @@ class EventDetailsScreenTest {
     assertEquals(listOf("back"), events)
   }
 
+  /** After cancelling, the dialog can be opened again and confirmed to delete the event. */
   @Test
   fun confirmationCanBeReopenedAfterBeingCancelled() {
     val events = mutableListOf<String>()
@@ -884,6 +890,7 @@ class EventDetailsScreenTest {
     assertEquals(listOf("back"), events)
   }
 
+  /** An open confirmation dialog is still open after the instance state is restored. */
   @OptIn(ExperimentalTestApi::class)
   @Test
   fun confirmationStaysOpenAcrossStateRestoration() {
@@ -903,6 +910,7 @@ class EventDetailsScreenTest {
     verifyEventNotDeleted()
   }
 
+  /** A dismissed confirmation dialog stays closed after the instance state is restored. */
   @OptIn(ExperimentalTestApi::class)
   @Test
   fun dismissedConfirmationStaysClosedAcrossStateRestoration() {
