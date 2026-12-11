@@ -8,6 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
@@ -15,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialog
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -24,6 +28,11 @@ import java.time.LocalTime
  * The ViewModel owns form validation and persistence. This screen coordinates loading, successful
  * save/delete acknowledgements and navigation; [EventPlanningScreen] renders the shared form and
  * built-in pickers. Leaving the screen discards the current form state.
+ *
+ * Tapping Delete does not delete the event right away: it opens a [ConfirmDeleteEventDialog] (for
+ * personal events and group sessions alike), and [EventPlanningViewModel.deleteEvent] runs only
+ * once the user confirms. Dismissing the dialog leaves the event and any unsaved form edits
+ * untouched. Whether the dialog is open is kept across configuration changes.
  *
  * @param eventId ID of the event to load for editing.
  * @param modifier Modifier applied to the screen.
@@ -63,6 +72,7 @@ fun EditEventScreen(
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val focusManager = LocalFocusManager.current
+  var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
 
   LaunchedEffect(viewModel, eventId, eventKind) { viewModel.loadEvent(eventId, eventKind) }
 
@@ -117,7 +127,7 @@ fun EditEventScreen(
       onDeleteTask = viewModel::removeTask,
       onSaveClick = viewModel::editEvent,
       onErrorDismiss = viewModel::clearError,
-      onDeleteClick = { viewModel.deleteEvent(eventId) },
+      onDeleteClick = { showDeleteConfirmation = true },
       isEditing = true,
       isLoading = uiState.isLoading,
       modifier = modifier,
@@ -129,6 +139,16 @@ fun EditEventScreen(
   )
 
   SubjectTrackingPromptHost(uiState = uiState, viewModel = viewModel)
+
+  if (showDeleteConfirmation) {
+    ConfirmDeleteEventDialog(
+        onConfirm = {
+          showDeleteConfirmation = false
+          viewModel.deleteEvent(eventId)
+        },
+        onDismiss = { showDeleteConfirmation = false },
+    )
+  }
 }
 
 @Preview
