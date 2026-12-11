@@ -240,6 +240,15 @@
     <string name="settings_reminders_off_title">Turn off reminders</string>
     <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
     <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
+    <!-- Dialogs shown once, after the first save, to offer the session reminders. -->
+    <string name="notification_prompt_offer_title">Get session reminders?</string>
+    <string name="notification_prompt_offer_message">Allow notifications to be reminded before a study session starts, and for its breaks.</string>
+    <string name="notification_prompt_offer_confirm">Continue</string>
+    <string name="notification_prompt_offer_dismiss">Not now</string>
+    <string name="notification_prompt_configure_title">Reminders are on</string>
+    <string name="notification_prompt_configure_message">You can configure their sound and vibration in Android settings.</string>
+    <string name="notification_prompt_configure_confirm">Configure</string>
+    <string name="notification_prompt_configure_dismiss">Close</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->

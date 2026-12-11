@@ -37,4 +37,22 @@ class NotificationPermissionStoreTest {
 
     assertTrue(NotificationPermissionStore(context).hasAsked())
   }
+
+  /** The offer is not made at first; once marked it is kept, even in a new instance. */
+  @Test
+  fun theOfferIsRememberedOnceMarked() {
+    assertFalse(NotificationPermissionStore(context).hasOffered())
+
+    NotificationPermissionStore(context).markOffered()
+
+    assertTrue(NotificationPermissionStore(context).hasOffered())
+  }
+
+  /** Marking the offer does not count as having shown the system dialog. */
+  @Test
+  fun markingTheOfferDoesNotMarkAsked() {
+    NotificationPermissionStore(context).markOffered()
+
+    assertFalse(NotificationPermissionStore(context).hasAsked())
+  }
 }

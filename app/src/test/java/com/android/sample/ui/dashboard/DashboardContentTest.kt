@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -50,6 +52,8 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.labelRes
 import com.android.sample.ui.theme.pluralLabelRes
 import java.time.Duration
@@ -770,6 +774,80 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag("custom_trailing_slot", useUnmergedTree = true)
         .assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that timeline rails draw each session's eventType.color dot and connect subsequent
+   * rows with a top line segment.
+   */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun timelineRailsDrawEventTypeDotColorsAndConnectingLineAcrossSessions() {
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "session-1",
+                startTime = "08:15",
+                endTime = "10:00",
+                subject = "Physics",
+                eventType = EventType.COURSE,
+                location = "CO 020",
+            ),
+            DashboardSession(
+                id = "session-2",
+                startTime = "10:15",
+                endTime = "12:00",
+                subject = "Algorithms",
+                eventType = EventType.EXAM,
+                location = "BC 420",
+            ),
+        )
+    var expectedCourseDot = androidx.compose.ui.graphics.Color.Unspecified
+    var expectedExamDot = androidx.compose.ui.graphics.Color.Unspecified
+    var expectedLineColor = androidx.compose.ui.graphics.Color.Unspecified
+    composeTestRule.setContent {
+      DidYouStudyTheme(darkTheme = false, dynamicColor = false) {
+        expectedCourseDot = EventType.COURSE.color
+        expectedExamDot = EventType.EXAM.color
+        expectedLineColor = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+        Box(Modifier.requiredSize(width = 360.dp, height = 800.dp)) {
+          DashboardDayCard(sessions = sessions)
+        }
+      }
+    }
+
+    val firstRail =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
+            .captureToImage()
+            .toPixelMap()
+    val secondRail =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(1))
+            .captureToImage()
+            .toPixelMap()
+
+    val firstCenterColumn =
+        (0 until firstRail.height).map { y -> firstRail[firstRail.width / 2, y] }
+    val secondCenterColumn =
+        (0 until secondRail.height).map { y -> secondRail[secondRail.width / 2, y] }
+
+    assertTrue(
+        "First rail dot must use EventType.COURSE.color",
+        firstCenterColumn.any { it == expectedCourseDot },
+    )
+    assertTrue(
+        "Second rail dot must use EventType.EXAM.color",
+        secondCenterColumn.any { it == expectedExamDot },
+    )
+    assertFalse(
+        "First row must not draw a connecting line segment above its dot",
+        firstRail[firstRail.width / 2, 0] == expectedLineColor,
+    )
+    assertTrue(
+        "Second row must draw a connecting line segment above its dot",
+        secondRail[secondRail.width / 2, 0] == expectedLineColor,
+    )
   }
 
   @Test

@@ -5,6 +5,7 @@
 // Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1505,4 +1506,46 @@ internal fun DashboardStatsCardSubjectSelectedPreview() {
 @Composable
 private fun DashboardContentWithoutSessionsPreview() {
   DidYouStudyTheme(dynamicColor = false) { DashboardContent(sessions = emptyList()) }
+}
+
+private val yourDayPreviewSessions =
+    listOf(
+        DashboardSession(
+            id = "preview-1",
+            startTime = "08:15",
+            endTime = "10:00",
+            subject = "Advanced Statistical Mechanics and Computational Modelling",
+            eventType = EventType.COURSE,
+            location = "CO 020",
+        ),
+        DashboardSession(
+            id = "preview-2",
+            startTime = "10:15",
+            endTime = "12:00",
+            subject = "Linear Algebra II",
+            eventType = EventType.STUDY_SESSION,
+            location = "BC 420",
+            participantCount = 4,
+            eventKind = EventKind.GROUP_SESSION,
+        ),
+        DashboardSession(
+            id = "preview-3",
+            startTime = "14:00",
+            endTime = "16:00",
+            subject = "Software Engineering",
+            eventType = EventType.LAB,
+            location = null,
+        ),
+    )
+
+/** Previews the "Your day" timeline card in light and dark mode with mixed session types. */
+@Preview(name = "Your day – Light", showBackground = true)
+@Preview(
+    name = "Your day – Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun DashboardDayCardPreview() {
+  DidYouStudyTheme(dynamicColor = false) { DashboardDayCard(sessions = yourDayPreviewSessions) }
 }
