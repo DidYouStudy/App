@@ -15,7 +15,10 @@ import com.android.sample.model.notification.ScheduledNotification
 import com.android.sample.model.notification.SessionNotificationAlarms
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -44,6 +47,18 @@ class SessionNotificationReceiverTest {
   @Before
   fun grantNotificationPermission() {
     shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+  }
+
+  /** Delivers the alarms on time: the receiver's clock reads the start reminder's due time. */
+  @Before
+  fun fixTheClock() {
+    SessionNotificationReceiver.clock = Clock.fixed(startSoon.at, ZoneOffset.UTC)
+  }
+
+  /** Gives the receiver back the system clock. */
+  @After
+  fun resetTheClock() {
+    SessionNotificationReceiver.clock = Clock.systemDefaultZone()
   }
 
   /** Builds the payload showing [notification] for event [eventId]. */
@@ -163,6 +178,17 @@ class SessionNotificationReceiverTest {
     fire(payload(startSoon))
 
     assertNotNull(shown())
+  }
+
+  /** A reminder arriving more than the late limit after its due time is not posted. */
+  @Test
+  fun postsNothingWhenTheReminderArrivesTooLate() {
+    val late = startSoon.at.plus(SessionNotificationPayload.LATE_LIMIT).plusSeconds(1)
+    SessionNotificationReceiver.clock = Clock.fixed(late, ZoneOffset.UTC)
+
+    fire(payload(startSoon))
+
+    assertEquals(0, shadowOf(notificationManager).size())
   }
 
   /** An intent that carries no payload, such as a foreign one, is ignored. */
