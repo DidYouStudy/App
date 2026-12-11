@@ -31,12 +31,6 @@ so they spend less effort tracking progress and deciding what to do next.
 - **Work offline:** Firestore's disk cache keeps plans readable and editable; changes sync when
   the connection returns.
 
-The full product vision (study-state model, camera import) is in the
-[Figma project](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=0-1&t=iAHZkCCt5bS0c0vp-1),
-and the
-[architecture design](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=127-449&t=cvg3umobGP4bajTg-1)
-is in the same file.
-
 ## Stack and architecture
 
 | Area | Technology |
@@ -51,6 +45,21 @@ is in the same file.
 
 ViewModels depend on repository interfaces only; Firebase code stays in `model/`. See
 [AGENTS.md](AGENTS.md) for the full rules.
+
+### Key components
+
+| Package | Role |
+|---|---|
+| `model/auth`, `model/profile`, `model/preferences`, `model/settings` | Sign-in, profile and user preferences |
+| `model/event`, `model/subject`, `model/studylog`, `model/stats` | Personal events, subjects, study logs and statistics |
+| `model/groupsession`, `model/session`, `model/location` | Group sessions, participants and campus locations |
+| `model/notification`, `model/connectivity` | Notification scheduling and offline detection |
+| `ui/<feature>` | One package per screen (`calendar`, `dashboard`, `eventplanning`, `groupsession`, `stats`, `profile`, `settings`, ...) with its ViewModel |
+| `ui/navigation`, `ui/theme`, `ui/sharedComponents` | Navigation graph, design tokens and reusable composables |
+
+Each repository is an interface in `model/<area>/` exposed through a `<Name>RepositoryProvider`,
+so tests can swap in an in-memory fake. Each screen is split into a stateful route and a
+stateless screen. Firestore security rules are in `firestore.rules` and `storage.rules`.
 
 ## Run it locally
 
@@ -77,6 +86,69 @@ Check your work the same way CI does:
 
 `./gradlew ktfmtFormat` fixes formatting. Emulator tests, Firebase emulators, signing and rules
 deployment are covered in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Split-app model
+The app relies on cloud services for authentication, data synchronization, 
+and features that require external processing. Firebase Authentication is 
+used to manage user accounts, while Firebase Firestore stores and synchronizes
+user profiles, tasks, study sessions, and other study-related data.
+Firebase Storage may be used for larger files such as photos or voice recordings.
+Depending on the features implemented, additional cloud APIs may also be used 
+for tasks such as speech-to-text or image processing, as well as an LLM API 
+for more advanced features such as personalized feedback or quiz generation.
+
+## Multi-user support
+Users have individual accounts managed through Firebase Authentication, 
+with their personal study data associated with their account and kept private 
+by default. Users could optionally connect with friends, for example through 
+usernames, invitation links, or QR codes, and choose which study statistics 
+they want to share. The app could also support study groups, where students 
+can set shared goals, compare progress, or organize study sessions together. 
+
+More advanced features could eventually use users' study preferences and 
+availability to suggest suitable group study sessions, while keeping detailed 
+personal performance data private.
+
+## Sensor use
+### GPS:
+For individual studying sessions: app records location of the study session. 
+After the user completes a studying session at one location and gives their 
+feedback, that feedback would be associated with the location, so that the app 
+would generate reports about e.g. at which locations the user was the most 
+productive. The data collected over the individual study sessions are not 
+available to any other user.
+
+For group studying sessions: app allows one user to share their location and 
+claim a group studying session, with specified place, duration and topic. 
+Throughout the duration of the studying session, it can be seen by other 
+users on the app.
+
+### Camera: 
+The user takes photos of questions that were challenging, the app extracts 
+the questions’ content and generates a quiz given the information from the 
+photos. The user can also take a photo of a course schedule, syllabus, 
+grading table or exam announcement. The app extracts information such as 
+exam dates, project deadlines, grading weights, recurring weekly exercises or 
+course events. It then shows the extracted fields for confirmation before adding them to the schedule/task.
+
+## Offline mode
+Without an internet connection, users can still access their study plan and 
+learning history, create and edit tasks, track study sessions, and record 
+feedback such as completion, difficulty, notes, or photos. Basic statistics 
+and previously synchronized information also remain available offline.
+Changes made offline are stored locally and synchronized once connectivity is 
+restored. Features that depend on external services, such as advanced 
+personalized recommendations, interactions with other users, 
+or (if implemented) AI-generated quizzes, require an internet connection, 
+although previously synchronized shared information can still be viewed 
+offline where appropriate.
+
+## Figma
+For the design of the app, we have created a Figma project which includes mockups and tracks the design work. You can access it using this [link](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=0-1&t=iAHZkCCt5bS0c0vp-1).
+
+## Architecture Design
+You can access the architecture design of the app in the same Figma project, or using the following [link](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=127-449&t=cvg3umobGP4bajTg-1).
+
 
 ## Contributing
 
