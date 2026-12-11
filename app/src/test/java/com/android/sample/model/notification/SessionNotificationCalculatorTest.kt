@@ -130,6 +130,19 @@ class SessionNotificationCalculatorTest {
     assertEquals(emptyList<String>(), labels(compute("14:00", "15:00", now = "15:00")))
   }
 
+  /** Notifications past the horizon are left out; one due exactly at its limit is kept. */
+  @Test
+  fun notificationsPastTheHorizonAreOmitted() {
+    assertEquals(
+        listOf("13:50 START_SOON"),
+        labels(compute("14:00", "15:00", now = "13:00", horizonMinutes = 50)),
+    )
+    assertEquals(
+        emptyList<String>(),
+        labels(compute("14:00", "15:00", now = "13:00", horizonMinutes = 49)),
+    )
+  }
+
   /** Zero or negative break preferences mean no breaks and never throw. */
   @Test
   fun invalidPreferencesGiveNoBreaks() {
@@ -144,6 +157,8 @@ class SessionNotificationCalculatorTest {
    * Computes the notifications of an event on 2026-10-28 from [start] to [end] (Zurich time).
    *
    * @param leadMinutes minutes before [start] the start reminder is due; 10, the app's default.
+   * @param horizonMinutes how far ahead notifications are kept; two days, which reaches every event
+   *   from [earlyClock].
    */
   private fun compute(
       start: String,
@@ -152,6 +167,7 @@ class SessionNotificationCalculatorTest {
       length: Int = 10,
       now: String? = null,
       leadMinutes: Long = 10,
+      horizonMinutes: Long = Duration.ofDays(2).toMinutes(),
   ): List<ScheduledNotification> {
     val event =
         PersonalEvent(
@@ -172,6 +188,7 @@ class SessionNotificationCalculatorTest {
         preferences,
         clock,
         Duration.ofMinutes(leadMinutes),
+        Duration.ofMinutes(horizonMinutes),
     )
   }
 
