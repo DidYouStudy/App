@@ -44,6 +44,10 @@ import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.groupsession.GroupSessionParticipant
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheetState
+import com.android.sample.ui.groupsession.GroupSessionParticipantsTestTags
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
@@ -286,8 +290,11 @@ class DashboardScreenTest {
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionTime(0), useUnmergedTree = true)
-        .assertTextEquals("09:00 - 10:30")
+        .onNodeWithTag(DashboardContentTestTags.sessionStartTime(0), useUnmergedTree = true)
+        .assertTextEquals("09:00")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionEndTime(0), useUnmergedTree = true)
+        .assertTextEquals("10:30")
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionLocation(0), useUnmergedTree = true)
         .assertTextEquals("BC 01")
@@ -300,11 +307,81 @@ class DashboardScreenTest {
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(1)).assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionTime(1), useUnmergedTree = true)
-        .assertTextEquals("14:00 - 15:30")
+        .onNodeWithTag(DashboardContentTestTags.sessionStartTime(1), useUnmergedTree = true)
+        .assertTextEquals("14:00")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionEndTime(1), useUnmergedTree = true)
+        .assertTextEquals("15:30")
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionLocation(1), useUnmergedTree = true)
         .assertDoesNotExist()
+  }
+
+  @Test
+  fun clickingParticipantsPillInvokesOnParticipantsClick() {
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "group-1",
+                startTime = "09:00",
+                endTime = "10:30",
+                subject = "Algebra",
+                eventType = EventType.STUDY_SESSION,
+                location = "CO1",
+                isClickable = false,
+                participantCount = 3,
+            )
+        )
+    var clickedSessionId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = sessions, isLoading = false),
+          navigationActions = null,
+          onParticipantsClick = { clickedSessionId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(0))
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals("group-1", clickedSessionId)
+  }
+
+  @Test
+  fun participantsSheetRendersWhenPresentAndDismissesOnClose() {
+    var dismissCount = 0
+    val sheet =
+        GroupSessionParticipantsSheetState(
+            sessionSubject = "Algebra",
+            participantCount = 2,
+            rows =
+                listOf(
+                    GroupSessionParticipant(
+                        userId = "host-1",
+                        username = "Maya",
+                        isHost = true,
+                        isCurrentUser = false,
+                    ),
+                    GroupSessionParticipant(
+                        userId = "member-1",
+                        username = "Alex",
+                        isHost = false,
+                        isCurrentUser = true,
+                    ),
+                ),
+        )
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(participantsSheet = sheet, isLoading = false),
+          navigationActions = null,
+          onDismissParticipants = { dismissCount++ },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.SHEET).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.CLOSE).performClick()
+    assertEquals(1, dismissCount)
   }
 
   @Test
@@ -324,12 +401,45 @@ class DashboardScreenTest {
       DashboardScreen(
           uiState = DashboardUiState(sessions = sessions, isLoading = false),
           navigationActions = null,
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, _ -> clickedId = id },
       )
     }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
     assertEquals("session-1", clickedId)
+  }
+
+  @Test
+  fun defaultGroupSessionClickNavigatesToGroupEventDetails() {
+    val navActions = mock(NavigationActions::class.java)
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "group-99",
+                startTime = "10:15",
+                endTime = "12:00",
+                subject = "Algebra",
+                eventType = EventType.STUDY_SESSION,
+                location = "CO1",
+                isClickable = true,
+                participantCount = 4,
+                eventKind = EventKind.GROUP_SESSION,
+            ),
+        )
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = sessions, isLoading = false),
+          navigationActions = navActions,
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
+    verify(navActions)
+        .navigateTo(
+            org.mockito.kotlin.argThat {
+              route == Screen.EventDetails("group-99", EventKind.GROUP_SESSION).route
+            }
+        )
   }
 
   @Test

@@ -8,12 +8,15 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -47,6 +51,9 @@ import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.labelRes
 import com.android.sample.ui.theme.pluralLabelRes
 import java.time.Duration
@@ -424,15 +431,54 @@ class DashboardContentTest {
             eventType = EventType.STUDY_SESSION,
         )
     var clickedId: String? = null
+    var clickedKind: EventKind? = null
     composeTestRule.setContent {
       DashboardContent(
           sessions = listOf(session),
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, kind ->
+            clickedId = id
+            clickedKind = kind
+          },
       )
     }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
     assertEquals("test-session-123", clickedId)
+    assertEquals(EventKind.PERSONAL, clickedKind)
+  }
+
+  @Test
+  fun clickingGroupSessionItemInvokesOnEventCardClickWithGroupKind() {
+    val session =
+        DashboardSession(
+            id = "group-session-456",
+            startTime = "10:15",
+            endTime = "12:00",
+            subject = "Algebra",
+            eventType = EventType.STUDY_SESSION,
+            location = "CO1",
+            isClickable = true,
+            participantCount = 4,
+            eventKind = EventKind.GROUP_SESSION,
+        )
+    var clickedId: String? = null
+    var clickedKind: EventKind? = null
+    var clickedParticipantsId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = listOf(session),
+          onEventCardClick = { id, kind ->
+            clickedId = id
+            clickedKind = kind
+          },
+          onParticipantsClick = { clickedParticipantsId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
+    assertEquals("group-session-456", clickedId)
+    assertEquals(EventKind.GROUP_SESSION, clickedKind)
+    assertNull(clickedParticipantsId)
   }
 
   @Test
@@ -450,7 +496,7 @@ class DashboardContentTest {
     composeTestRule.setContent {
       DashboardContent(
           sessions = listOf(session),
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, _ -> clickedId = id },
       )
     }
 
@@ -462,7 +508,7 @@ class DashboardContentTest {
   }
 
   @Test
-  fun emptySessionsShowLocalizedEmptyDayWithoutSessionItems() {
+  fun emptySessionsShowLocalizedEmptyDayWithoutSessionItemsOrTimelineRail() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     composeTestRule.setContent { DashboardContent(sessions = emptyList()) }
 
@@ -471,10 +517,13 @@ class DashboardContentTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.dashboard_no_sessions))
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
+        .assertDoesNotExist()
   }
 
   @Test
-  fun sessionItemsShowExactlyTheirTextsInInputAndOnScreenOrder() {
+  fun sessionItemsShowStackedTimesTimelineRailAndTextsInOrder() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val sessions =
         listOf(
@@ -499,16 +548,41 @@ class DashboardContentTest {
       val itemNode = composeTestRule.onNodeWithTag(itemTag, useUnmergedTree = true)
       itemNode.assertIsDisplayed()
 
+      val startNode =
+          composeTestRule
+              .onNodeWithTag(
+                  DashboardContentTestTags.sessionStartTime(index),
+                  useUnmergedTree = true,
+              )
+              .assertIsDisplayed()
+              .assertTextEquals(session.startTime)
+      val endNode =
+          composeTestRule
+              .onNodeWithTag(DashboardContentTestTags.sessionEndTime(index), useUnmergedTree = true)
+              .assertIsDisplayed()
+              .assertTextEquals(session.endTime)
+      assertTrue(
+          "startTime must appear above endTime",
+          startNode.getUnclippedBoundsInRoot().top < endNode.getUnclippedBoundsInRoot().top,
+      )
+      composeTestRule
+          .onNodeWithTag(
+              DashboardContentTestTags.sessionTimelineRail(index),
+              useUnmergedTree = true,
+          )
+          .assertIsDisplayed()
+
       val typeLabel = context.getString(session.eventType.labelRes())
       val subject = requireNotNull(session.subject)
-      listOf(session.timeRange, subject, typeLabel).forEach { text ->
+      listOf(session.startTime, session.endTime, subject, typeLabel).forEach { text ->
         composeTestRule.onNodeWithText(text, useUnmergedTree = true).assertIsDisplayed()
         composeTestRule
             .onAllNodes(hasText(text, substring = false), useUnmergedTree = true)
             .assertCountEquals(1)
       }
       itemNode.assert(
-          hasAnyDescendant(hasText(session.timeRange, substring = false))
+          hasAnyDescendant(hasText(session.startTime, substring = false))
+              .and(hasAnyDescendant(hasText(session.endTime, substring = false)))
               .and(hasAnyDescendant(hasText(subject, substring = false)))
               .and(hasAnyDescendant(hasText(typeLabel, substring = false)))
       )
@@ -534,7 +608,7 @@ class DashboardContentTest {
   }
 
   @Test
-  fun sessionItemWithLocationDisplaysLocationUnderTimes() {
+  fun sessionItemWithLocationDisplaysStackedTimesAndLocationBelowType() {
     val session =
         DashboardSession(
             startTime = "10:00",
@@ -548,23 +622,61 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionTime(0), useUnmergedTree = true)
         .assertIsDisplayed()
-        .assertTextEquals("10:00 - 11:30")
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionLocation(0), useUnmergedTree = true)
+        .onNodeWithTag(DashboardContentTestTags.sessionStartTime(0), useUnmergedTree = true)
         .assertIsDisplayed()
-        .assertTextEquals("CO 020")
+        .assertTextEquals("10:00")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionEndTime(0), useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertTextEquals("11:30")
+    val subjectBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionSubject(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Physics")
+            .getUnclippedBoundsInRoot()
+    val typeBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionType(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val locationBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionLocation(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("CO 020")
+            .getUnclippedBoundsInRoot()
+
+    assertTrue("Event type must appear below subject", typeBounds.top >= subjectBounds.bottom)
+    assertTrue("Location must appear below event type", locationBounds.top >= typeBounds.bottom)
+  }
+
+  @Test
+  fun nullSubjectFallsBackToOtherLabelAndMissingLocationOmitsRow() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        DashboardSession(
+            startTime = "11:00",
+            endTime = "12:00",
+            subject = null,
+            eventType = EventType.LAB,
+            location = "  ",
+        )
+    composeTestRule.setContent { DashboardContent(sessions = listOf(session)) }
+
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionSubject(0), useUnmergedTree = true)
         .assertIsDisplayed()
-        .assertTextEquals("Physics")
+        .assertTextEquals(context.getString(R.string.event_type_other))
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionType(0), useUnmergedTree = true)
-        .assertIsDisplayed()
+        .onNodeWithTag(DashboardContentTestTags.sessionLocation(0), useUnmergedTree = true)
+        .assertDoesNotExist()
   }
 
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
-  fun longSubjectWrapsAndRemainsFullyVisible() {
+  fun longSubjectTruncatesToSingleLineWithEllipsis() {
     val longSubject = "Advanced statistical mechanics and computational modelling workshop"
     composeTestRule.setContent {
       Box(Modifier.requiredSize(width = 360.dp, height = 800.dp)) {
@@ -583,7 +695,7 @@ class DashboardContentTest {
 
     var textLayoutResult: TextLayoutResult? = null
     composeTestRule
-        .onNodeWithText(longSubject, useUnmergedTree = true)
+        .onNodeWithTag(DashboardContentTestTags.sessionSubject(0), useUnmergedTree = true)
         .assertIsDisplayed()
         .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getTextLayoutResult ->
           val results = mutableListOf<TextLayoutResult>()
@@ -592,8 +704,204 @@ class DashboardContentTest {
         }
 
     val layoutResult = checkNotNull(textLayoutResult)
-    assertFalse(layoutResult.hasVisualOverflow)
-    assertTrue(layoutResult.lineCount > 1)
+    assertEquals(1, layoutResult.lineCount)
+    assertTrue(layoutResult.hasVisualOverflow)
+  }
+
+  @Test
+  fun groupSessionShowsClickableParticipantsPillAndPersonalSessionOmitsIt() {
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "group-1",
+                startTime = "10:15",
+                endTime = "12:00",
+                subject = "Algebra",
+                eventType = EventType.STUDY_SESSION,
+                location = "CO1",
+                isClickable = false,
+                participantCount = 4,
+            ),
+            DashboardSession(
+                id = "personal-1",
+                startTime = "14:00",
+                endTime = "15:30",
+                subject = "SwEnt",
+                eventType = EventType.LAB,
+                isClickable = true,
+                participantCount = null,
+            ),
+        )
+    var clickedParticipantsId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = sessions,
+          onParticipantsClick = { clickedParticipantsId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(0))
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals("group-1", clickedParticipantsId)
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(1))
+        .assertDoesNotExist()
+  }
+
+  /** Verifies that DashboardSessionRow renders custom trailing content in its bottom-right slot. */
+  @Test
+  fun sessionRowSupportsTrailingContentSlot() {
+    val session =
+        DashboardSession(
+            id = "personal-1",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "SwEnt",
+            eventType = EventType.LAB,
+            location = "CM5",
+        )
+    composeTestRule.setContent {
+      DashboardSessionRow(
+          session = session,
+          index = 0,
+          trailingContent = {
+            Text(text = "Start now", modifier = Modifier.testTag("custom_trailing_slot"))
+          },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag("custom_trailing_slot", useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that timeline rails draw each session's eventType.color dot and connect subsequent
+   * rows with a top line segment.
+   */
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun timelineRailsDrawEventTypeDotColorsAndConnectingLineAcrossSessions() {
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "session-1",
+                startTime = "08:15",
+                endTime = "10:00",
+                subject = "Physics",
+                eventType = EventType.COURSE,
+                location = "CO 020",
+            ),
+            DashboardSession(
+                id = "session-2",
+                startTime = "10:15",
+                endTime = "12:00",
+                subject = "Algorithms",
+                eventType = EventType.EXAM,
+                location = "BC 420",
+            ),
+        )
+    var expectedCourseDot = androidx.compose.ui.graphics.Color.Unspecified
+    var expectedExamDot = androidx.compose.ui.graphics.Color.Unspecified
+    var expectedLineColor = androidx.compose.ui.graphics.Color.Unspecified
+    composeTestRule.setContent {
+      DidYouStudyTheme(darkTheme = false, dynamicColor = false) {
+        expectedCourseDot = EventType.COURSE.color
+        expectedExamDot = EventType.EXAM.color
+        expectedLineColor = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+        Box(Modifier.requiredSize(width = 360.dp, height = 800.dp)) {
+          DashboardDayCard(sessions = sessions)
+        }
+      }
+    }
+
+    val firstRail =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
+            .captureToImage()
+            .toPixelMap()
+    val secondRail =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(1))
+            .captureToImage()
+            .toPixelMap()
+
+    val firstCenterColumn =
+        (0 until firstRail.height).map { y -> firstRail[firstRail.width / 2, y] }
+    val secondCenterColumn =
+        (0 until secondRail.height).map { y -> secondRail[secondRail.width / 2, y] }
+
+    assertTrue(
+        "First rail dot must use EventType.COURSE.color",
+        firstCenterColumn.any { it == expectedCourseDot },
+    )
+    assertTrue(
+        "Second rail dot must use EventType.EXAM.color",
+        secondCenterColumn.any { it == expectedExamDot },
+    )
+    assertFalse(
+        "First row must not draw a connecting line segment above its dot",
+        firstRail[firstRail.width / 2, 0] == expectedLineColor,
+    )
+    assertTrue(
+        "Second row must draw a connecting line segment above its dot",
+        secondRail[secondRail.width / 2, 0] == expectedLineColor,
+    )
+  }
+
+  @Test
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun largeFontScaleRendersTimelineSessionWithoutOverlap() {
+    val session =
+        DashboardSession(
+            id = "session-1",
+            startTime = "10:15",
+            endTime = "12:00",
+            subject = "Algebra",
+            eventType = EventType.STUDY_SESSION,
+            location = "CO1",
+        )
+    composeTestRule.setContent {
+      val currentDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = currentDensity.density, fontScale = 2.0f)
+      ) {
+        Box(Modifier.requiredSize(width = 360.dp, height = 800.dp)) {
+          DashboardContent(sessions = listOf(session))
+        }
+      }
+    }
+
+    val startBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionStartTime(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val endBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionEndTime(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val railBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val subjectBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.sessionSubject(0), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+    assertTrue("startTime must not overlap endTime", startBounds.bottom <= endBounds.top)
+    assertTrue("Times must stay left of timeline rail", startBounds.right <= railBounds.left)
+    assertTrue(
+        "Card content must stay right of timeline rail",
+        railBounds.right <= subjectBounds.left,
+    )
   }
 
   @Test
@@ -1026,26 +1334,27 @@ class DashboardContentTest {
                     endTime = "15:30",
                     subject = "Algorithms",
                     eventType = EventType.STUDY_SESSION,
-                    isClickable = false,
+                    isClickable = true,
+                    eventKind = EventKind.GROUP_SESSION,
                 ),
             ring = createTestRing(),
             canRecord = false,
             isRecording = false,
         )
 
-    var clickedId: String? = null
+    var clickedEvent: Pair<String, EventKind>? = null
     composeTestRule.setContent {
       DashboardContent(
           sessions = emptyList(),
           currentSessions = listOf(groupSession),
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, kind -> clickedEvent = id to kind },
       )
     }
 
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.currentEventCard(0))
         .assertIsDisplayed()
-        .assertHasNoClickAction()
+        .performClick()
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_BUTTON).assertDoesNotExist()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
@@ -1056,7 +1365,7 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT)
         .assertDoesNotExist()
-    assertNull(clickedId)
+    assertEquals("group-1" to EventKind.GROUP_SESSION, clickedEvent)
   }
 
   /** Rapid double taps on Start/Pause within the cooldown window ignore the second tap. */
@@ -1304,7 +1613,7 @@ class DashboardContentTest {
       DashboardContent(
           sessions = emptyList(),
           currentSessions = listOf(personalSession),
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, _ -> clickedId = id },
       )
     }
 

@@ -41,8 +41,14 @@ object Dimens {
   val actionButtonWidth = 88.dp
   val groupSessionActionProgressSize = 20.dp
   val groupSessionCardElevation = 0.dp
-  val sessionTimeColumnWidth = 72.dp
-  val sessionTimeRangeColumnWidth = 120.dp
+
+  // Dashboard "Your day" timeline dimensions
+  val sessionTimelineTimeMinWidth = 44.dp
+  val sessionTimelineRailWidth = 12.dp
+  val sessionTimelineDotSize = 11.dp
+  val sessionTimelineLineWidth = 2.dp
+  val sessionTimelineDotGap = 2.dp
+  val sessionParticipantsPillHeight = 30.dp
   val fabClearance = 88.dp
   val statsFocusRingSize = 68.dp
   val statsFocusRingStroke = 7.dp
