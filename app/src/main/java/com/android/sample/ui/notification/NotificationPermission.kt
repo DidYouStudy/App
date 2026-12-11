@@ -61,6 +61,15 @@ class NotificationPermission(context: Context) {
   /** Records that the system dialog is being shown, so [canAskSystem] is false from now on. */
   fun markAsked() = store.markAsked()
 
+  /**
+   * Returns whether the app should offer to turn the reminders on after a save: the system dialog
+   * can still be shown ([canAskSystem]) and the offer has not been made before.
+   */
+  fun shouldOffer(): Boolean = canAskSystem() && !store.hasOffered()
+
+  /** Records that the offer was made, so [shouldOffer] is false from now on. */
+  fun markOffered() = store.markOffered()
+
   /** Returns whether this Android version has a notification permission to grant. */
   private fun needsPermission(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 

@@ -24,8 +24,17 @@ class NotificationPermissionStore(context: Context) {
     preferences.edit { putBoolean(KEY_ASKED, true) }
   }
 
+  /** Returns whether the app has already offered to turn the reminders on after a save. */
+  fun hasOffered(): Boolean = preferences.getBoolean(KEY_OFFERED, false)
+
+  /** Records that the app offered to turn the reminders on, whatever the user answered. */
+  fun markOffered() {
+    preferences.edit { putBoolean(KEY_OFFERED, true) }
+  }
+
   private companion object {
     const val PREFS_NAME = "notification_permission"
     const val KEY_ASKED = "asked"
+    const val KEY_OFFERED = "offered"
   }
 }

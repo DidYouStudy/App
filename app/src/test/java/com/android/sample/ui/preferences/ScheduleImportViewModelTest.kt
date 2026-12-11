@@ -3,8 +3,10 @@
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.ImportSummary
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.notification.FakeSessionNotificationScheduler
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
@@ -33,6 +35,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScheduleImportViewModelTest {
@@ -44,6 +49,7 @@ class ScheduleImportViewModelTest {
   // Shared by the importer and the assertions: a second import must see the first one's events.
   private val eventsRepository = InMemoryEventsRepository()
   private val scheduler = FakeSessionNotificationScheduler()
+  private val savedSignal = EventSavedSignal()
 
   private val validIcs =
       """
@@ -176,11 +182,25 @@ class ScheduleImportViewModelTest {
     awaitSettled()
   }
 
+  /**
+   * The factory wires the importer, the signed-in user and the tracked subjects it was given, and
+   * the app-wide save signal that the reminders prompt listens to.
+   */
   @Test
-  fun factory_createsScheduleImportViewModel() {
-    val factory = factoryWith(trackedSubjects)
+  fun factory_createsViewModelWiredToItsDependencies() = runTest {
+    viewModel = factoryWith(trackedSubjects).create(ScheduleImportViewModel::class.java)
 
-    assertTrue(factory.create(ScheduleImportViewModel::class.java) is ScheduleImportViewModel)
+    try {
+      viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+      awaitSettled()
+      assertEquals(ScheduleImportState.Success(1), viewModel.state.value)
+      assertEquals(listOf("Algebra"), decisions().trackedSubjects)
+      assertTrue(EventSavedSignal.shared.pending.value)
+    } finally {
+      // The shared signal outlives this test: leave it as the next test expects it.
+      EventSavedSignal.shared.clear()
+    }
   }
 
   @Test
@@ -365,6 +385,54 @@ class ScheduleImportViewModelTest {
     assertEquals(preferences, call.preferences)
   }
 
+  /** An import that saved events creates the signal that lets the UI offer the reminders. */
+  @Test
+  fun importSchedule_createsTheSavedSignal() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream(validIcs.toByteArray()) }
+
+    awaitSettled()
+    assertTrue(savedSignal.pending.value)
+  }
+
+  /** An import that fails saved nothing, so it creates no signal. */
+  @Test
+  fun importSchedule_failedImport_createsNoSavedSignal() = runTest {
+    viewModel.importSchedule { ByteArrayInputStream("nope".toByteArray()) }
+
+    awaitSettled()
+    assertFalse(savedSignal.pending.value)
+  }
+
+  /**
+   * A successful import that saved no event, as one that only removed stale events, creates no
+   * signal: there is nothing new whose reminders could be offered.
+   */
+  @Test
+  fun importSchedule_successWithoutSavedEvents_createsNoSavedSignal() = runTest {
+    val importer = mock<ScheduleImporter>()
+    whenever(importer.import(any(), any()))
+        .thenReturn(
+            Result.success(
+                ImportSummary(imported = 0, skipped = 0, removedEventIds = listOf("old"))
+            )
+        )
+    val viewModel =
+        ScheduleImportViewModel(
+            importer,
+            auth,
+            trackedSubjects,
+            FakePreferencesRepository(),
+            scheduler,
+            savedSignal,
+        )
+
+    viewModel.importSchedule { ByteArrayInputStream(ByteArray(0)) }
+
+    assertEquals(ScheduleImportState.Success(0), viewModel.state.value)
+    assertEquals(listOf("old"), scheduler.cancelledEventIds)
+    assertFalse(savedSignal.pending.value)
+  }
+
   /** A re-import that drops an event cancels that event's notifications. */
   @Test
   fun importSchedule_cancelsTheNotificationsOfPrunedEvents() = runTest {
@@ -413,6 +481,7 @@ class ScheduleImportViewModelTest {
           subjects,
           preferences,
           scheduler,
+          savedSignal,
       )
 
   private fun factoryWith(subjects: TrackedSubjectRepository) =
