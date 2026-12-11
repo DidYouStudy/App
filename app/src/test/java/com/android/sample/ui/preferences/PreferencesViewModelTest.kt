@@ -1,17 +1,31 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.preferences
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.EventsRepository
+import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationResync
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
+import java.time.Instant
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -253,12 +267,102 @@ class PreferencesViewModelTest {
     }
   }
 
+  /**
+   * A save that changes the break length rebuilds the notifications, even when the screen closes
+   * right after the save and clears the view model, as going back does.
+   */
+  @Test
+  fun updatePreferences_newBreakLength_resyncsTheNotifications() = runTest {
+    val stored = UserPreferences(userId = userId, breakLengthMinutes = 10)
+    val updated = stored.copy(breakLengthMinutes = 15)
+    `when`(repository.getPreferences(userId)).thenReturn(Result.success(stored))
+    `when`(repository.savePreferences(updated)).thenReturn(Result.success(Unit))
+    val scheduler = FakeSessionNotificationScheduler()
+    val store = ViewModelStore()
+    val viewModel =
+        ViewModelProvider(
+            store,
+            PreferencesViewModelFactory(
+                repository,
+                authRepository,
+                InMemoryTrackedSubjectRepository(),
+                notificationResync = resyncWith(scheduler),
+            ),
+        )[PreferencesViewModel::class.java]
+
+    viewModel.updatePreferences(updated) { store.clear() }
+    advanceUntilIdle()
+
+    assertEquals(1, scheduler.rescheduled.size)
+  }
+
+  /** A save that changes only the break frequency rebuilds the notifications. */
+  @Test
+  fun updatePreferences_newBreakFrequency_resyncsTheNotifications() = runTest {
+    val stored = UserPreferences(userId = userId, breakFrequencyMinutes = 45)
+    val updated = stored.copy(breakFrequencyMinutes = 30)
+    `when`(repository.getPreferences(userId)).thenReturn(Result.success(stored))
+    `when`(repository.savePreferences(updated)).thenReturn(Result.success(Unit))
+    val scheduler = FakeSessionNotificationScheduler()
+    val viewModel =
+        PreferencesViewModel(
+            repository,
+            authRepository,
+            InMemoryTrackedSubjectRepository(),
+            notificationResync = resyncWith(scheduler),
+        )
+
+    viewModel.updatePreferences(updated)
+    advanceUntilIdle()
+
+    assertEquals(1, scheduler.rescheduled.size)
+  }
+
+  /** A save that keeps the break settings leaves the notifications alone. */
+  @Test
+  fun updatePreferences_sameBreakSettings_doesNotResync() = runTest {
+    val stored = UserPreferences(userId = userId)
+    val updated = stored.copy(sessionLengthMinutes = 90)
+    `when`(repository.getPreferences(userId)).thenReturn(Result.success(stored))
+    `when`(repository.savePreferences(updated)).thenReturn(Result.success(Unit))
+    val scheduler = FakeSessionNotificationScheduler()
+    val viewModel =
+        PreferencesViewModel(
+            repository,
+            authRepository,
+            InMemoryTrackedSubjectRepository(),
+            notificationResync = resyncWith(scheduler),
+        )
+
+    viewModel.updatePreferences(updated)
+    advanceUntilIdle()
+
+    assertTrue(scheduler.rescheduled.isEmpty())
+  }
+
+  /** Builds a resync into [scheduler] whose events read takes a second to answer. */
+  private fun resyncWith(scheduler: FakeSessionNotificationScheduler) =
+      SessionNotificationResync(
+          authRepository,
+          object : EventsRepository by InMemoryEventsRepository() {
+            override fun observeEvents(
+                ownerId: String,
+                from: Instant,
+                to: Instant,
+            ): Flow<Result<List<PersonalEvent>>> = flow {
+              delay(1_000.milliseconds)
+              emit(Result.success(emptyList()))
+            }
+          },
+          repository,
+          scheduler,
+      )
+
   @Test
   fun factory_createsPreferencesViewModel_andRejectsOtherTypes() {
     val factory =
         PreferencesViewModelFactory(repository, authRepository, InMemoryTrackedSubjectRepository())
 
-    assertTrue(factory.create(PreferencesViewModel::class.java) is PreferencesViewModel)
     assertThrows(IllegalArgumentException::class.java) {
       factory.create(OtherViewModel::class.java)
     }

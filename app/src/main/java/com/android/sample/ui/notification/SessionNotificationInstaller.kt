@@ -29,6 +29,7 @@ object SessionNotificationInstaller {
             appContext,
             AppSettingsRepositoryProvider.getRepository(appContext),
             SessionNotificationReceiver::class.java,
+            SessionNotificationResyncReceiver::class.java,
         )
     )
   }
