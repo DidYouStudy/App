@@ -511,7 +511,7 @@ class DashboardViewModelTest {
 
   @Test
   fun groupSessionMapsParticipantCountAndPersonalEventHasNullCount() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -555,7 +555,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsLoadsProfilesWithHostFirstAndDismissClearsSheet() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -613,7 +613,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsMarksFailedProfileAsUnavailable() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
@@ -653,7 +653,7 @@ class DashboardViewModelTest {
 
   @Test
   fun openParticipantsIgnoresUnknownSessionAndSignOutClearsSheet() = runTest {
-    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice", null)
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
     val startsAt = Instant.parse("2026-10-28T13:00:00Z")
     val endsAt = Instant.parse("2026-10-28T14:00:00Z")
     groupSessionsRepository.saveSession(
