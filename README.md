@@ -92,7 +92,6 @@ The app relies on cloud services for authentication, data synchronization,
 and features that require external processing. Firebase Authentication is 
 used to manage user accounts, while Firebase Firestore stores and synchronizes
 user profiles, tasks, study sessions, and other study-related data.
-Firebase Storage may be used for larger files such as photos or voice recordings.
 Depending on the features implemented, additional cloud APIs may also be used 
 for tasks such as speech-to-text or image processing.
 
