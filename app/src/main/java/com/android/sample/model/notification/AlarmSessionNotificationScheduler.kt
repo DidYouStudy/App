@@ -60,7 +60,7 @@ class AlarmSessionNotificationScheduler(
       // Saved before setting the alarms, so that those set before a failure can still be cancelled.
       alarmCounts.edit { putInt(event.id, notifications.size) }
       notifications.forEachIndexed { position, notification ->
-        alarms.set(SessionNotificationPayload.forEvent(event, notification), position)
+        alarms.schedule(SessionNotificationPayload.forEvent(event, notification), position)
       }
     } catch (exception: Exception) {
       Log.w(TAG, "Could not schedule the notifications of event ${event.id}", exception)

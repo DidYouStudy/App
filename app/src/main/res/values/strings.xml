@@ -74,6 +74,27 @@
     <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
     <string name="dashboard_break_time">Break time!</string>
+    <!-- Subject statistics detail screen -->
+    <!-- %1$s: first day of the week, %2$s: last day of the week (e.g. 26 Oct, 1 Nov) -->
+    <string name="subject_stats_week_range">%1$s – %2$s</string>
+    <!-- %1$s: week range such as "26 Oct – 1 Nov" -->
+    <string name="subject_stats_week_chip_description">Week of %1$s</string>
+    <string name="subject_stats_sessions_title">Sessions &amp; feedback</string>
+    <string name="subject_stats_empty_week">No study sessions this week.</string>
+    <string name="subject_stats_load_error">Could not load the statistics of this subject.</string>
+    <string name="subject_stats_signed_out">Sign in to see your statistics.</string>
+    <string name="subject_stats_retry_button">Retry</string>
+    <!-- %1$s: actual focus time, %2$s: planned focus time (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_focus_of_planned">%1$s of %2$s</string>
+    <!-- %1$d: focus score percentage, %2$s: day of the session, %3$s: actual and planned focus (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_ring_description">%2$s: focus score %1$d%%, %3$s</string>
+    <string name="subject_stats_feedback_label">Feedback</string>
+    <string name="subject_stats_feedback_placeholder">No feedback yet.</string>
+    <string name="subject_stats_overview_title">Weekly overview</string>
+    <!-- %1$s: total focus time of the week (e.g. 2 h 4 min) -->
+    <string name="subject_stats_overview_studied">%1$s studied</string>
+    <!-- %1$s: total planned focus time, %2$s: number of sessions (e.g. 3 sessions) -->
+    <string name="subject_stats_overview_planned">%1$s planned · %2$s</string>
     <string name="dashboard_time_to_focus">Time to focus!</string>
     <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
     <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
@@ -213,6 +234,15 @@
     <string name="settings_reminders_off_title">Turn off reminders</string>
     <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
     <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
+    <!-- Dialogs shown once, after the first save, to offer the session reminders. -->
+    <string name="notification_prompt_offer_title">Get session reminders?</string>
+    <string name="notification_prompt_offer_message">Allow notifications to be reminded before a study session starts, and for its breaks.</string>
+    <string name="notification_prompt_offer_confirm">Continue</string>
+    <string name="notification_prompt_offer_dismiss">Not now</string>
+    <string name="notification_prompt_configure_title">Reminders are on</string>
+    <string name="notification_prompt_configure_message">You can configure their sound and vibration in Android settings.</string>
+    <string name="notification_prompt_configure_confirm">Configure</string>
+    <string name="notification_prompt_configure_dismiss">Close</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->

@@ -55,12 +55,15 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.eventKindArgument
+import com.android.sample.ui.notification.NotificationFirstSavePromptHost
+import com.android.sample.ui.notification.rememberNotificationFirstSavePrompt
 import com.android.sample.ui.preferences.PreferencesScreen
 import com.android.sample.ui.preferences.rememberScheduleImportLauncher
 import com.android.sample.ui.profile.LocalProfileButtonState
 import com.android.sample.ui.profile.profileButtonViewModel
 import com.android.sample.ui.sessioncomment.SessionCommentScreen
 import com.android.sample.ui.settings.SettingsScreen
+import com.android.sample.ui.stats.SubjectStatsDetailScreen
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.isDark
 
@@ -146,8 +149,12 @@ fun DidYouStudyApp(
     previousRoute = currentRoute
   }
 
+  // The offer of the session reminders after a save is shown over any screen, so it lives here.
+  val reminderPrompt = rememberNotificationFirstSavePrompt()
+
   val profileButtonState by profileButtonViewModel.uiState.collectAsStateWithLifecycle()
   CompositionLocalProvider(LocalProfileButtonState provides profileButtonState) {
+    NotificationFirstSavePromptHost(reminderPrompt)
     NavHost(
         navController = navController,
         startDestination = start.name,
@@ -230,8 +237,27 @@ fun DidYouStudyApp(
                   )
                 }
               },
+              onMoreStatsClick = { subject ->
+                navController.runIfCurrentEntry(entry) {
+                  navigationActions.navigateIfAllowed(
+                      Screen.SubjectStatsDetail(subject),
+                      applicationViewModel::canNavigateTo,
+                  )
+                }
+              },
           )
         }
+      }
+
+      composable(
+          Screen.SubjectStatsDetail.ROUTE,
+          arguments = listOf(navArgument(Screen.SUBJECT_ARGUMENT) { type = NavType.StringType }),
+      ) { entry ->
+        val subject = entry.arguments?.getString(Screen.SUBJECT_ARGUMENT) ?: return@composable
+        SubjectStatsDetailScreen(
+            subject = subject,
+            onBackClick = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+        )
       }
 
       navigation(
