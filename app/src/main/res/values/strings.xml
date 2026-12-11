@@ -346,6 +346,11 @@
     <string name="event_details_comment_edit">Edit comment</string>
     <string name="event_details_comment_error">Couldn\'t load your comment</string>
 
+    <!-- Confirm delete event dialog, shared by the Event details and Edit event screens -->
+    <string name="confirm_delete_event_dialog_title">Are you sure you want to delete this event?</string>
+    <string name="confirm_delete_event_dialog_cancel">Cancel</string>
+    <string name="confirm_delete_event_dialog_confirm">Delete</string>
+
     <!-- Session comment screen -->
     <string name="session_comment_title">Session comment</string>
     <string name="session_comment_back_description">Back</string>

@@ -39,7 +39,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -50,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
 import com.android.sample.model.event.EventType
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialog
 import com.android.sample.ui.sharedComponents.EventTypeBadge
 import com.android.sample.ui.sharedComponents.IconTextRow
 import com.android.sample.ui.sharedComponents.ParticipantRow
@@ -99,6 +103,10 @@ object EventDetailsScreenTestTags {
 /**
  * Event details screen: loads [eventId], shows it, and lets the user toggle tasks, edit or delete.
  *
+ * Tapping the delete button does not delete the event right away: it opens a
+ * [ConfirmDeleteEventDialog], and [EventDetailsViewModel.deleteEvent] runs only once the user
+ * confirms. Whether the dialog is open is kept across configuration changes.
+ *
  * @param eventId ID of the event to display.
  * @param kind Kind of event to load.
  * @param onNavigateBack invoked on back press and after a successful delete.
@@ -119,6 +127,8 @@ fun EventDetailsScreen(
   val isOffline = rememberIsOffline()
   val snackbarHostState = remember { SnackbarHostState() }
   val errorMessage = uiState.error?.let { stringResource(it.stringResource) }
+  // Keyed on the event so that an open confirmation cannot carry over to a different event.
+  var showDeleteConfirmation by rememberSaveable(eventId) { mutableStateOf(false) }
 
   LaunchedEffect(eventId, kind) { viewModel.loadEvent(eventId, kind) }
 
@@ -156,7 +166,7 @@ fun EventDetailsScreen(
         val state = viewModel.uiState.value
         if (!state.isBusy) state.event?.let { event -> onEdit(event.id, event.kind()) }
       },
-      onDelete = viewModel::deleteEvent,
+      onDelete = { showDeleteConfirmation = true },
       isOffline = isOffline,
       comment = uiState.comment,
       onEditComment = {
@@ -164,6 +174,16 @@ fun EventDetailsScreen(
         if (!state.isBusy) state.event?.let { onEditComment(it.id) }
       },
   )
+
+  if (showDeleteConfirmation) {
+    ConfirmDeleteEventDialog(
+        onConfirm = {
+          showDeleteConfirmation = false
+          viewModel.deleteEvent()
+        },
+        onDismiss = { showDeleteConfirmation = false },
+    )
+  }
 }
 
 /**
