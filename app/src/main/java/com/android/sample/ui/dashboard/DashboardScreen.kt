@@ -112,6 +112,7 @@ fun DashboardScreen(
       onStartTracking = viewModel::startRecording,
       onPauseTracking = viewModel::pauseRecording,
       onEndEvent = viewModel::endEvent,
+      onStartEventNow = viewModel::startEventNow,
       onToggleTask = viewModel::toggleTask,
       onActionErrorShown = viewModel::clearActionError,
       onParticipantsClick = viewModel::openParticipants,
@@ -156,6 +157,7 @@ fun DashboardScreen(
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
+    onStartEventNow: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
     onActionErrorShown: () -> Unit = {},
     onParticipantsClick: (String) -> Unit = {},
@@ -165,6 +167,7 @@ fun DashboardScreen(
     onMoreStatsClick: ((String) -> Unit)? = null,
 ) {
   var pendingEndEventId by remember { mutableStateOf<String?>(null) }
+  var pendingStartNowEventId by remember { mutableStateOf<String?>(null) }
   val actionErrorMessage = uiState.actionError?.let { stringResource(it.toMessageRes()) }
 
   LaunchedEffect(uiState.actionError, actionErrorMessage) {
@@ -259,6 +262,7 @@ fun DashboardScreen(
                 onStartTracking = onStartTracking,
                 onPauseTracking = onPauseTracking,
                 onEndEvent = { eventId -> pendingEndEventId = eventId },
+                onStartEventNow = { eventId -> pendingStartNowEventId = eventId },
                 onToggleTask = onToggleTask,
             )
           }
@@ -297,6 +301,42 @@ fun DashboardScreen(
         modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_DIALOG),
     )
   }
+
+  pendingStartNowEventId?.let { eventId ->
+    AlertDialog(
+        onDismissRequest = { pendingStartNowEventId = null },
+        title = { Text(text = stringResource(R.string.dashboard_start_now_dialog_title)) },
+        text = {
+          Text(
+              text =
+                  stringResource(
+                      R.string.dashboard_start_now_dialog_message,
+                      stringResource(R.string.dashboard_current_event),
+                  )
+          )
+        },
+        confirmButton = {
+          TextButton(
+              onClick = {
+                onStartEventNow(eventId)
+                pendingStartNowEventId = null
+              },
+              modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM),
+          ) {
+            Text(text = stringResource(R.string.confirm))
+          }
+        },
+        dismissButton = {
+          TextButton(
+              onClick = { pendingStartNowEventId = null },
+              modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL),
+          ) {
+            Text(text = stringResource(R.string.cancel))
+          }
+        },
+        modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG),
+    )
+  }
 }
 
 /** Maps a [DashboardActionError] to its localized user-facing string resource. */
@@ -307,6 +347,7 @@ private fun DashboardActionError.toMessageRes(): Int =
       DashboardActionError.PAUSE_RECORDING_FAILED -> R.string.dashboard_error_pause_recording
       DashboardActionError.END_EVENT_FAILED -> R.string.dashboard_error_end_event
       DashboardActionError.SAVE_TASKS_FAILED -> R.string.dashboard_error_save_tasks
+      DashboardActionError.START_EVENT_NOW_FAILED -> R.string.dashboard_error_start_event_now
     }
 
 /** Previews the dashboard screen with sessions, weekly statistics and a tracked subject. */
