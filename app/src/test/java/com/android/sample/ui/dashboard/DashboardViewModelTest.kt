@@ -15,7 +15,10 @@ import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.notification.NoOpSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationScheduler
 import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.profile.FakeProfileRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
@@ -105,6 +108,7 @@ class DashboardViewModelTest {
       studyLogRepo: StudyLogRepository? = null,
       eventsRepo: EventsRepository? = null,
       profileRepo: ProfileRepository? = FakeProfileRepository(),
+      scheduler: SessionNotificationScheduler? = null,
   ): DashboardViewModel =
       DashboardViewModel(
           authRepository = authRepository,
@@ -116,6 +120,7 @@ class DashboardViewModelTest {
           studyLogRepository = studyLogRepo,
           eventsRepository = eventsRepo,
           profileRepository = profileRepo,
+          notificationScheduler = scheduler,
       )
 
   @Test
@@ -897,6 +902,61 @@ class DashboardViewModelTest {
     assertEquals(listOf("evt_shift"), viewModel.uiState.value.currentSessions.map { it.session.id })
     assertNull(viewModel.uiState.value.actionError)
     verify(mockStudyLogRepo, never()).startInterval(any(), any(), any())
+  }
+
+  @Test
+  fun startEventNowReschedulesNotificationsOnlyOnSuccess() = runTest {
+    authRepository.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    val now = clock.instant()
+    val event =
+        PersonalEvent(
+            id = "evt_notif",
+            ownerId = "alice",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algorithms",
+                    startsAt = now.plus(Duration.ofHours(2)),
+                    endsAt = now.plus(Duration.ofHours(3)),
+                ),
+            createdAt = now,
+        )
+    eventsRepository.saveEvent(event)
+
+    val scheduled = mutableListOf<Pair<PersonalEvent, UserPreferences>>()
+    val fakeScheduler =
+        object : SessionNotificationScheduler by NoOpSessionNotificationScheduler {
+          override fun scheduleForEvent(event: PersonalEvent, preferences: UserPreferences) {
+            scheduled.add(event to preferences)
+          }
+        }
+
+    var shouldFail = true
+    val controllableEventsRepo =
+        object : EventsRepository by eventsRepository {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> =
+              if (shouldFail) Result.failure(RuntimeException("offline"))
+              else eventsRepository.saveEvent(event)
+        }
+
+    val viewModel =
+        createViewModel(
+            eventsRepo = controllableEventsRepo,
+            scheduler = fakeScheduler,
+        )
+
+    viewModel.startEventNow("evt_notif")
+    assertTrue("Failed save must not reschedule notifications", scheduled.isEmpty())
+
+    shouldFail = false
+    viewModel.startEventNow("evt_notif")
+
+    assertEquals(1, scheduled.size)
+    val (rescheduledEvent, prefs) = scheduled.single()
+    assertEquals("evt_notif", rescheduledEvent.id)
+    assertEquals(now, rescheduledEvent.details.startsAt)
+    assertEquals(now.plus(Duration.ofHours(1)), rescheduledEvent.details.endsAt)
+    assertEquals("alice", prefs.userId)
   }
 
   @Test

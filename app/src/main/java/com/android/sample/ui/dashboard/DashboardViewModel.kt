@@ -196,8 +196,8 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
- * @property notificationScheduler cancels an ended event's notifications; null uses the one of
- *   [SessionNotificationSchedulerProvider] at each call.
+ * @property notificationScheduler reschedules or cancels a personal event's notifications when it
+ *   is started early or ended; null uses [SessionNotificationSchedulerProvider] at each call.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -368,7 +368,10 @@ class DashboardViewModel(
     viewModelScope.launch {
       try {
         val result = eventsRepository.saveEvent(updatedEvent)
-        if (result.isFailure) {
+        if (result.isSuccess) {
+          (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler())
+              .scheduleForEvent(updatedEvent, latestPreferences)
+        } else {
           _uiState.update { it.copy(actionError = DashboardActionError.START_EVENT_NOW_FAILED) }
         }
       } finally {
