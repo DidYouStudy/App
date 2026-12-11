@@ -38,7 +38,8 @@ data class ScheduledNotification(
  */
 object SessionNotificationCalculator {
   /**
-   * Returns the notifications of [event] due after the time of [clock], earliest first.
+   * Returns the notifications of [event] due after the time of [clock] and at most [horizon] later,
+   * earliest first.
    *
    * A break reaching the event's end has no [NotificationKind.BREAK_END], as
    * [NotificationKind.SESSION_END] is due then. A break frequency or length of zero or less means
@@ -46,12 +47,15 @@ object SessionNotificationCalculator {
    *
    * @param startLead how long before the start [NotificationKind.START_SOON] is due; a negative
    *   value counts as zero.
+   * @param horizon how far ahead of the time of [clock] notifications are kept; one due exactly at
+   *   the limit is kept.
    */
   fun compute(
       event: PersonalEvent,
       preferences: UserPreferences,
       clock: Clock,
       startLead: Duration,
+      horizon: Duration,
   ): List<ScheduledNotification> {
     val start = event.details.startsAt
     val end = event.details.endsAt
@@ -62,7 +66,8 @@ object SessionNotificationCalculator {
       add(ScheduledNotification(NotificationKind.SESSION_END, end))
     }
     val now = clock.instant()
-    return all.filter { it.at.isAfter(now) }
+    val limit = now.plus(horizon)
+    return all.filter { it.at.isAfter(now) && !it.at.isAfter(limit) }
   }
 
   /** Lists the break start and end notifications of a session, in time order. */

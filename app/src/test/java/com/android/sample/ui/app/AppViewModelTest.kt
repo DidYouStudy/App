@@ -4,11 +4,17 @@
 package com.android.sample.ui.app
 
 import com.android.sample.model.auth.UserAccount
+import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationResync
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.settings.InMemoryAppSettingsRepository
+import com.android.sample.model.settings.ThemeMode
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.navigation.Screen
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -241,7 +247,7 @@ class AppViewModelTest {
     val destinations = mutableListOf<Screen>()
 
     viewModel.onSignedIn(destinations::add)
-    advanceTimeBy(10_001)
+    advanceTimeBy(10_001.milliseconds)
     runCurrent()
 
     assertEquals(
@@ -329,6 +335,61 @@ class AppViewModelTest {
     assertEquals(AppUiState.LogOut, viewModel.uiState.value)
     assertEquals(false, viewModel.canNavigateTo(Screen.Preferences))
     assertEquals(true, viewModel.canNavigateTo(Screen.Auth))
+  }
+
+  /** The notifications are rebuilt for the user signed in at start, and cleared at sign-out. */
+  @Test
+  fun resyncsTheNotificationsAtSignInAndClearsThemAtSignOut() = runTest {
+    val user = UserAccount("user-1", null, null, null)
+    authRepository.currentUser.value = user
+    `when`(preferencesRepository.getPreferences(user.uid))
+        .thenReturn(Result.success(UserPreferences(userId = user.uid)))
+    val scheduler = FakeSessionNotificationScheduler()
+    val resync =
+        SessionNotificationResync(
+            authRepository,
+            InMemoryEventsRepository(),
+            preferencesRepository,
+            scheduler,
+        )
+    AppViewModel(authRepository, preferencesRepository, onboardingStore, resync)
+
+    assertEquals(1, scheduler.rescheduled.size)
+    assertEquals(0, scheduler.cancelAllCount)
+
+    authRepository.currentUser.value = null
+
+    assertEquals(1, scheduler.rescheduled.size)
+    assertEquals(1, scheduler.cancelAllCount)
+  }
+
+  /** A change of the reminder lead time rebuilds the notifications; other settings do not. */
+  @Test
+  fun resyncsTheNotificationsWhenTheReminderLeadTimeChanges() = runTest {
+    val user = UserAccount("user-1", null, null, null)
+    authRepository.currentUser.value = user
+    `when`(preferencesRepository.getPreferences(user.uid))
+        .thenReturn(Result.success(UserPreferences(userId = user.uid)))
+    val scheduler = FakeSessionNotificationScheduler()
+    val resync =
+        SessionNotificationResync(
+            authRepository,
+            InMemoryEventsRepository(),
+            preferencesRepository,
+            scheduler,
+        )
+    val settings = InMemoryAppSettingsRepository()
+    AppViewModel(authRepository, preferencesRepository, onboardingStore, resync, settings)
+
+    assertEquals(1, scheduler.rescheduled.size)
+
+    settings.setThemeMode(ThemeMode.DARK)
+
+    assertEquals(1, scheduler.rescheduled.size)
+
+    settings.setReminderLeadMinutes(30)
+
+    assertEquals(2, scheduler.rescheduled.size)
   }
 
   /** Builds a view model for a signed-in user who already has saved preferences. */
