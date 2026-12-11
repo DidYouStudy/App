@@ -31,7 +31,7 @@ so they spend less effort tracking progress and deciding what to do next.
 - **Work offline:** Firestore's disk cache keeps plans readable and editable; changes sync when
   the connection returns.
 
-The full product vision (study-state model, AI quizzes, camera import) is in the
+The full product vision (study-state model, camera import) is in the
 [Figma project](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=0-1&t=iAHZkCCt5bS0c0vp-1),
 and the
 [architecture design](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=127-449&t=cvg3umobGP4bajTg-1)
