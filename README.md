@@ -88,50 +88,25 @@ Check your work the same way CI does:
 deployment are covered in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Split-app model
-The app relies on cloud services for authentication, data synchronization, 
-and features that require external processing. Firebase Authentication is 
-used to manage user accounts, while Firebase Firestore stores and synchronizes
-user profiles, tasks, study sessions, and other study-related data.
-Depending on the features implemented, additional cloud APIs may also be used 
-for tasks such as speech-to-text or image processing.
+The app relies on Firebase for the parts that need a server: Authentication for accounts,
+Cloud Firestore for profiles, events, study logs and group sessions, and Cloud Storage for profile
+pictures. Google Maps displays campus locations and group sessions.
 
 ## Multi-user support
-Users have individual accounts managed through Firebase Authentication, 
-with their personal study data associated with their account and kept private 
-by default. Users could optionally connect with friends, for example through 
-usernames, invitation links, or QR codes, and choose which study statistics 
-they want to share. The app could also support study groups, where students 
-can set shared goals, compare progress, or organize study sessions together. 
-
-More advanced features could eventually use users' study preferences and 
-availability to suggest suitable group study sessions, while keeping detailed 
-personal performance data private.
+Each user has an account (Google sign-in), and their personal study data is private by default,
+enforced by `firestore.rules`. Students can create group study sessions at a campus location, and
+other users can join them, up to 30 members per session.
 
 ## Sensor use
-### GPS:
-For individual studying sessions: app records location of the study session. 
-After the user completes a studying session at one location and gives their 
-feedback, that feedback would be associated with the location, so that the app 
-would generate reports about e.g. at which locations the user was the most 
-productive. The data collected over the individual study sessions are not 
-available to any other user.
-
-For group studying sessions: app allows one user to share their location and 
-claim a group studying session, with specified place, duration and topic. 
-Throughout the duration of the studying session, it can be seen by other 
-users on the app.
+- **GPS:** with the user's permission, the map shows their position and the distance to group
+  sessions, and can filter sessions by radius.
+- **Microphone:** speech dictation fills in the comment of a study session (Android's speech
+  recognizer).
 
 ## Offline mode
-Without an internet connection, users can still access their study plan and 
-learning history, create and edit tasks, track study sessions, and record 
-feedback such as completion, difficulty or notes. Basic statistics 
-and previously synchronized information also remain available offline.
-Changes made offline are stored locally and synchronized once connectivity is 
-restored. Features that depend on external services, such as advanced 
-personalized recommendations and interactions with other users, 
-require an internet connection, 
-although previously synchronized shared information can still be viewed 
-offline where appropriate.
+Without a connection, users can still read and edit their plan, track study sessions and see their
+statistics from the local cache. An offline banner is shown, and changes synchronize when the
+connection returns. Details are in [CONTRIBUTING.md](CONTRIBUTING.md#offline-behavior).
 
 ## Figma
 For the design of the app, we have created a Figma project which includes mockups and tracks the design work. You can access it using this [link](https://www.figma.com/design/6Gggv7H9nuavBmqqvplxkD/DidYouStudy-?node-id=0-1&t=iAHZkCCt5bS0c0vp-1).
