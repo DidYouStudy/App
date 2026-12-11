@@ -688,7 +688,7 @@ internal fun DashboardDayCard(
                   CompactParticipantsPill(
                       participantCount = count,
                       onClick = { onParticipantsClick(session.id) },
-                      height = Dimens.cornerPill,
+                      height = Dimens.sessionParticipantsPillHeight,
                       modifier =
                           Modifier.testTag(DashboardContentTestTags.sessionParticipantsPill(index)),
                   )
