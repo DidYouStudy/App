@@ -47,7 +47,7 @@ import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.groupsession.GroupSessionParticipant
-import com.android.sample.ui.groupsession.GroupSessionParticipantsSheet
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheetState
 import com.android.sample.ui.groupsession.GroupSessionParticipantsTestTags
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -354,7 +354,7 @@ class DashboardScreenTest {
   fun participantsSheetRendersWhenPresentAndDismissesOnClose() {
     var dismissCount = 0
     val sheet =
-        GroupSessionParticipantsSheet(
+        GroupSessionParticipantsSheetState(
             sessionSubject = "Algebra",
             participantCount = 2,
             rows =
@@ -372,7 +372,6 @@ class DashboardScreenTest {
                         isCurrentUser = true,
                     ),
                 ),
-            isLoading = false,
         )
     composeTestRule.setContent {
       DashboardScreen(
@@ -862,11 +861,99 @@ class DashboardScreenTest {
     }
   }
 
-  private class FakePreferencesRepository : PreferencesRepository {
-    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
-        Result.success(null)
+  /**
+   * Re-entering DashboardScreen with the same ViewModel (e.g. after returning from Preferences)
+   * refreshes preferences and updates tracking controls and untracked helper text.
+   */
+  @Test
+  fun reenteringDashboardRefreshesTrackedEventTypes() {
+    val now = Instant.parse("2026-10-28T13:30:00Z")
+    val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "Alice", "alice@example.com", null)
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val studyLogRepo = InMemoryStudyLogRepository()
+    val prefsRepo =
+        FakePreferencesRepository(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.OTHER),
+            )
+        )
+    runBlocking {
+      trackedRepo.saveDecisions("alice", mapOf("Computer security" to true))
+      eventsRepo.saveEvent(
+          PersonalEvent(
+              id = "other-1",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = EventType.OTHER,
+                      subject = "Computer security",
+                      startsAt = Instant.parse("2026-10-28T13:00:00Z"),
+                      endsAt = Instant.parse("2026-10-28T14:00:00Z"),
+                  ),
+              createdAt = now,
+          )
+      )
+    }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule = GetUserScheduleUseCase(eventsRepo, groupRepo, clock),
+            preferencesRepository = prefsRepo,
+            clock = clock,
+            trackedSubjectRepository = trackedRepo,
+            studyLogRepository = studyLogRepo,
+            eventsRepository = eventsRepo,
+        )
 
-    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
-        Result.success(Unit)
+    var showDashboard by mutableStateOf(true)
+    composeTestRule.setContent {
+      if (showDashboard) {
+        DashboardScreen(navigationActions = null, viewModel = viewModel)
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertDoesNotExist()
+
+    // Simulate navigating away to Preferences, untracking OTHER, and returning to Dashboard.
+    showDashboard = false
+    composeTestRule.waitForIdle()
+    prefsRepo.stored =
+        UserPreferences(
+            userId = "alice",
+            trackedEventTypes = listOf(EventType.STUDY_SESSION),
+        )
+    showDashboard = true
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  private class FakePreferencesRepository(var stored: UserPreferences? = null) :
+      PreferencesRepository {
+    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+        Result.success(stored)
+
+    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> {
+      stored = preferences
+      return Result.success(Unit)
+    }
   }
 }

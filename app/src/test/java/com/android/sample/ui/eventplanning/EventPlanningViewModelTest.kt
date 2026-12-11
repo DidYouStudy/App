@@ -869,6 +869,123 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     verify(eventsRepository, never()).saveEvent(any())
   }
 
+  /**
+   * An event starting at the current hour and minute is allowed even when the clock is partway
+   * through that minute (sub-minute seconds/nanos), since the time picker has minute precision.
+   */
+  @Test
+  fun addEvent_startAtCurrentMinuteWithNonZeroSeconds_savesEvent() = runTest {
+    val midMinuteClock = Clock.fixed(Instant.parse("2026-10-27T06:15:42.500Z"), zone)
+    val viewModel = createViewModel(clk = midMinuteClock)
+    viewModel.fillValidForm(
+        date = date,
+        start = LocalTime.of(7, 15), // 06:15 UTC in Europe/Berlin (UTC+1)
+        end = LocalTime.of(8, 15),
+    )
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.error)
+    assertTrue(state.isEventAdded)
+    val saved = savedEvents().single()
+    assertEquals(Instant.parse("2026-10-27T06:15:00Z"), saved.details.startsAt)
+    assertEquals(Instant.parse("2026-10-27T07:15:00Z"), saved.details.endsAt)
+  }
+
+  /** An event starting at the exact current minute boundary is allowed and saved. */
+  @Test
+  fun addEvent_startAtExactCurrentMinute_savesEvent() = runTest {
+    val viewModel = createViewModel()
+    viewModel.fillValidForm(
+        date = date,
+        start = LocalTime.of(7, 0), // 06:00 UTC in Europe/Berlin (UTC+1)
+        end = LocalTime.of(8, 0),
+    )
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.error)
+    assertTrue(state.isEventAdded)
+    val saved = savedEvents().single()
+    assertEquals(Instant.parse("2026-10-27T06:00:00Z"), saved.details.startsAt)
+    assertEquals(Instant.parse("2026-10-27T07:00:00Z"), saved.details.endsAt)
+  }
+
+  /**
+   * An event starting one minute before the current minute is allowed by the grace window so a
+   * minute rollover while filling in the form does not reject the save.
+   */
+  @Test
+  fun addEvent_startOneMinuteBeforeCurrentMinute_savesEvent() = runTest {
+    val midMinuteClock = Clock.fixed(Instant.parse("2026-10-27T06:15:42.500Z"), zone)
+    val viewModel = createViewModel(clk = midMinuteClock)
+    viewModel.fillValidForm(
+        date = date,
+        start = LocalTime.of(7, 14), // 06:14 UTC in Europe/Berlin (UTC+1)
+        end = LocalTime.of(8, 14),
+    )
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.error)
+    assertTrue(state.isEventAdded)
+    val saved = savedEvents().single()
+    assertEquals(Instant.parse("2026-10-27T06:14:00Z"), saved.details.startsAt)
+    assertEquals(Instant.parse("2026-10-27T07:14:00Z"), saved.details.endsAt)
+  }
+
+  /** An event starting at the exact boundary of [PAST_START_GRACE] is allowed and saved. */
+  @Test
+  fun addEvent_startAtGraceBoundary_savesEvent() = runTest {
+    val midMinuteClock = Clock.fixed(Instant.parse("2026-10-27T06:15:42.500Z"), zone)
+    val graceMinutes = PAST_START_GRACE.toMinutes()
+    val startAtBoundary = LocalTime.of(7, 15).minusMinutes(graceMinutes)
+    val viewModel = createViewModel(clk = midMinuteClock)
+    viewModel.fillValidForm(
+        date = date,
+        start = startAtBoundary,
+        end = startAtBoundary.plusHours(1),
+    )
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertNull(state.error)
+    assertTrue(state.isEventAdded)
+    val saved = savedEvents().single()
+    assertEquals(
+        Instant.parse("2026-10-27T06:15:00Z").minus(PAST_START_GRACE),
+        saved.details.startsAt,
+    )
+  }
+
+  /**
+   * An event starting earlier than [PAST_START_GRACE] before the current minute is rejected as
+   * being in the past.
+   */
+  @Test
+  fun addEvent_startBeforeGraceWindow_reportsErrorAndDoesNotSave() = runTest {
+    val midMinuteClock = Clock.fixed(Instant.parse("2026-10-27T06:15:42.500Z"), zone)
+    val graceMinutes = PAST_START_GRACE.toMinutes()
+    val startBeforeGrace = LocalTime.of(7, 15).minusMinutes(graceMinutes + 1)
+    val viewModel = createViewModel(clk = midMinuteClock)
+    viewModel.fillValidForm(
+        date = date,
+        start = startBeforeGrace,
+        end = startBeforeGrace.plusHours(1),
+    )
+
+    viewModel.addEvent()
+
+    val state = viewModel.uiState.value
+    assertEquals(EventPlanningError.EVENT_IN_PAST, state.error)
+    assertFalse(state.isEventAdded)
+    verify(eventsRepository, never()).saveEvent(any())
+  }
+
   /** Daylight-saving changes cannot turn an event into a duration longer than 24 hours. */
   @Test
   fun addEvent_durationOver24Hours_reportsErrorAndDoesNotSave() = runTest {

@@ -10,14 +10,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,6 +48,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.TimeOfDay
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.SecondaryMediumTopAppBar
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
@@ -86,7 +95,7 @@ fun PreferencesScreen(
             onBackClick = onBack,
         )
       },
-      modifier = modifier.fillMaxSize(),
+      modifier = modifier.fillMaxSize().imePadding(),
       content = { pd ->
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
@@ -163,6 +172,7 @@ fun PreferencesScreen(
                 subjects = subjects,
                 onSubjectAdd = viewModel::addSubject,
                 onSubjectToggle = viewModel::toggleSubject,
+                onSubjectPriorityChange = viewModel::setSubjectPriority,
                 subjectsSaveFailed = subjectsSaveFailed,
                 onTrackedEventTypeToggle = { eventType ->
                   draft =
@@ -214,9 +224,12 @@ fun PreferencesScreen(
  * @param subjects Subjects of the "Choose subjects to track" section, sorted.
  * @param onSubjectAdd Called with a typed subject name; returns true if it was accepted.
  * @param onSubjectToggle Called with a subject's spelling when its checkbox is tapped.
- * @param subjectsSaveFailed Whether saving the subjects failed.
+ * @param onSubjectPriorityChange Called with a tracked subject's spelling and the priority button
+ *   (1 to 5) the student tapped.
+ * @param subjectsSaveFailed Whether saving the subjects or their priorities failed.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
- *   selection cannot be saved).
+ *   selection cannot be saved). The pinned Save area is opaque and absorbs touches in both states,
+ *   so scrolled content never shows through it nor receives taps meant for it.
  */
 @Composable
 fun PreferenceScreenStateless(
@@ -239,8 +252,15 @@ fun PreferenceScreenStateless(
     subjects: List<TrackedSubjectItem> = emptyList(),
     onSubjectAdd: (String) -> Boolean = { false },
     onSubjectToggle: (String) -> Unit = {},
+    onSubjectPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
     subjectsSaveFailed: Boolean = false,
 ) {
+  var showImportHelp by rememberSaveable { mutableStateOf(false) }
+
+  if (showImportHelp) {
+    ScheduleImportHelpDialog(onDismiss = { showImportHelp = false })
+  }
+
   // outer box which contains the full screen content
   Box(
       modifier =
@@ -267,10 +287,9 @@ fun PreferenceScreenStateless(
             stringResource(id = R.string.preferences_import_schedule_label),
             Tags.IMPORT_SCHEDULE_LABEL,
         )
-        WidePillButton(
-            stringResource(id = R.string.preferences_import_schedule_button),
-            onImportClick,
-            Tags.IMPORT_SCHEDULE_BUTTON,
+        ImportScheduleRow(
+            onImportClick = onImportClick,
+            onHelpClick = { showImportHelp = true },
         )
         Text(
             text = stringResource(R.string.preferences_import_schedule_file_type),
@@ -362,6 +381,7 @@ fun PreferenceScreenStateless(
             subjects = subjects,
             onAdd = onSubjectAdd,
             onToggle = onSubjectToggle,
+            onPriorityChange = onSubjectPriorityChange,
         )
 
         // Keeps the last row clear of the pinned Save button
@@ -370,9 +390,16 @@ fun PreferenceScreenStateless(
     }
 
     // Save button, with the subjects error right above it so a failure is seen wherever the
-    // student edited the list
+    // student edited the list. The area has a solid background so scrolled content is clipped
+    // above it, and a pointer handler so a disabled (non-clickable) Save button does not
+    // let taps through to the controls scrolled behind it.
     Column(
-        modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.large),
+        modifier =
+            Modifier.align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .consumePointerEvents()
+                .padding(Spacing.large),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
@@ -389,6 +416,41 @@ fun PreferenceScreenStateless(
           onClick = onSaveClick,
           testTag = Tags.SAVE_BUTTON,
           enabled = saveEnabled,
+          emphasized = true,
+      )
+    }
+  }
+}
+
+/**
+ * Displays the schedule import action alongside its help button.
+ *
+ * @param onImportClick Called when the import button is tapped.
+ * @param onHelpClick Called when the help button is tapped.
+ */
+@Composable
+private fun ImportScheduleRow(onImportClick: () -> Unit, onHelpClick: () -> Unit) {
+  Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    WidePillButton(
+        text = stringResource(id = R.string.preferences_import_schedule_button),
+        onClick = onImportClick,
+        testTag = Tags.IMPORT_SCHEDULE_BUTTON,
+        modifier = Modifier.weight(1f),
+    )
+    FilledTonalIconButton(
+        onClick = onHelpClick,
+        modifier =
+            Modifier.size(Dimens.preferencesWideButtonHeight)
+                .testTag(Tags.IMPORT_SCHEDULE_HELP_BUTTON),
+    ) {
+      Icon(
+          imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+          contentDescription =
+              stringResource(R.string.preferences_import_schedule_help_description),
       )
     }
   }
@@ -436,12 +498,33 @@ private val UserPreferencesSaver: Saver<UserPreferences, Any> =
     )
 
 /*
-   Preview with the selected preferences being the ones from the mockup on Figma
+   Preview with the selected preferences and the subject cards (tracked ones with their priority,
+   untracked ones without) being the ones from the mockup on Figma
 */
 
-@Preview
+@Preview(heightDp = 1350)
 @Composable
-private fun PreferencesScreenPreview() {
+internal fun PreferencesScreenPreview() {
+  PreferencesScreenPreviewContent(saveEnabled = true)
+}
+
+/**
+ * Preview of the edit mode with nothing to save yet, on a screen short enough for the content to
+ * scroll behind the disabled Save button, which must stay opaque.
+ */
+@Preview(heightDp = Dimens.PREFERENCES_DISABLED_SAVE_PREVIEW_HEIGHT_DP)
+@Composable
+internal fun PreferencesScreenSaveDisabledPreview() {
+  PreferencesScreenPreviewContent(saveEnabled = false)
+}
+
+/**
+ * Shared content of the previews, with the mockup's preferences and subjects.
+ *
+ * @param saveEnabled Whether the Save button is enabled.
+ */
+@Composable
+private fun PreferencesScreenPreviewContent(saveEnabled: Boolean) {
   MaterialTheme {
     PreferenceScreenStateless(
         selectedStudyTimes = listOf(StudyTime.MORNING, StudyTime.AFTERNOON),
@@ -457,6 +540,15 @@ private fun PreferencesScreenPreview() {
         onBreakFrequencySelect = {},
         onTrackedEventTypeToggle = {},
         onSaveClick = {},
+        saveEnabled = saveEnabled,
+        subjects =
+            listOf(
+                TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(5)),
+                TrackedSubjectItem("CompSec", tracked = true, priority = SubjectPriority(4)),
+                TrackedSubjectItem("ModStoch", tracked = true),
+                TrackedSubjectItem("SHS", tracked = false),
+                TrackedSubjectItem("SwEnt", tracked = false),
+            ),
     )
   }
 }

@@ -60,7 +60,8 @@ object GroupSessionMapTestTags {
  *
  * Pin selection and external recenter requests via [cameraDestination] flow through a single
  * [CameraDestination] passed to [GroupSessionMapView]; initial camera placement is handled by
- * [GroupSessionMapView] when no room is selected.
+ * [GroupSessionMapView] when no room is selected. If the selected room disappears from [rooms], it
+ * is deselected for good: the list does not reopen when sessions return to that room.
  *
  * @param rooms Rooms that have sessions, each with its sessions' list items.
  * @param now Reference time of the cards' relative labels.
@@ -112,6 +113,12 @@ fun GroupSessionMapContent(
   }
   val campusRooms = remember(rooms) { rooms.map { it.room } }
   val selected = rooms.firstOrNull { it.room.name == activeSelectedRoom }
+  // A room no longer in the rooms list should no longer be selected. Without this, the saved name
+  // would reopen the list on its own if a session in that room appeared again. It is an effect
+  // because state must not be written while composing.
+  LaunchedEffect(activeSelectedRoom, selected == null) {
+    if (activeSelectedRoom != null && selected == null) updateSelectedRoom(null)
+  }
   val maxListHeightFraction = floatResource(R.dimen.map_session_list_max_height_fraction)
   var internalDestinationTrigger by remember { mutableIntStateOf(0) }
   var lastFocusedRoom by remember { mutableStateOf(selected?.room?.name) }

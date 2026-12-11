@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.Event
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
@@ -20,6 +21,8 @@ import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
@@ -31,6 +34,7 @@ import com.android.sample.model.session.minuteTicks
 import com.android.sample.model.stats.StatsInput
 import com.android.sample.model.stats.StudyStatisticsCalculator
 import com.android.sample.model.stats.WeeklyStats
+import com.android.sample.model.stats.observeLogsWithMoved
 import com.android.sample.model.studylog.StudyInterval
 import com.android.sample.model.studylog.StudyLog
 import com.android.sample.model.studylog.StudyLogRepository
@@ -41,7 +45,7 @@ import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventKind
-import com.android.sample.ui.groupsession.GroupSessionParticipantsSheet
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheetState
 import com.android.sample.ui.groupsession.ParticipantsSheetController
 import java.time.Clock
 import java.time.Duration as JavaDuration
@@ -111,7 +115,7 @@ data class DashboardSubjectStat(
 data class DashboardUiState(
     val sessions: List<DashboardSession> = emptyList(),
     val currentSessions: List<CurrentSession> = emptyList(),
-    val participantsSheet: GroupSessionParticipantsSheet? = null,
+    val participantsSheet: GroupSessionParticipantsSheetState? = null,
     val isLoading: Boolean = true,
     val error: DashboardViewModelError? = null,
     val actionError: DashboardActionError? = null,
@@ -138,13 +142,23 @@ enum class DashboardActionError {
   START_EVENT_NOW_FAILED,
 }
 
+/** Explains why a personal current session cannot record study time. */
+enum class UntrackedReason {
+  /** The event's subject is not enabled for tracking in preferences. */
+  SUBJECT,
+  /** The event's type (e.g. Course, Exam) is not enabled for tracking in preferences. */
+  EVENT_TYPE,
+}
+
 /**
  * A dashboard session currently covering the injected clock time and its ring state.
  *
  * @property session dashboard display data for the current session.
  * @property ring computed study or break ring state.
- * @property canRecord whether time tracking can be started for this session (true for tracked
- *   personal events).
+ * @property canRecord whether time tracking can be started for this session (true for personal
+ *   events whose subject and event type are both tracked).
+ * @property untrackedReason why [canRecord] is false for a personal event, or null when recordable
+ *   or not a personal event.
  * @property isBlockedByOtherRunning true if another card is actively tracking time, disabling start
  *   tracking.
  * @property isRecording true if an interval is currently running for this session.
@@ -157,6 +171,7 @@ data class CurrentSession(
     val session: DashboardSession,
     val ring: RingState,
     val canRecord: Boolean = false,
+    val untrackedReason: UntrackedReason? = null,
     val isBlockedByOtherRunning: Boolean = false,
     val isRecording: Boolean = false,
     val studiedSeconds: Long = 0L,
@@ -181,6 +196,8 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
+ * @property notificationScheduler cancels an ended event's notifications; null uses the one of
+ *   [SessionNotificationSchedulerProvider] at each call.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -192,6 +209,7 @@ class DashboardViewModel(
     studyLogRepository: StudyLogRepository? = null,
     eventsRepository: EventsRepository? = null,
     profileRepository: ProfileRepository? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
 ) : ViewModel() {
   private val trackedSubjectRepository: TrackedSubjectRepository =
       trackedSubjectRepository ?: TrackedSubjectRepositoryProvider.getRepository()
@@ -243,6 +261,14 @@ class DashboardViewModel(
   /** Retries observing study sessions for today. */
   fun retry() {
     retryRequest.update { it + 1 }
+  }
+
+  /**
+   * Reloads the signed-in user's preferences and recomputes current sessions and weekly statistics.
+   */
+  fun refreshPreferences() {
+    val studentId = observedStudentId ?: return
+    launchPreferencesJob(studentId)
   }
 
   /** Clears any active user action error state. */
@@ -400,6 +426,12 @@ class DashboardViewModel(
         eventsRepository.saveEvent(
             event.copy(details = event.details.copy(endsAt = endsAt), updatedAt = now)
         )
+    if (saveResult.isSuccess) {
+      // The event is over, so its notifications are no longer needed.
+      (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()).cancelForEvent(
+          event.id
+      )
+    }
     return saveResult.isSuccess
   }
 
@@ -673,24 +705,26 @@ class DashboardViewModel(
       events: List<PersonalEvent>,
       weekLogs: Map<String, StudyLog>,
   ) {
-    applyWeekData(events, weekLogs)
-    val missingLogs =
-        events
-            .filter { it.id !in weekLogs && it.canAffectStats() }
-            .map { studyLogRepository.observeLog(studentId, it.id) }
-    if (missingLogs.isEmpty()) return
-    combine(missingLogs) { results -> results.mapNotNull { it.getOrNull() } }
-        .collect { movedLogs ->
-          applyWeekData(events, weekLogs + movedLogs.associateBy { it.eventId })
-        }
+    studyLogRepository
+        .observeLogsWithMoved(studentId, events, weekLogs) { it.canAffectStats() }
+        .collect { logs -> applyWeekData(events, logs) }
   }
 
+  /**
+   * Returns why this event is not tracked, or `null` when both its type and subject are tracked.
+   */
+  private fun EventDetails.untrackedReason(): UntrackedReason? =
+      when {
+        type !in latestPreferences.trackedEventTypes -> UntrackedReason.EVENT_TYPE
+        !latestSubjectDecisions.isTracked(subject) -> UntrackedReason.SUBJECT
+        else -> null
+      }
+
+  /** Whether both the event's type and subject are tracked in preferences. */
+  private fun EventDetails.isTracked(): Boolean = untrackedReason() == null
+
   /** Whether the event's subject and type are tracked, which is needed to count in statistics. */
-  private fun PersonalEvent.canAffectStats(): Boolean {
-    val subject = details.subject ?: return false
-    return details.type in latestPreferences.trackedEventTypes &&
-        latestSubjectDecisions.isTracked(subject)
-  }
+  private fun PersonalEvent.canAffectStats(): Boolean = details.isTracked()
 
   /** Publishes the tracked subjects and event types that decide which logs are observed. */
   private fun updateStatsEligibility() {
@@ -876,8 +910,8 @@ class DashboardViewModel(
           StudyRingCalculator.breakSettingsFor(event.details.type, breakFrequency, breakLength)
       val isRunningOvertime = log?.isRunning == true && !exactNow.isBefore(endsAt)
       val ringNow = if (isRunningOvertime) exactNow else maxOf(minuteNow, startsAt)
-      val canRecord =
-          event is PersonalEvent && latestSubjectDecisions.isTracked(event.details.subject)
+      val canRecord = event is PersonalEvent && event.details.isTracked()
+      val untrackedReason = if (event is PersonalEvent) event.details.untrackedReason() else null
       val tasks = (event as? PersonalEvent)?.tasks ?: emptyList()
 
       CurrentSession(
@@ -891,6 +925,7 @@ class DashboardViewModel(
                   effectiveBreakLength,
               ),
           canRecord = canRecord,
+          untrackedReason = untrackedReason,
           isBlockedByOtherRunning = false,
           isRecording = log?.isRunning == true,
           studiedSeconds = log?.studiedSeconds ?: 0L,
