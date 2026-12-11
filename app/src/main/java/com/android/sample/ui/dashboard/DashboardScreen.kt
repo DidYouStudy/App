@@ -306,7 +306,15 @@ fun DashboardScreen(
     AlertDialog(
         onDismissRequest = { pendingStartNowEventId = null },
         title = { Text(text = stringResource(R.string.dashboard_start_now_dialog_title)) },
-        text = { Text(text = stringResource(R.string.dashboard_start_now_dialog_message)) },
+        text = {
+          Text(
+              text =
+                  stringResource(
+                      R.string.dashboard_start_now_dialog_message,
+                      stringResource(R.string.dashboard_current_event),
+                  )
+          )
+        },
         confirmButton = {
           TextButton(
               onClick = {

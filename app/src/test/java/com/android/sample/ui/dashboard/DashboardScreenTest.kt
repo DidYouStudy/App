@@ -668,7 +668,12 @@ class DashboardScreenTest {
         .onNodeWithText(context.getString(R.string.dashboard_start_now_dialog_title))
         .assertIsDisplayed()
     composeTestRule
-        .onNodeWithText(context.getString(R.string.dashboard_start_now_dialog_message))
+        .onNodeWithText(
+            context.getString(
+                R.string.dashboard_start_now_dialog_message,
+                context.getString(R.string.dashboard_current_event),
+            )
+        )
         .assertIsDisplayed()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM)

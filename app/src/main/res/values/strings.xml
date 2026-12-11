@@ -34,7 +34,8 @@
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
     <string name="dashboard_start_now">Start now</string>
     <string name="dashboard_start_now_dialog_title">Are you sure you want to start this event early?</string>
-    <string name="dashboard_start_now_dialog_message">This action will permanently shift the event\'s planned times here and in your calendar, and place it in the “Current event” card.</string>
+    <!-- %1$s: title of the Current event card (dashboard_current_event) -->
+    <string name="dashboard_start_now_dialog_message">This action will permanently shift the event\'s planned times here and in your calendar, and place it in the “%1$s” card.</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
