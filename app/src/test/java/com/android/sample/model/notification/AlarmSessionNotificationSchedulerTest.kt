@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.DeadSystemException
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
@@ -355,5 +357,62 @@ class AlarmSessionNotificationSchedulerTest {
     failingScheduler.cancelForEvent("event-1")
 
     verify(failing).cancel(any<PendingIntent>())
+  }
+
+  /** Matches the pending intent of an alarm of the event with ID [eventId]. */
+  private fun alarmOf(eventId: String) =
+      argThat<PendingIntent> {
+        SessionNotificationPayload.fromIntent(shadowOf(this).savedIntent)?.eventId == eventId
+      }
+
+  /**
+   * When the previous alarms cannot be cancelled, rescheduling everything still sets the alarms of
+   * the listed events.
+   */
+  @Test
+  fun rescheduleAllStillSetsTheAlarmsWhenCancellingFails() {
+    val failing: AlarmManager = mock()
+    // What the alarm service throws when the system server has died.
+    whenever(failing.cancel(alarmOf("event-1"))).thenThrow(RuntimeException(DeadSystemException()))
+    val failingScheduler = schedulerUsing(failing)
+    // An earlier event, so that rescheduling has alarms to cancel.
+    failingScheduler.scheduleForEvent(event("event-1"), preferences)
+
+    failingScheduler.rescheduleAll(listOf(event("event-2")), preferences)
+
+    verify(failing).cancel(alarmOf("event-1"))
+    verify(failing, times(expected().size))
+        .setExactAndAllowWhileIdle(any(), any(), alarmOf("event-2"))
+  }
+
+  /** A failing alarm service does not make cancelling everything throw, so sign-out goes on. */
+  @Test
+  fun cancelAllDoesNotThrowWhenTheAlarmServiceFails() {
+    val failing: AlarmManager = mock()
+    whenever(failing.cancel(alarmOf("event-1"))).thenThrow(RuntimeException(DeadSystemException()))
+    val failingScheduler = schedulerUsing(failing)
+    // Cancelling only reaches the alarm service for an event that was scheduled.
+    failingScheduler.scheduleForEvent(event("event-1"), preferences)
+
+    failingScheduler.cancelAll()
+
+    verify(failing).cancel(alarmOf("event-1"))
+  }
+
+  /** A failing alarm service does not make asking for the next refresh throw. */
+  @Test
+  fun scheduleRefreshDoesNotThrowWhenTheAlarmServiceFails() {
+    val failing: AlarmManager = mock()
+    // A matcher must be created inside each stubbing or verification call, in argument order.
+    fun refresh() =
+        argThat<PendingIntent> {
+          shadowOf(this).savedIntent.action == SessionNotificationRefreshAlarm.ACTION_REFRESH
+        }
+    whenever(failing.set(any(), any(), refresh()))
+        .thenThrow(RuntimeException(DeadSystemException()))
+
+    schedulerUsing(failing).scheduleRefresh(SessionNotificationScheduler.REFRESH_INTERVAL)
+
+    verify(failing).set(any(), any(), refresh())
   }
 }
