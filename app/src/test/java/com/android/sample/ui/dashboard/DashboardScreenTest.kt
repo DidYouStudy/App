@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepositoryProvider
@@ -708,6 +709,37 @@ class DashboardScreenTest {
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.cancel))
         .performClick()
+
+    assertNull(startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /** Pressing Back on the Start now dialog dismisses it without invoking onStartEventNow. */
+  @Test
+  fun startNowDialog_backPressDismissesWithoutStartingEvent() {
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+
+    pressBack()
+    composeTestRule.waitForIdle()
 
     assertNull(startedEventId)
     composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
