@@ -15,6 +15,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import java.io.File
@@ -53,6 +56,15 @@ class ScheduleImportLauncherTest {
         ScheduleImporter(InMemoryEventsRepository()),
         auth,
         InMemoryTrackedSubjectRepository(),
+        // These tests look at the picker and the toast, not at the preferences.
+        object : PreferencesRepository {
+          override suspend fun getPreferences(userId: String) =
+              Result.success<UserPreferences?>(null)
+
+          override suspend fun savePreferences(preferences: UserPreferences) = Result.success(Unit)
+        },
+        // A signal of its own: an import must not leave the app-wide one set for later tests.
+        savedSignal = EventSavedSignal(),
     )
   }
 

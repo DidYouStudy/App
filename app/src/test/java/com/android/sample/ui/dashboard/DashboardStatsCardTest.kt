@@ -176,7 +176,24 @@ class DashboardStatsCardTest {
   }
 
   @Test
-  fun screenForwardsMoreOptionsCallback() {
+  fun screenForwardsMoreOptionsCallbackWithTheSelectedSubject() {
+    val subjectsClicked = mutableListOf<String>()
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math, biology)),
+          navigationActions = null,
+          onMoreStatsClick = { subjectsClicked += it },
+      )
+    }
+    selectSubject(1)
+
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+
+    assertEquals(listOf("Biology"), subjectsClicked)
+  }
+
+  @Test
+  fun moreOptionsWhileTheWeekIsShownDoesNotOpenASubject() {
     var moreClicks = 0
     composeTestRule.setContent {
       DashboardScreen(
@@ -187,8 +204,28 @@ class DashboardStatsCardTest {
     }
 
     click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+    composeTestRule.waitForIdle()
 
-    assertEquals(1, moreClicks)
+    assertEquals(0, moreClicks)
+    assertEquals(1, ShadowToast.shownToastCount())
+  }
+
+  @Test
+  fun contentReportsTheSelectedSubjectOrNullForTheWeek() {
+    val reported = mutableListOf<String?>()
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          subjectStats = listOf(math, biology),
+          onMoreStatsClick = { reported += it },
+      )
+    }
+
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+    selectSubject(0)
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+
+    assertEquals(listOf(null, "Math"), reported)
   }
 
   @Test

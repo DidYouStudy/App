@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -66,8 +67,8 @@ import kotlinx.coroutines.launch
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
- * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
- *   implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
+ *   subject; when null, or while the whole week is selected, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -78,17 +79,18 @@ fun DashboardScreen(
     onEventCardClick: (String) -> Unit = { eventId ->
       navigationActions?.navigateTo(Screen.EventDetails(eventId))
     },
-    onMoreStatsClick: (() -> Unit)? = null,
+    onMoreStatsClick: ((String) -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  // Refresh today's date and sessions at midnight when resumed
+  // Refresh preferences and schedule midnight date updates whenever the screen is resumed
   DisposableEffect(lifecycleOwner, viewModel) {
     val refreshJob =
         lifecycleOwner.lifecycleScope.launch {
           lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.refreshPreferences()
             while (isActive) {
               delay(uiState.midnightDelay)
               viewModel.updateToday()
@@ -134,8 +136,8 @@ fun DashboardScreen(
  * @param onActionErrorShown invoked after an action error snackbar has finished displaying.
  * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
- * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
- *   implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
+ *   subject; when null, or while the whole week is selected, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -154,7 +156,7 @@ fun DashboardScreen(
     onActionErrorShown: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
-    onMoreStatsClick: (() -> Unit)? = null,
+    onMoreStatsClick: ((String) -> Unit)? = null,
 ) {
   var pendingEndEventId by remember { mutableStateOf<String?>(null) }
   val actionErrorMessage = uiState.actionError?.let { stringResource(it.toMessageRes()) }
@@ -239,7 +241,13 @@ fun DashboardScreen(
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
                 stats = uiState.stats.toDisplayStats(),
-                onMoreStatsClick = onMoreStatsClick ?: notImplemented,
+                onMoreStatsClick = { subject ->
+                  if (subject != null && onMoreStatsClick != null) {
+                    onMoreStatsClick(subject)
+                  } else {
+                    notImplemented()
+                  }
+                },
                 subjectStats = uiState.subjectStats,
                 onStartTracking = onStartTracking,
                 onPauseTracking = onPauseTracking,

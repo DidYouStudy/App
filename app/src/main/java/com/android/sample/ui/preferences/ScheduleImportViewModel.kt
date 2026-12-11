@@ -13,6 +13,12 @@ import com.android.sample.model.auth.AuthRepositoryProvider
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.ImportSummary
 import com.android.sample.model.event.ScheduleImporter
+import com.android.sample.model.notification.EventSavedSignal
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.PreferencesRepositoryProvider
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.io.InputStream
@@ -41,11 +47,22 @@ sealed interface ScheduleImportState {
   object Failure : ScheduleImportState
 }
 
-/** Runs schedule imports for the signed-in user; free of Android and Firebase types. */
+/**
+ * Runs schedule imports for the signed-in user; free of Android and Firebase types.
+ *
+ * @param preferencesRepository read once per import to schedule the imported events' notifications.
+ * @param notificationScheduler schedules the imported events and cancels the pruned ones; null uses
+ *   the one of [SessionNotificationSchedulerProvider] at each call.
+ * @param savedSignal created after an import that saved events, so the UI can offer to turn the
+ *   reminders on.
+ */
 class ScheduleImportViewModel(
     private val importer: ScheduleImporter,
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
+    private val savedSignal: EventSavedSignal = EventSavedSignal.shared,
 ) : ViewModel() {
 
   private val _state = MutableStateFlow<ScheduleImportState>(ScheduleImportState.Idle)
@@ -55,8 +72,10 @@ class ScheduleImportViewModel(
    * Imports the schedule opened by [openStream] into the signed-in user's calendar. Ignored while
    * another import is running.
    *
-   * After a successful import, every imported subject without an earlier decision is tracked (see
-   * [trackNewSubjects]); the outcome shown to the user does not depend on that step.
+   * After a successful import, the notifications of the imported events are scheduled and those of
+   * the pruned events cancelled (see [updateNotifications]), and every imported subject without an
+   * earlier decision is tracked (see [trackNewSubjects]); the outcome shown to the user does not
+   * depend on these steps.
    */
   fun importSchedule(openStream: () -> InputStream?) {
     if (_state.value == ScheduleImportState.Importing) return
@@ -70,12 +89,31 @@ class ScheduleImportViewModel(
                   .import(ownerId, openStream)
                   .fold(
                       onSuccess = {
+                        updateNotifications(ownerId, it)
                         trackNewSubjects(ownerId, it)
                         ScheduleImportState.Success(it.imported, it.skipped, it.incomplete)
                       },
                       onFailure = { ScheduleImportState.Failure },
                   )
     }
+  }
+
+  /**
+   * Schedules the notifications of the events [summary] saved and cancels those of the stale events
+   * it deleted, so no alarm outlives an event. Preferences are read once; unreadable ones fall back
+   * to the defaults, so they never fail the import.
+   */
+  private suspend fun updateNotifications(ownerId: String, summary: ImportSummary) {
+    val scheduler = notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()
+    summary.removedEventIds.forEach(scheduler::cancelForEvent)
+    if (summary.savedEvents.isEmpty()) return
+    val preferences =
+        preferencesRepository.getPreferences(ownerId).getOrNull()
+            ?: UserPreferences(userId = ownerId)
+    summary.savedEvents.forEach { scheduler.scheduleForEvent(it, preferences) }
+    // Scheduled before the user answers the permission prompt, as for a single event (see
+    // EventPlanningViewModel.savePersonalEvent).
+    savedSignal.create()
   }
 
   /**
@@ -119,13 +157,20 @@ class ScheduleImportViewModelFactory(
     private val importer: ScheduleImporter,
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == ScheduleImportViewModel::class.java) {
       "Unsupported ViewModel: ${modelClass.name}"
     }
     @Suppress("UNCHECKED_CAST")
-    return ScheduleImportViewModel(importer, authRepository, trackedSubjectRepository) as T
+    return ScheduleImportViewModel(
+        importer,
+        authRepository,
+        trackedSubjectRepository,
+        preferencesRepository,
+    )
+        as T
   }
 }
 
@@ -140,5 +185,6 @@ fun scheduleImportViewModel(): ScheduleImportViewModel =
                     androidx.compose.ui.platform.LocalContext.current
                 ),
                 TrackedSubjectRepositoryProvider.getRepository(),
+                PreferencesRepositoryProvider.getRepository(),
             ),
     )

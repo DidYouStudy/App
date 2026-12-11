@@ -34,6 +34,7 @@
     <string name="dashboard_end_event_dialog_confirm">End event</string>
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
+    <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Your stats</string>
@@ -74,6 +75,27 @@
     <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
     <string name="dashboard_break_time">Break time!</string>
+    <!-- Subject statistics detail screen -->
+    <!-- %1$s: first day of the week, %2$s: last day of the week (e.g. 26 Oct, 1 Nov) -->
+    <string name="subject_stats_week_range">%1$s – %2$s</string>
+    <!-- %1$s: week range such as "26 Oct – 1 Nov" -->
+    <string name="subject_stats_week_chip_description">Week of %1$s</string>
+    <string name="subject_stats_sessions_title">Sessions &amp; feedback</string>
+    <string name="subject_stats_empty_week">No study sessions this week.</string>
+    <string name="subject_stats_load_error">Could not load the statistics of this subject.</string>
+    <string name="subject_stats_signed_out">Sign in to see your statistics.</string>
+    <string name="subject_stats_retry_button">Retry</string>
+    <!-- %1$s: actual focus time, %2$s: planned focus time (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_focus_of_planned">%1$s of %2$s</string>
+    <!-- %1$d: focus score percentage, %2$s: day of the session, %3$s: actual and planned focus (e.g. 40 min of 50 min) -->
+    <string name="subject_stats_ring_description">%2$s: focus score %1$d%%, %3$s</string>
+    <string name="subject_stats_feedback_label">Feedback</string>
+    <string name="subject_stats_feedback_placeholder">No feedback yet.</string>
+    <string name="subject_stats_overview_title">Weekly overview</string>
+    <!-- %1$s: total focus time of the week (e.g. 2 h 4 min) -->
+    <string name="subject_stats_overview_studied">%1$s studied</string>
+    <!-- %1$s: total planned focus time, %2$s: number of sessions (e.g. 3 sessions) -->
+    <string name="subject_stats_overview_planned">%1$s planned · %2$s</string>
     <string name="dashboard_time_to_focus">Time to focus!</string>
     <string name="dashboard_duration_format_hms" translatable="false">%1$d:%2$02d:%3$02d</string>
     <string name="dashboard_duration_format_ms" translatable="false">%1$d:%2$02d</string>
@@ -106,6 +128,17 @@
     <string name="preferences_import_schedule_label">Import course schedule</string>
     <string name="preferences_import_schedule_button">Import&#8230;</string>
     <string name="preferences_import_schedule_file_type">Requires an .ics calendar file</string>
+    <string name="preferences_import_schedule_help_description">Help with importing your schedule</string>
+    <string name="preferences_import_help_title">How to import your schedule</string>
+    <string name="preferences_import_help_step_number">%1$d.</string>
+    <string name="preferences_import_help_link" translatable="false">isa.epfl.ch</string>
+    <string name="preferences_import_help_link_click_label">Open isa.epfl.ch</string>
+    <string name="preferences_import_help_step_one">Open %1$s in your browser and login with your EPFL account.</string>
+    <string name="preferences_import_help_step_two">On the “Home” tab, click on the “Export iCalendar” button above your schedule. This will save an .ics file on your device.</string>
+    <string name="preferences_import_help_step_three">Come back to DidYouStudy and click on “Import…” in preferences.</string>
+    <string name="preferences_import_help_step_four">A new Files window appears. Click on the newly downloaded .ics file to import it.</string>
+    <string name="preferences_import_help_step_five">A confirmation toast will appear at the bottom of the screen indicating a successful calendar import.</string>
+    <string name="preferences_import_help_understood">Understood</string>
     <!-- %1$d: number of events imported from the schedule file -->
     <plurals name="preferences_import_schedule_success">
         <item quantity="one">Imported %1$d event</item>
@@ -139,11 +172,15 @@
     <string name="preferences_subjects_input_hint">Enter subject name</string>
     <string name="preferences_subjects_add_button">Add</string>
     <string name="preferences_subjects_not_tracked">Not tracked</string>
+    <!-- %1$d: priority chosen for the subject, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_label">Priority %1$d of %2$d</string>
+    <!-- Spoken by screen readers for a priority button; %1$d: priority it sets, %2$d: highest possible priority -->
+    <string name="preferences_subjects_priority_option_description">Set priority %1$d of %2$d</string>
     <plurals name="preferences_subjects_limit_reached">
         <item quantity="one">You can have up to %1$d subject.</item>
         <item quantity="other">You can have up to %1$d subjects.</item>
     </plurals>
-    <string name="preferences_subjects_save_failed">Could not save your subjects. Try saving again.</string>
+    <string name="preferences_subjects_save_failed">Could not save your subjects or their priorities. Try saving again.</string>
     <plurals name="preferences_subjects_counter">
         <item quantity="one">%1$d of %2$d subject tracked</item>
         <item quantity="other">%1$d of %2$d subjects tracked</item>
@@ -187,9 +224,26 @@
     <string name="settings_reminder_lead_5_min">5 min</string>
     <string name="settings_reminder_lead_10_min">10 min</string>
     <string name="settings_reminder_lead_15_min">15 min</string>
-    <string name="settings_timer_feedback_title">Timer feedback</string>
-    <string name="settings_timer_sound">Timer sound</string>
-    <string name="settings_timer_vibration">Timer vibration</string>
+    <string name="settings_notification_channel">Notification sound &amp; vibration</string>
+    <!-- Dialogs of the "Session reminders" switch: Android's settings turn notifications on or off. -->
+    <string name="settings_reminders_open_title">Notifications are off</string>
+    <string name="settings_reminders_open_message">To get session reminders, allow notifications for this app in Android settings.</string>
+    <string name="settings_reminders_open_confirm">Open notification settings</string>
+    <string name="settings_reminders_channel_title">Session reminders are off</string>
+    <string name="settings_reminders_channel_message">Switch on “Session reminders” in Android settings to get them. You can also choose their sound and vibration there.</string>
+    <string name="settings_reminders_channel_confirm">Open Session reminders settings</string>
+    <string name="settings_reminders_off_title">Turn off reminders</string>
+    <string name="settings_reminders_off_message">Android manages notifications. To stop session reminders, turn off notifications for this app in Android settings.</string>
+    <string name="settings_reminders_off_confirm">Turn off in Android settings</string>
+    <!-- Dialogs shown once, after the first save, to offer the session reminders. -->
+    <string name="notification_prompt_offer_title">Get session reminders?</string>
+    <string name="notification_prompt_offer_message">Allow notifications to be reminded before a study session starts, and for its breaks.</string>
+    <string name="notification_prompt_offer_confirm">Continue</string>
+    <string name="notification_prompt_offer_dismiss">Not now</string>
+    <string name="notification_prompt_configure_title">Reminders are on</string>
+    <string name="notification_prompt_configure_message">You can configure their sound and vibration in Android settings.</string>
+    <string name="notification_prompt_configure_confirm">Configure</string>
+    <string name="notification_prompt_configure_dismiss">Close</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_account_email_label">Google email</string>
     <!-- Shown in place of the email when nobody is signed in -->
@@ -224,6 +278,7 @@
     <string name="event_planning_character_count">%1$d/%2$d</string>
     <string name="event_planning_tasks_optional_label">Tasks (optional)</string>
     <string name="event_planning_add_task_placeholder">Add a task&#8230;</string>
+    <string name="event_planning_add_task_content_description">Add task</string>
     <plurals name="event_planning_tasks_limit_reached">
         <item quantity="one">You can add up to %1$d task.</item>
         <item quantity="other">You can add up to %1$d tasks.</item>
@@ -282,6 +337,46 @@
     <string name="event_details_delete">Delete event</string>
     <string name="event_details_group_session">Group session</string>
     <string name="event_details_not_found">This event could not be displayed</string>
+    <string name="event_details_comment_label">Your comment</string>
+    <string name="event_details_comment_empty">No comment yet</string>
+    <string name="event_details_comment_add">Add comment</string>
+    <string name="event_details_comment_edit">Edit comment</string>
+    <string name="event_details_comment_error">Couldn\'t load your comment</string>
+
+    <!-- Confirm delete event dialog, shared by the Event details and Edit event screens -->
+    <string name="confirm_delete_event_dialog_title">Are you sure you want to delete this event?</string>
+    <string name="confirm_delete_event_dialog_cancel">Cancel</string>
+    <string name="confirm_delete_event_dialog_confirm">Delete</string>
+
+    <!-- Session comment screen -->
+    <string name="session_comment_title">Session comment</string>
+    <string name="session_comment_back_description">Back</string>
+    <string name="session_comment_context">%1$s · %2$s, %3$s – %4$s</string>
+    <string name="session_comment_subject_fallback">Untitled event</string>
+    <string name="session_comment_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="session_comment_duration_minutes">%1$dm</string>
+    <string name="session_comment_focused">%1$s focused</string>
+    <string name="session_comment_planned">of %1$s planned</string>
+    <string name="session_comment_no_focus">No focus time recorded</string>
+    <string name="session_comment_hint">How did this session go? Type or dictate a few words.</string>
+    <string name="session_comment_field_label">Your comment</string>
+    <string name="session_comment_counter">%1$d / %2$d</string>
+    <string name="session_comment_dictate">Dictate</string>
+    <string name="session_comment_dictation_prompt">Say your comment</string>
+    <string name="session_comment_dictation_unavailable">Voice input isn\'t available</string>
+    <plurals name="session_comment_dictation_truncated">
+        <item quantity="one">Only part of what you said fits (%1$d character max)</item>
+        <item quantity="other">Only part of what you said fits (%1$d characters max)</item>
+    </plurals>
+    <string name="session_comment_save">Save</string>
+    <string name="session_comment_cancel">Cancel</string>
+    <string name="session_comment_error_save">Couldn\'t save your comment. Try again.</string>
+    <string name="session_comment_error_load">Couldn\'t load this session</string>
+    <string name="session_comment_error_signed_out">Sign in to add a comment</string>
+    <string name="session_comment_discard_title">Discard changes?</string>
+    <string name="session_comment_discard_text">Your comment hasn\'t been saved.</string>
+    <string name="session_comment_discard_confirm">Discard</string>
+    <string name="session_comment_discard_keep">Keep editing</string>
 
     <!-- Group Sessions Screen -->
     <string name="group_session_title">Group sessions</string>
@@ -415,4 +510,29 @@
     <string name="event_type_project">Project</string>
     <string name="event_type_exam">Exam</string>
     <string name="event_type_other">Other</string>
+    <string name="event_type_study_session_plural">Study sessions</string>
+    <string name="event_type_course_plural">Courses</string>
+    <string name="event_type_exercise_session_plural">Exercise sessions</string>
+    <string name="event_type_lab_plural">Labs</string>
+    <string name="event_type_project_plural">Projects</string>
+    <string name="event_type_exam_plural">Exams</string>
+    <string name="event_type_other_plural">Other events</string>
+    <!-- Session notifications (start, breaks, planned end) -->
+    <!-- The name and description of the channel show in the system settings. -->
+    <string name="notification_channel_name">Session reminders</string>
+    <string name="notification_channel_description">Reminders before a study session, for its breaks and at its planned end.</string>
+    <string name="notification_title_start_soon">Starting soon</string>
+    <string name="notification_title_break_start">Break time!</string>
+    <string name="notification_title_break_end">Time to focus!</string>
+    <string name="notification_title_session_end">Session over</string>
+    <!-- %1$s: the event's subject (or its type when it has none), %2$s: its start time in the
+         device's format, such as "14:00" or "2:00 PM". A clock time rather than "in N minutes",
+         so the text stays right when the reminder is late or read later. -->
+    <string name="notification_text_start_soon">%1$s starts at %2$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_start">Take a rest from %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_break_end">The break is over. Back to %1$s.</string>
+    <!-- %1$s: the event's subject (or its type when it has none) -->
+    <string name="notification_text_session_end">%1$s reached its planned end. Remember to end your session!</string>
 </resources>

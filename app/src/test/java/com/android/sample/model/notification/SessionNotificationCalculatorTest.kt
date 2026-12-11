@@ -1,0 +1,204 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+package com.android.sample.model.notification
+
+import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventType
+import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.preferences.UserPreferences
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Tests which notifications are due for a personal event, without any Android API. */
+class SessionNotificationCalculatorTest {
+  private val zone = ZoneId.of("Europe/Zurich")
+  private val timeFormat = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+
+  /** A clock a day before every event of these tests, so nothing is filtered out as past. */
+  private val earlyClock = Clock.fixed(instant("00:00").minus(Duration.ofDays(1)), zone)
+
+  /** An hour-long event with the default 45 minute focus period and 10 minute break. */
+  @Test
+  fun hourLongEventHasAllFourKinds() {
+    assertEquals(
+        listOf(
+            "13:50 START_SOON",
+            "14:45 BREAK_START",
+            "14:55 BREAK_END",
+            "15:00 SESSION_END",
+        ),
+        labels(compute("14:00", "15:00")),
+    )
+  }
+
+  /** A break that would start exactly when the event ends is not announced. */
+  @Test
+  fun breakStartingAtEndIsNotAnnounced() {
+    assertEquals(
+        listOf("13:50 START_SOON", "14:45 SESSION_END"),
+        labels(compute("14:00", "14:45")),
+    )
+  }
+
+  /** A break cut short by the end is announced, but its end is left to the planned-end reminder. */
+  @Test
+  fun breakCutByEndHasNoBreakEnd() {
+    assertEquals(
+        listOf("13:50 START_SOON", "14:45 BREAK_START", "14:50 SESSION_END"),
+        labels(compute("14:00", "14:50")),
+    )
+  }
+
+  /** A break ending exactly with the event has no separate end notification. */
+  @Test
+  fun breakEndingAtEndHasNoBreakEnd() {
+    assertEquals(
+        listOf("13:50 START_SOON", "14:45 BREAK_START", "14:55 SESSION_END"),
+        labels(compute("14:00", "14:55")),
+    )
+  }
+
+  /** Long events get one pair of notifications per break. */
+  @Test
+  fun longEventRepeatsBreaks() {
+    assertEquals(
+        listOf(
+            "13:50 START_SOON",
+            "14:45 BREAK_START",
+            "14:55 BREAK_END",
+            "15:40 BREAK_START",
+            "15:50 BREAK_END",
+            "16:35 BREAK_START",
+            "16:45 BREAK_END",
+            "17:00 SESSION_END",
+        ),
+        labels(compute("14:00", "17:00")),
+    )
+  }
+
+  /** The user's break preferences decide where the breaks are. */
+  @Test
+  fun customPreferencesMoveBreaks() {
+    assertEquals(
+        listOf(
+            "13:50 START_SOON",
+            "14:30 BREAK_START",
+            "14:35 BREAK_END",
+            "15:05 BREAK_START",
+            "15:10 BREAK_END",
+            "15:40 SESSION_END",
+        ),
+        labels(compute("14:00", "15:40", frequency = 30, length = 5)),
+    )
+  }
+
+  /** The start reminder follows the lead time the user chose, including "at start". */
+  @Test
+  fun startLeadMovesTheStartReminder() {
+    assertEquals("14:00 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 0)).first())
+    assertEquals("13:55 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 5)).first())
+    assertEquals("13:45 START_SOON", labels(compute("14:00", "14:30", leadMinutes = 15)).first())
+  }
+
+  /** A lead longer than the time left to the start leaves no start reminder, but keeps the rest. */
+  @Test
+  fun leadLongerThanTimeLeftOmitsOnlyTheStartReminder() {
+    assertEquals(
+        listOf("14:30 SESSION_END"),
+        labels(compute("14:00", "14:30", now = "13:50", leadMinutes = 15)),
+    )
+  }
+
+  /** A negative lead is treated as zero: the reminder never comes after the start. */
+  @Test
+  fun negativeLeadIsTreatedAsAtStart() {
+    assertEquals("14:00 START_SOON", labels(compute("14:00", "14:30", leadMinutes = -5)).first())
+  }
+
+  /** A notification due exactly now is left out: the moment has already come. */
+  @Test
+  fun notificationDueExactlyNowIsOmitted() {
+    assertEquals(
+        listOf("14:55 BREAK_END", "15:00 SESSION_END"),
+        labels(compute("14:00", "15:00", now = "14:45")),
+    )
+    assertEquals(emptyList<String>(), labels(compute("14:00", "15:00", now = "15:00")))
+  }
+
+  /** Notifications past the horizon are left out; one due exactly at its limit is kept. */
+  @Test
+  fun notificationsPastTheHorizonAreOmitted() {
+    assertEquals(
+        listOf("13:50 START_SOON"),
+        labels(compute("14:00", "15:00", now = "13:00", horizonMinutes = 50)),
+    )
+    assertEquals(
+        emptyList<String>(),
+        labels(compute("14:00", "15:00", now = "13:00", horizonMinutes = 49)),
+    )
+  }
+
+  /** Zero or negative break preferences mean no breaks and never throw. */
+  @Test
+  fun invalidPreferencesGiveNoBreaks() {
+    val expected = listOf("13:50 START_SOON", "15:00 SESSION_END")
+    assertEquals(expected, labels(compute("14:00", "15:00", frequency = 0)))
+    assertEquals(expected, labels(compute("14:00", "15:00", length = 0)))
+    assertEquals(expected, labels(compute("14:00", "15:00", frequency = -45)))
+    assertEquals(expected, labels(compute("14:00", "15:00", length = -10)))
+  }
+
+  /**
+   * Computes the notifications of an event on 2026-10-28 from [start] to [end] (Zurich time).
+   *
+   * @param leadMinutes minutes before [start] the start reminder is due; 10, the app's default.
+   * @param horizonMinutes how far ahead notifications are kept; two days, which reaches every event
+   *   from [earlyClock].
+   */
+  private fun compute(
+      start: String,
+      end: String,
+      frequency: Int = 45,
+      length: Int = 10,
+      now: String? = null,
+      leadMinutes: Long = 10,
+      horizonMinutes: Long = Duration.ofDays(2).toMinutes(),
+  ): List<ScheduledNotification> {
+    val event =
+        PersonalEvent(
+            id = "event-1",
+            ownerId = "alice",
+            details = EventDetails(EventType.STUDY_SESSION, "Math", instant(start), instant(end)),
+            createdAt = Instant.EPOCH,
+        )
+    val preferences =
+        UserPreferences(
+            userId = "alice",
+            breakFrequencyMinutes = frequency,
+            breakLengthMinutes = length,
+        )
+    val clock = if (now == null) earlyClock else clockAt(now)
+    return SessionNotificationCalculator.compute(
+        event,
+        preferences,
+        clock,
+        Duration.ofMinutes(leadMinutes),
+        Duration.ofMinutes(horizonMinutes),
+    )
+  }
+
+  /** Renders notifications as "HH:mm KIND" in Zurich time. */
+  private fun labels(notifications: List<ScheduledNotification>): List<String> = notifications.map {
+    "${timeFormat.format(it.at)} ${it.kind}"
+  }
+
+  private fun clockAt(localTime: String): Clock = Clock.fixed(instant(localTime), zone)
+
+  private fun instant(localTime: String): Instant =
+      LocalDateTime.parse("2026-10-28T$localTime").atZone(zone).toInstant()
+}

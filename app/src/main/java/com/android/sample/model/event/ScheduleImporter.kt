@@ -84,12 +84,14 @@ class ScheduleImporter(
     }
 
     // Only prune when the whole file was understood (see the KDoc).
+    val removedIds = mutableListOf<String>()
     if (report.isComplete) {
       val keptKeys = incoming.map { it.importKey }.toSet()
       for (stale in existing.filter { it.importKey !in keptKeys }) {
         repository.deleteEvent(ownerId, stale.id).onFailure {
           return Result.failure(it)
         }
+        removedIds += stale.id
       }
     }
     return Result.success(
@@ -98,6 +100,8 @@ class ScheduleImporter(
             skipped = report.skipped,
             incomplete = report.missingCalendarEnd,
             subjects = distinctSubjects(incoming),
+            savedEvents = toSave,
+            removedEventIds = removedIds,
         )
     )
   }
@@ -137,11 +141,15 @@ class ScheduleImporter(
  * Outcome of an import: [imported] events were stored, [skipped] malformed entries were ignored,
  * and [incomplete] tells that the file lacks its closing `END:VCALENDAR` line (probably cut off).
  * [subjects] lists the distinct subjects of the imported events (trimmed, case variants collapsed,
- * sorted ignoring case); it is empty when no event names a subject.
+ * sorted ignoring case); it is empty when no event names a subject. [savedEvents] are the events
+ * written (with their final IDs) and [removedEventIds] the IDs of the stale events deleted, so the
+ * caller can schedule or cancel their notifications.
  */
 data class ImportSummary(
     val imported: Int,
     val skipped: Int,
     val incomplete: Boolean = false,
     val subjects: List<String> = emptyList(),
+    val savedEvents: List<PersonalEvent> = emptyList(),
+    val removedEventIds: List<String> = emptyList(),
 )

@@ -39,6 +39,9 @@ import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
+import com.android.sample.model.notification.EventSavedSignal
+import com.android.sample.model.preferences.PreferencesRepository
+import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
@@ -82,6 +85,7 @@ class AddEventScreenTest {
   private lateinit var eventsRepository: EventsRepository
   private lateinit var campusLocationRepository: CampusLocationRepository
   private lateinit var groupSessionsRepository: GroupSessionsRepository
+  private lateinit var preferencesRepository: PreferencesRepository
 
   private val zone = ZoneId.of("Europe/Berlin")
   private val now = Instant.parse("2026-10-27T12:00:00Z")
@@ -95,12 +99,22 @@ class AddEventScreenTest {
     eventsRepository = mock(EventsRepository::class.java)
     campusLocationRepository = mock(CampusLocationRepository::class.java)
     groupSessionsRepository = mock(GroupSessionsRepository::class.java)
+    preferencesRepository = mock(PreferencesRepository::class.java)
     `when`(authRepository.currentUser).thenReturn(currentUserFlow)
     `when`(eventsRepository.newEventId()).thenReturn("event-1")
     `when`(eventsRepository.observeSubjects(any())).thenReturn(flowOf(Result.success(emptyList())))
     runBlocking {
       `when`(eventsRepository.saveEvent(any())).thenReturn(Result.success(Unit))
       `when`(campusLocationRepository.search(any())).thenReturn(Result.success(emptyList()))
+      `when`(preferencesRepository.getPreferences(any()))
+          .thenReturn(
+              Result.success(
+                  UserPreferences(
+                      userId = "user123",
+                      preferredLocations = listOf("CO 01", "BC 03"),
+                  )
+              )
+          )
     }
     currentUserFlow.value =
         UserAccount(uid = "user123", email = null, displayName = null, photoUrl = null)
@@ -117,6 +131,7 @@ class AddEventScreenTest {
           InMemoryTrackedSubjectRepository().apply {
             runBlocking { saveDecisions("user123", mapOf("Algebra" to false)) }
           },
+      prefsRepo: PreferencesRepository = preferencesRepository,
   ) =
       EventPlanningViewModel(
           authRepository = authRepository,
@@ -124,7 +139,10 @@ class AddEventScreenTest {
           campusLocationRepository = campusLocationRepository,
           groupSessionsRepository = groupSessionsRepository,
           clock = clock,
+          preferencesRepository = prefsRepo,
           trackedSubjectRepository = trackedSubjectRepository,
+          // A signal of its own: a save must not leave the app-wide one set for later tests.
+          savedSignal = EventSavedSignal(),
       )
 
   /** Builds a minimal campus location for tests; only the name is usually relevant. */
@@ -393,6 +411,31 @@ class AddEventScreenTest {
     composeTestRule.onNodeWithText("BC 01").performClick()
 
     assertEquals("BC 01", viewModel.uiState.value.location)
+  }
+
+  /** The add screen displays and applies a saved favorite location from the picker. */
+  @Test
+  fun addScreenSelectingFavoriteLocationClosesPickerAndFillsLocation() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      AddEventScreen(viewModel = viewModel, onBackClick = {}, onEventSaved = {})
+    }
+
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).performClick()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITES_LABEL)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(FormContentTestTags.LOCATION_PICKER_FAVORITE_PREFIX + "BC 03")
+        .performScrollTo()
+        .performClick()
+
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.location_picker_dialog_title))
+        .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("BC 03")
   }
 
   /** Tapping the clear ("x") button on the location pill resets the ViewModel's location. */

@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -84,6 +85,7 @@ import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
 import com.android.sample.ui.theme.onColor
+import com.android.sample.ui.theme.pluralLabel
 import java.time.Duration
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
@@ -162,7 +164,8 @@ internal fun DashboardStatsValues.toDisplayStats(): DashboardStats =
  * @param currentSessions Active current events covering the current time.
  * @param stats Weekly statistics shown in the stats card when no subject is selected.
  * @param onEventCardClick Called when the user taps an event card.
- * @param onMoreStatsClick Called when the user taps "View More Options" in the stats card.
+ * @param onMoreStatsClick Called when the user taps "View More Options" in the stats card, with the
+ *   selected subject, or null while the whole week is shown.
  * @param subjectStats Tracked subjects that can be selected in the stats card.
  * @param onStartTracking Called when the user taps 'Start tracking time'.
  * @param onPauseTracking Called when the user taps 'Pause tracking time'.
@@ -176,7 +179,7 @@ fun DashboardContent(
     currentSessions: List<CurrentSession> = emptyList(),
     stats: DashboardStats = DashboardStats(),
     onEventCardClick: (String) -> Unit = {},
-    onMoreStatsClick: () -> Unit = {},
+    onMoreStatsClick: (String?) -> Unit = {},
     subjectStats: List<DashboardSubjectStat> = emptyList(),
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
@@ -394,8 +397,18 @@ fun CurrentSessionCard(
       )
 
       if (!currentSession.canRecord && currentSession.session.isClickable) {
+        val helperText =
+            when (currentSession.untrackedReason) {
+              UntrackedReason.EVENT_TYPE ->
+                  stringResource(
+                      R.string.dashboard_untracked_event_type_helper,
+                      currentSession.session.eventType.pluralLabel(),
+                  )
+              UntrackedReason.SUBJECT,
+              null -> stringResource(R.string.dashboard_untracked_helper)
+            }
         Text(
-            text = stringResource(R.string.dashboard_untracked_helper),
+            text = helperText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -492,14 +505,15 @@ private fun CurrentSessionControls(
     onEndEvent: () -> Unit,
 ) {
   val canEndEvent = currentSession.session.isClickable
-  if (!currentSession.canRecord && !canEndEvent) return
+  val showTrackingToggle = currentSession.canRecord || currentSession.isRecording
+  if (!showTrackingToggle && !canEndEvent) return
 
   FlowRow(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(Spacing.small, Alignment.CenterHorizontally),
       verticalArrangement = Arrangement.spacedBy(Spacing.small),
   ) {
-    if (currentSession.canRecord) {
+    if (showTrackingToggle) {
       TrackingToggleButton(
           isRecording = currentSession.isRecording,
           isBlockedByOtherRunning = currentSession.isBlockedByOtherRunning,
@@ -796,7 +810,8 @@ private fun DashboardSessionRow(
  *
  * @param stats Statistics of the whole week.
  * @param subjectStats Tracked subjects offered by the dropdown.
- * @param onMoreClick Called when the user taps "View More Options".
+ * @param onMoreClick Called when the user taps "View More Options", with the selected subject, or
+ *   null while the whole week is shown.
  * @param modifier Modifier applied to the card.
  * @param initialSelectedSubject Subject selected when the card first appears, or null for the week.
  */
@@ -804,7 +819,7 @@ private fun DashboardSessionRow(
 private fun DashboardStatsCard(
     stats: DashboardStats,
     subjectStats: List<DashboardSubjectStat>,
-    onMoreClick: () -> Unit,
+    onMoreClick: (String?) -> Unit,
     modifier: Modifier = Modifier,
     initialSelectedSubject: String? = null,
 ) {
@@ -837,7 +852,7 @@ private fun DashboardStatsCard(
       DashboardSubjectStats(selected)
     }
     FilledTonalButton(
-        onClick = onMoreClick,
+        onClick = { onMoreClick(selected?.subject) },
         modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.STATS_MORE_OPTIONS),
     ) {
       Text(text = stringResource(R.string.dashboard_stats_more_options))
