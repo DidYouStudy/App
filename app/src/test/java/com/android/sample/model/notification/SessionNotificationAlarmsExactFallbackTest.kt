@@ -57,7 +57,7 @@ class SessionNotificationAlarmsExactFallbackTest {
     whenever(alarmManager.setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>()))
         .thenThrow(SecurityException("Exact alarms are not allowed"))
 
-    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload, 0)
+    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).schedule(payload, 0)
 
     verify(alarmManager)
         .setAndAllowWhileIdle(eq(AlarmManager.RTC_WAKEUP), eq(triggerAt), any<PendingIntent>())
@@ -68,7 +68,7 @@ class SessionNotificationAlarmsExactFallbackTest {
   fun allowedExactAlarmIsNotFollowedByAnInexactOne() {
     val triggerAt = payload.notification.at.toEpochMilli()
 
-    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).set(payload, 0)
+    SessionNotificationAlarms(context, FakeAlarmReceiver::class.java).schedule(payload, 0)
 
     verify(alarmManager)
         .setExactAndAllowWhileIdle(

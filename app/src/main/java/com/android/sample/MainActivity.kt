@@ -55,6 +55,8 @@ import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.navigation.eventKindArgument
+import com.android.sample.ui.notification.NotificationFirstSavePromptHost
+import com.android.sample.ui.notification.rememberNotificationFirstSavePrompt
 import com.android.sample.ui.preferences.PreferencesScreen
 import com.android.sample.ui.preferences.rememberScheduleImportLauncher
 import com.android.sample.ui.profile.LocalProfileButtonState
@@ -147,8 +149,12 @@ fun DidYouStudyApp(
     previousRoute = currentRoute
   }
 
+  // The offer of the session reminders after a save is shown over any screen, so it lives here.
+  val reminderPrompt = rememberNotificationFirstSavePrompt()
+
   val profileButtonState by profileButtonViewModel.uiState.collectAsStateWithLifecycle()
   CompositionLocalProvider(LocalProfileButtonState provides profileButtonState) {
+    NotificationFirstSavePromptHost(reminderPrompt)
     NavHost(
         navController = navController,
         startDestination = start.name,
