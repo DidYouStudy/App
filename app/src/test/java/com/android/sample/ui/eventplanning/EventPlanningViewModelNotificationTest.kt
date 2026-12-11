@@ -6,6 +6,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.notification.FakeSessionNotificationScheduler
 import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.UserPreferences
@@ -16,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -183,6 +185,45 @@ class EventPlanningViewModelNotificationTest : EventPlanningViewModelTestBase() 
 
     assertTrue(viewModel.uiState.value.isEventDeleted)
     assertTrue(scheduler.cancelledEventIds.isEmpty())
+  }
+
+  /** A saved personal event creates the signal that lets the UI offer the reminders. */
+  @Test
+  fun addEvent_createsTheSavedSignal() = runTest {
+    val savedSignal = EventSavedSignal()
+    val viewModel = createViewModel(notificationScheduler = scheduler, savedSignal = savedSignal)
+    viewModel.fillValidForm()
+
+    viewModel.addEvent()
+
+    assertTrue(savedSignal.pending.value)
+  }
+
+  /** A save that fails creates no signal: no event was saved. */
+  @Test
+  fun addEvent_saveFails_createsNoSavedSignal() = runTest {
+    whenever(eventsRepository.saveEvent(any()))
+        .thenReturn(Result.failure(EventsException(EventsError.STORAGE_FAILURE)))
+    val savedSignal = EventSavedSignal()
+    val viewModel = createViewModel(notificationScheduler = scheduler, savedSignal = savedSignal)
+    viewModel.fillValidForm()
+
+    viewModel.addEvent()
+
+    assertFalse(savedSignal.pending.value)
+  }
+
+  /** A group session gets no notifications, so it creates no signal either. */
+  @Test
+  fun addEvent_groupSession_createsNoSavedSignal() = runTest {
+    val savedSignal = EventSavedSignal()
+    val viewModel = createViewModel(notificationScheduler = scheduler, savedSignal = savedSignal)
+    viewModel.setEventKind(EventKind.GROUP_SESSION)
+    viewModel.fillValidForm()
+
+    viewModel.addEvent()
+
+    assertFalse(savedSignal.pending.value)
   }
 
   /** Without an injected scheduler, the one installed in the provider is used at call time. */
