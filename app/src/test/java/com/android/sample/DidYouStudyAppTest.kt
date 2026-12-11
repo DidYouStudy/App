@@ -99,7 +99,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_showsLoadingSpinner_whenStartDestinationIsNull() {
-    val user = UserAccount("loading-user", null, null, null)
+    val user = UserAccount("loading-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -122,7 +122,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_resolvesDestinationToDashboard_whenPreferencesLoaded() {
-    val user = UserAccount("existing-user", null, null, null)
+    val user = UserAccount("existing-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -152,7 +152,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_resolvesDestinationToPreferences_whenNoPreferencesFound() {
-    val user = UserAccount("new-user", null, null, null)
+    val user = UserAccount("new-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -182,7 +182,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_navigatesToAuth_onLogOut() {
-    val user = UserAccount("logged-in-user", null, null, null)
+    val user = UserAccount("logged-in-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferences = DeferredPreferencesRepository()
     val onboardingStore = FakeOnboardingStore(mapOf(user.uid to true))
@@ -261,7 +261,7 @@ class DidYouStudyAppTest {
 
   /** Shows the app on the Dashboard for a user who has completed onboarding. */
   private fun showDashboardOfReturningUser() {
-    val user = UserAccount("returning-user", null, null, null)
+    val user = UserAccount("returning-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferences = DeferredPreferencesRepository()
     val onboardingStore = FakeOnboardingStore(mapOf(user.uid to true))

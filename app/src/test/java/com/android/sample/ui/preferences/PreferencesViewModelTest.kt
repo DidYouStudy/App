@@ -39,7 +39,7 @@ class PreferencesViewModelTest {
     Dispatchers.setMain(testDispatcher)
     repository = mock(PreferencesRepository::class.java)
     authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
   }
 
   @After

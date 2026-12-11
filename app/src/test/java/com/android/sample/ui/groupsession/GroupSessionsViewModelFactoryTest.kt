@@ -203,7 +203,7 @@ class GroupSessionsViewModelFactoryTest {
     }
   }
 
-  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid, null)
+  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid)
 
   private fun session(id: String, creator: String, startsAt: Instant, endsAt: Instant) =
       GroupSession(

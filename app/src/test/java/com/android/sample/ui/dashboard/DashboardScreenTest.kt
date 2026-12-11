@@ -582,7 +582,7 @@ class DashboardScreenTest {
     val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
     val authRepo =
         TestAuthRepository().apply {
-          currentUser.value = UserAccount("alice", "Alice", "alice@example.com", null)
+          currentUser.value = UserAccount("alice", "Alice", "alice@example.com")
         }
     val eventsRepo = InMemoryEventsRepository()
     val groupRepo = InMemoryGroupSessionsRepository()

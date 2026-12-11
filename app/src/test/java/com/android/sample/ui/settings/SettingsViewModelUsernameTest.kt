@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import com.android.sample.model.auth.AuthRepository
@@ -66,7 +67,7 @@ class SettingsViewModelUsernameTest {
     authRepository = mock()
     whenever(authRepository.currentUser).thenReturn(currentUser)
     repository = FakeProfileRepository(UserProfile(uid = "u1", username = "alice"))
-    currentUser.value = UserAccount(uid = "u1", email = "a@b.c", displayName = "A", photoUrl = null)
+    currentUser.value = UserAccount(uid = "u1", email = "a@b.c", displayName = "A")
   }
 
   @After

@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import com.android.sample.model.auth.UserAccount
@@ -62,7 +63,7 @@ class ScheduleImportViewModelTest {
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
     auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount("user-1", null, null, null)
+    auth.currentUser.value = UserAccount("user-1", null, null)
     trackedSubjects = InMemoryTrackedSubjectRepository()
     viewModel = viewModelWith(trackedSubjects)
   }

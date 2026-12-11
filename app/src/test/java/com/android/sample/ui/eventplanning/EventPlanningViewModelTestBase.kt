@@ -126,8 +126,7 @@ abstract class EventPlanningViewModelTestBase {
       backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
 
   /** Creates an account with no optional profile fields. */
-  protected fun account(uid: String) =
-      UserAccount(uid = uid, email = null, displayName = null, photoUrl = null)
+  protected fun account(uid: String) = UserAccount(uid = uid, email = null, displayName = null)
 
   /** Creates a ViewModel backed by the repositories configured by the test. */
   protected fun createViewModel(

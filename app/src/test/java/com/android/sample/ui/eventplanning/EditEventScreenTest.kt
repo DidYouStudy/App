@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
@@ -101,7 +102,7 @@ class EditEventScreenTest {
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
     TrackedSubjectRepositoryProvider.setRepository(InMemoryTrackedSubjectRepository())
-    currentUser.value = UserAccount("user-1", null, null, null)
+    currentUser.value = UserAccount("user-1", null, null)
     whenever(authRepository.currentUser).thenReturn(currentUser)
     whenever(eventsRepository.observeSubjects(any()))
         .thenReturn(flowOf(Result.success(emptyList())))

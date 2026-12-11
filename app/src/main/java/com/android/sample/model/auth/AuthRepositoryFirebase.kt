@@ -101,12 +101,7 @@ class AuthRepositoryFirebase(
   }
 
   private fun FirebaseUser.toUserAccount() =
-      UserAccount(
-          uid = uid,
-          email = email,
-          displayName = displayName,
-          photoUrl = photoUrl?.toString(),
-      )
+      UserAccount(uid = uid, email = email, displayName = displayName)
 
   /** Maps Firebase sign-in failures to [AuthError]; see each value for what it means. */
   private fun Exception.toAuthError(): AuthError =

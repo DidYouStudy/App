@@ -85,7 +85,7 @@ class TopLevelScreensProfileButtonTest {
         override val currentUser = MutableStateFlow<UserAccount?>(null)
 
         override suspend fun signInWithGoogle(idToken: String) =
-            UserAccount("test-user", null, "Test user", null)
+            UserAccount("test-user", null, "Test user")
 
         override suspend fun signOut() = Unit
       }

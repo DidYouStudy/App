@@ -171,7 +171,7 @@ class GroupSessionScreenTest {
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
     repo.reset()
-    authRepository.currentUser.value = UserAccount("user-1", null, "Alice", null)
+    authRepository.currentUser.value = UserAccount("user-1", null, "Alice")
   }
 
   @Test
@@ -1590,12 +1590,12 @@ class GroupSessionScreenTest {
   }
 
   private class FakeAuthRepository(override val currentUserId: String) : AuthRepository {
-    override val currentUser = MutableStateFlow(UserAccount(currentUserId, null, "Alice", null))
+    override val currentUser = MutableStateFlow(UserAccount(currentUserId, null, "Alice"))
     override val isAuthenticated: Boolean
       get() = true
 
     override suspend fun signInWithGoogle(idToken: String): UserAccount =
-        UserAccount(currentUserId, null, "Alice", null)
+        UserAccount(currentUserId, null, "Alice")
 
     override suspend fun signOut() = Unit
   }

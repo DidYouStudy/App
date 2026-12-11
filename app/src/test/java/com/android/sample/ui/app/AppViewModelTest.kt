@@ -1,6 +1,7 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Gemini AI Agent
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.app
 
 import com.android.sample.model.auth.UserAccount
@@ -64,7 +65,7 @@ class AppViewModelTest {
 
   @Test
   fun startDestinationIsDashboardWhenAuthenticatedAndOnboarded() {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     onboardingStore.setCompletedOnboarding(user.uid, true)
     val viewModel = AppViewModel(authRepository, preferencesRepository, onboardingStore)
@@ -74,7 +75,7 @@ class AppViewModelTest {
 
   @Test
   fun startDestinationIsPreferencesWhenAuthenticatedWithoutOnboarding() {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     onboardingStore.setCompletedOnboarding(user.uid, false)
     val viewModel = AppViewModel(authRepository, preferencesRepository, onboardingStore)
@@ -84,7 +85,7 @@ class AppViewModelTest {
 
   @Test
   fun startDestinationIsNullWhenAuthenticatedWithMissingOnboardingFlag() {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     val viewModel = AppViewModel(authRepository, preferencesRepository, onboardingStore)
 
@@ -144,7 +145,7 @@ class AppViewModelTest {
 
   @Test
   fun resolveStartDestination_instanceMethodDelegatesWithCurrentStartDestination() {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     onboardingStore.setCompletedOnboarding(user.uid, true)
     val viewModel = AppViewModel(authRepository, preferencesRepository, onboardingStore)
@@ -154,7 +155,7 @@ class AppViewModelTest {
 
   @Test
   fun loadDestinationUpdatesOnboardingStoreWhenPreferencesExist() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     val prefs = UserPreferences(userId = user.uid)
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(prefs))
 
@@ -168,7 +169,7 @@ class AppViewModelTest {
 
   @Test
   fun loadDestinationClearsOnboardingStoreWhenPreferencesNull() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     onboardingStore.setCompletedOnboarding(user.uid, true)
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
 
@@ -189,7 +190,7 @@ class AppViewModelTest {
 
   @Test
   fun authenticatedUserWithoutPreferencesStartsFirstTimeSignIn() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
 
@@ -200,7 +201,7 @@ class AppViewModelTest {
 
   @Test
   fun authenticatedUserWithPreferencesStartsDashboard() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid))
         .thenReturn(Result.success(UserPreferences(userId = user.uid)))
@@ -212,7 +213,7 @@ class AppViewModelTest {
 
   @Test
   fun signingOutChangesStateToLogOut() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
     val viewModel = AppViewModel(authRepository, preferencesRepository)
@@ -224,7 +225,7 @@ class AppViewModelTest {
 
   @Test
   fun signingInEmitsPreferencesDestinationForFirstTimeUser() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
     val viewModel = AppViewModel(authRepository, preferencesRepository)
     val destinations = mutableListOf<Screen>()
@@ -273,7 +274,7 @@ class AppViewModelTest {
 
   @Test
   fun firstTimeStateOnlyAllowsPreferencesDestination() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
     val viewModel = AppViewModel(authRepository, preferencesRepository)
@@ -285,7 +286,7 @@ class AppViewModelTest {
 
   @Test
   fun returningUserOnlyAllowsAuthenticatedDestinations() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid))
         .thenReturn(Result.success(UserPreferences(userId = user.uid)))
@@ -308,7 +309,7 @@ class AppViewModelTest {
   /** First-time onboarding is unchanged: saving moves to Dashboard and closes the flow. */
   @Test
   fun savingFirstTimePreferencesStillMovesToDashboard() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid)).thenReturn(Result.success(null))
     val viewModel = AppViewModel(authRepository, preferencesRepository)
@@ -333,7 +334,7 @@ class AppViewModelTest {
 
   /** Builds a view model for a signed-in user who already has saved preferences. */
   private suspend fun signedInViewModelWithPreferences(): AppViewModel {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid))
         .thenReturn(Result.success(UserPreferences(userId = user.uid)))

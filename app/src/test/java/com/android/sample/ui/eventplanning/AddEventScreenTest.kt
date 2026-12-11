@@ -115,8 +115,7 @@ class AddEventScreenTest {
               )
           )
     }
-    currentUserFlow.value =
-        UserAccount(uid = "user123", email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = "user123", email = null, displayName = null)
   }
 
   @After

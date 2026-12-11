@@ -3,7 +3,6 @@
 // Co-authored-by: Gemini AI Agent
 package com.android.sample.model.auth
 
-import android.net.Uri
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseNetworkException
@@ -43,8 +42,7 @@ class AuthRepositoryFirebaseTest {
   private lateinit var auth: FirebaseAuth
   private lateinit var repository: AuthRepositoryFirebase
   private var cleanup: suspend () -> Unit = {}
-  private val account =
-      UserAccount("uid", "alice@example.com", "Alice", "https://example.com/photo")
+  private val account = UserAccount("uid", "alice@example.com", "Alice")
 
   @Before
   fun setUp() {
@@ -195,7 +193,7 @@ class AuthRepositoryFirebaseTest {
 
   @Test
   fun optionalProfileFieldsMayAllBeAbsent() = runTest {
-    val minimal = UserAccount("uid", null, null, null)
+    val minimal = UserAccount("uid", null, null)
     successfulSignIn(minimal)
     assertEquals(minimal, repository.signInWithGoogle("token"))
   }
@@ -352,7 +350,6 @@ class AuthRepositoryFirebaseTest {
     `when`(user.uid).thenReturn(account.uid)
     `when`(user.email).thenReturn(account.email)
     `when`(user.displayName).thenReturn(account.displayName)
-    `when`(user.photoUrl).thenReturn(account.photoUrl?.let(Uri::parse))
     return user
   }
 

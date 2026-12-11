@@ -45,8 +45,8 @@ class AuthViewModelTest {
   private val profileRepository = FakeProfileRepository()
   private val store = ViewModelStore()
   private lateinit var viewModel: AuthViewModel
-  private val alice = UserAccount("alice", "alice@example.com", "Alice", null)
-  private val bob = UserAccount("bob", null, null, null)
+  private val alice = UserAccount("alice", "alice@example.com", "Alice")
+  private val bob = UserAccount("bob", null, null)
 
   @Before
   fun setUp() {
@@ -960,12 +960,7 @@ class AuthViewModelTest {
       get() = null
 
     override suspend fun signInWithGoogle(idToken: String): UserAccount =
-        UserAccount(
-            uid = "alice",
-            email = "alice@example.com",
-            displayName = "Alice",
-            photoUrl = null,
-        )
+        UserAccount(uid = "alice", email = "alice@example.com", displayName = "Alice")
 
     override suspend fun signOut() = Unit
   }
