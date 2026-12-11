@@ -32,6 +32,10 @@
     <string name="dashboard_end_event_dialog_message">Are you sure you want to end this event?</string>
     <string name="dashboard_end_event_dialog_confirm">End event</string>
     <string name="dashboard_end_event_dialog_cancel">Cancel</string>
+    <string name="dashboard_start_now">Start now</string>
+    <string name="dashboard_start_now_dialog_title">Are you sure you want to start this event early?</string>
+    <!-- %1$s: title of the Current event card (dashboard_current_event) -->
+    <string name="dashboard_start_now_dialog_message">This action will permanently shift the event\'s planned times here and in your calendar, and place it in the “%1$s” card.</string>
     <string name="dashboard_untracked_helper">Untracked course. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_untracked_event_type_helper">%1$s are not tracked. Allow time tracking in preferences&#8230;</string>
     <string name="dashboard_tasks_title">Tasks</string>
@@ -72,6 +76,7 @@
     <string name="dashboard_error_pause_recording">Could not pause tracking time. Please try again.</string>
     <string name="dashboard_error_end_event">Could not end the event. Please try again.</string>
     <string name="dashboard_error_save_tasks">Could not update task status. Please try again.</string>
+    <string name="dashboard_error_start_event_now">Could not start the event early. Please try again.</string>
     <string name="dashboard_retry_button">Retry</string>
     <string name="dashboard_break_time">Break time!</string>
     <!-- Subject statistics detail screen -->

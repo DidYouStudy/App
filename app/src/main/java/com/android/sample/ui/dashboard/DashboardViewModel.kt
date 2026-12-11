@@ -139,6 +139,7 @@ enum class DashboardActionError {
   PAUSE_RECORDING_FAILED,
   END_EVENT_FAILED,
   SAVE_TASKS_FAILED,
+  START_EVENT_NOW_FAILED,
 }
 
 /** Explains why a personal current session cannot record study time. */
@@ -195,8 +196,8 @@ data class CurrentSession(
  * @property studyLogRepository source for session time tracking logs and task snapshots.
  * @property clock provider for current time and time zone calculations.
  * @property minuteTicks emits at each minute boundary; injected for tests.
- * @property notificationScheduler cancels an ended event's notifications; null uses the one of
- *   [SessionNotificationSchedulerProvider] at each call.
+ * @property notificationScheduler reschedules or cancels a personal event's notifications when it
+ *   is started early or ended; null uses [SessionNotificationSchedulerProvider] at each call.
  */
 class DashboardViewModel(
     private val authRepository: AuthRepository,
@@ -343,6 +344,43 @@ class DashboardViewModel(
         }
       } else {
         _uiState.update { it.copy(actionError = DashboardActionError.PAUSE_RECORDING_FAILED) }
+      }
+    }
+  }
+
+  /**
+   * Shifts an upcoming personal event's planned start and end times so it begins immediately while
+   * preserving its original duration. Does not start focus time tracking.
+   */
+  fun startEventNow(eventId: String) {
+    if (observedStudentId == null) return
+    val event = latestEvents.firstOrNull { it.id == eventId } as? PersonalEvent ?: return
+    val exactNow = clock.instant()
+    if (!event.details.startsAt.isAfter(exactNow)) return
+    if (!inFlightStartNows.add(eventId)) return
+
+    val shiftedStart = exactNow.truncatedTo(ChronoUnit.MINUTES)
+    val duration = JavaDuration.between(event.details.startsAt, event.details.endsAt)
+    val updatedEvent =
+        event.copy(
+            details =
+                event.details.copy(
+                    startsAt = shiftedStart,
+                    endsAt = shiftedStart.plus(duration),
+                ),
+            updatedAt = exactNow,
+        )
+    viewModelScope.launch {
+      try {
+        val result = eventsRepository.saveEvent(updatedEvent)
+        if (result.isSuccess) {
+          (notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler())
+              .scheduleForEvent(updatedEvent, latestPreferences)
+        } else {
+          _uiState.update { it.copy(actionError = DashboardActionError.START_EVENT_NOW_FAILED) }
+        }
+      } finally {
+        inFlightStartNows.remove(eventId)
       }
     }
   }
@@ -498,6 +536,7 @@ class DashboardViewModel(
   }
 
   private val inFlightAutoCloses = mutableSetOf<String>()
+  private val inFlightStartNows = mutableSetOf<String>()
   private var preferencesJob: Job? = null
   private var decisionsJob: Job? = null
   private var scheduleJob: Job? = null
@@ -810,12 +849,18 @@ class DashboardViewModel(
         isClickable = true,
         participantCount = (event as? GroupSession)?.memberIds?.size,
         eventKind = if (event is GroupSession) EventKind.GROUP_SESSION else EventKind.PERSONAL,
+        canStartNow = event is PersonalEvent && event.details.startsAt.isAfter(clock.instant()),
     )
   }
 
-  /** Recomputes the current-session projection from the retained event list. */
+  /** Recomputes the session and current-session projections from the retained event list. */
   private fun updateCurrentSessions() {
-    _uiState.update { it.copy(currentSessions = currentSessions(latestEvents)) }
+    _uiState.update {
+      it.copy(
+          sessions = latestEvents.map(::toDashboardSession),
+          currentSessions = currentSessions(latestEvents),
+      )
+    }
   }
 
   /** Auto-closes running logs whose plannedEnd + 2h has passed. */

@@ -1896,6 +1896,70 @@ class DashboardContentTest {
     assertFalse("Text '$expectedText' must not overflow vertically", layout.didOverflowHeight)
   }
 
+  /** Shows the "Start now" button only when canStartNow is true and forwards its click. */
+  @Test
+  fun yourDayCard_showsStartNowButtonOnlyWhenCanStartNowAndInvokesCallback() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "started-1",
+                startTime = "09:00",
+                endTime = "10:30",
+                subject = "Already started",
+                eventType = EventType.STUDY_SESSION,
+                canStartNow = false,
+            ),
+            DashboardSession(
+                id = "upcoming-1",
+                startTime = "14:00",
+                endTime = "15:30",
+                subject = "Upcoming personal",
+                eventType = EventType.EXERCISE_SESSION,
+                location = "CM5",
+                canStartNow = true,
+            ),
+            DashboardSession(
+                id = "group-1",
+                startTime = "16:00",
+                endTime = "17:00",
+                subject = "Group study",
+                eventType = EventType.STUDY_SESSION,
+                participantCount = 4,
+                eventKind = EventKind.GROUP_SESSION,
+                canStartNow = false,
+            ),
+        )
+    var startedId: String? = null
+    var cardClickedId: String? = null
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = sessions,
+          onEventCardClick = { id, _ -> cardClickedId = id },
+          onStartEventNow = { startedId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0))
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(2))
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(2))
+        .assertIsDisplayed()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(1))
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_start_now))
+        .performClick()
+
+    assertEquals("upcoming-1", startedId)
+    assertNull(cardClickedId)
+  }
+
   /** Verifies that all Compose @Preview functions render and execute cleanly without crashing. */
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
