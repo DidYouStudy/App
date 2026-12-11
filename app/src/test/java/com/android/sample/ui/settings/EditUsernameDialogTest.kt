@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import androidx.compose.foundation.layout.Box
@@ -51,11 +52,7 @@ class EditUsernameDialogTest {
     repository = FakeProfileRepository(UserProfile(uid = "u1", username = "alice"))
     val authRepository: AuthRepository = mock()
     whenever(authRepository.currentUser)
-        .thenReturn(
-            MutableStateFlow(
-                UserAccount(uid = "u1", email = "a@b.c", displayName = "A", photoUrl = null)
-            )
-        )
+        .thenReturn(MutableStateFlow(UserAccount(uid = "u1", email = "a@b.c", displayName = "A")))
     // Created once: building it inside setContent would make a new ViewModel on every
     // recomposition.
     val viewModel = SettingsViewModel(authRepository, repository, mock(), mock())

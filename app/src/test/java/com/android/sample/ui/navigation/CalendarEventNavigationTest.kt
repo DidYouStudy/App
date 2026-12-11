@@ -1,4 +1,5 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.navigation
 
 import android.content.Context
@@ -92,8 +93,7 @@ class CalendarEventNavigationTest {
   /** Seeds two distinguishable cards and opens the week containing them. */
   @Before
   fun openCalendarWeek() {
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     val preferences = mock<PreferencesRepository>()
     val trackedSubjects = InMemoryTrackedSubjectRepository()
     runBlocking {

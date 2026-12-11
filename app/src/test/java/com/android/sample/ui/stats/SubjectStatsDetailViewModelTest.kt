@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.stats
 
 import androidx.lifecycle.ViewModel
@@ -63,7 +64,7 @@ class SubjectStatsDetailViewModelTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    auth.currentUser.value = UserAccount(OWNER, "alice@epfl.ch", "Alice", null)
+    auth.currentUser.value = UserAccount(OWNER, "alice@epfl.ch", "Alice")
     runBlocking { subjects.saveDecisions(OWNER, mapOf("Math" to true, "Physics" to true)) }
   }
 
@@ -470,7 +471,7 @@ class SubjectStatsDetailViewModelTest {
 
   @Test
   fun blankUserIdIsTreatedAsSignedOut() {
-    auth.currentUser.value = UserAccount("", "alice@epfl.ch", "Alice", null)
+    auth.currentUser.value = UserAccount("", "alice@epfl.ch", "Alice")
 
     assertTrue(createViewModel().uiState.value.isSignedOut)
   }

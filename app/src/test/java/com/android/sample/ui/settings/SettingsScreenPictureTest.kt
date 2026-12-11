@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import android.app.Activity
@@ -100,8 +101,7 @@ class SettingsScreenPictureTest {
 
   /** Signs in a user who has an uploaded picture, then chooses the menu's remove item. */
   private fun chooseRemovePhoto() {
-    currentUser.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUser.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(SettingsScreenTestTags.EDIT_PICTURE_BUTTON).performClick()
     composeTestRule

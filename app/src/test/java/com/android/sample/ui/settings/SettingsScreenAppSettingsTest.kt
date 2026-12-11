@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import android.Manifest
@@ -637,7 +638,7 @@ class SettingsScreenAppSettingsTest {
 
   @Test
   fun statefulScreenShowsTheSignedInEmail() {
-    setStatefulContent(user = UserAccount("user-1", EMAIL, "Alice", null))
+    setStatefulContent(user = UserAccount("user-1", EMAIL, "Alice"))
 
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       composeTestRule.onAllNodesWithText(EMAIL).fetchSemanticsNodes().isNotEmpty()

@@ -191,7 +191,7 @@ class EventDetailsScreenTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
-    val user = UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    val user = UserAccount(uid = USER_ID, email = null, displayName = null)
     authRepository = mock()
     whenever(authRepository.currentUser).thenReturn(MutableStateFlow<UserAccount?>(user))
     eventsRepository = mock()

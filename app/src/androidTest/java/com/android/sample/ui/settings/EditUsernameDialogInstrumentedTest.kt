@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,8 +27,7 @@ import org.junit.Test
 
 /** Signed-in auth fake for the Settings dialog tests. */
 private class SignedInAuthRepository : AuthRepository {
-  override val currentUser: Flow<UserAccount?> =
-      MutableStateFlow(UserAccount("u1", null, null, null))
+  override val currentUser: Flow<UserAccount?> = MutableStateFlow(UserAccount("u1", null, null))
   override val isAuthenticated: Boolean
     get() = true
 

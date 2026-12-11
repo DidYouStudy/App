@@ -58,7 +58,7 @@ class AuthViewModelFactoryTest {
 
     assertTrue(received.size >= 2)
     assertTrue(received.all { it === received.first() })
-    val user = UserAccount("test-user", null, null, null)
+    val user = UserAccount("test-user", null, null)
     repository.currentUser.value = user
     composeTestRule.waitForIdle()
     assertEquals(user, received.first().authUiState.value.user)
