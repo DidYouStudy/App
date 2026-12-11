@@ -341,7 +341,7 @@ class AppViewModelTest {
   /** The notifications are rebuilt for the user signed in at start, and cleared at sign-out. */
   @Test
   fun resyncsTheNotificationsAtSignInAndClearsThemAtSignOut() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid))
         .thenReturn(Result.success(UserPreferences(userId = user.uid)))
@@ -367,7 +367,7 @@ class AppViewModelTest {
   /** A change of the reminder lead time rebuilds the notifications; other settings do not. */
   @Test
   fun resyncsTheNotificationsWhenTheReminderLeadTimeChanges() = runTest {
-    val user = UserAccount("user-1", null, null, null)
+    val user = UserAccount("user-1", null, null)
     authRepository.currentUser.value = user
     `when`(preferencesRepository.getPreferences(user.uid))
         .thenReturn(Result.success(UserPreferences(userId = user.uid)))
