@@ -122,6 +122,7 @@ claim a group studying session, with specified place, duration and topic.
 Throughout the duration of the studying session, it can be seen by other 
 users on the app.
 
+## Offline mode
 Without an internet connection, users can still access their study plan and 
 learning history, create and edit tasks, track study sessions, and record 
 feedback such as completion, difficulty, notes, or photos. Basic statistics 
