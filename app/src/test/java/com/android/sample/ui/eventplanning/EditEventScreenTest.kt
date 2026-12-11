@@ -3,6 +3,7 @@
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
@@ -39,6 +41,7 @@ import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags
 import com.android.sample.ui.sharedComponents.FormContentTestTags
 import java.time.Clock
 import java.time.Instant
@@ -155,6 +158,82 @@ class EditEventScreenTest {
     composeTestRule.waitForIdle()
     testDispatcher.scheduler.advanceUntilIdle()
     composeTestRule.waitForIdle()
+  }
+
+  /** Shows [EditEventScreen] for [eventId] and waits until the event has been loaded. */
+  private fun showEditScreen(
+      viewModel: EventPlanningViewModel,
+      eventId: String = storedEvent.id,
+      eventKind: EventKind = EventKind.PERSONAL,
+      onBackClick: () -> Unit = {},
+      onEventDelete: () -> Unit = {},
+  ) {
+    composeTestRule.setContent {
+      EditEventScreen(
+          eventId = eventId,
+          eventKind = eventKind,
+          viewModel = viewModel,
+          onBackClick = onBackClick,
+          onEventSaved = {},
+          onEventDelete = onEventDelete,
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+  }
+
+  /** Stubs an editable group session hosted by the signed-in user and returns its ID. */
+  private fun stubHostedGroupSession(): String {
+    val session =
+        GroupSession(
+            id = "session-1",
+            createdBy = "user-1",
+            memberIds = listOf("user-1"),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Subject",
+                    startsAt = Instant.parse("2026-10-27T14:00:00Z"),
+                    endsAt = Instant.parse("2026-10-27T16:00:00Z"),
+                ),
+            createdAt = Instant.parse("2026-10-20T09:00:00Z"),
+        )
+    runBlocking {
+      whenever(groupSessionsRepository.getSession(session.id)).thenReturn(Result.success(session))
+      whenever(groupSessionsRepository.deleteSession(any(), any())).thenReturn(Result.success(Unit))
+    }
+    return session.id
+  }
+
+  /** Taps the screen's Delete button, which opens the confirmation dialog. */
+  private fun tapDelete() {
+    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+  }
+
+  /** Taps "Delete" in the confirmation dialog. */
+  private fun confirmDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CONFIRM_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+  }
+
+  /** Taps "Cancel" in the confirmation dialog. */
+  private fun cancelDelete() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CANCEL_BUTTON).performClick()
+    finishPendingComposeAndViewModelWork()
+  }
+
+  /** Asserts the confirmation dialog is open, with its title. */
+  private fun assertDeleteDialogDisplayed() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(ConfirmDeleteEventDialogTestTags.TITLE)
+        .assertTextEquals(context.getString(R.string.confirm_delete_event_dialog_title))
+  }
+
+  /** Asserts the confirmation dialog is not open. */
+  private fun assertDeleteDialogClosed() {
+    composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
   }
 
   /** Builds a minimal campus location for tests; only the name is usually relevant. */
@@ -578,12 +657,148 @@ class EditEventScreenTest {
     finishPendingComposeAndViewModelWork()
     assertTrue(viewModel.uiState.value.isEditing)
 
-    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).performClick()
-    testDispatcher.scheduler.advanceUntilIdle()
-    composeTestRule.waitForIdle()
+    tapDelete()
+    confirmDelete()
+
+    assertTrue(eventDeleted)
+    assertDeleteDialogClosed()
+    runBlocking { verify(eventsRepository).deleteEvent("user-1", storedEvent.id) }
+  }
+
+  @Test
+  fun confirmationIsNotShownUntilDeleteIsTapped() {
+    showEditScreen(createViewModel())
+
+    assertDeleteDialogClosed()
+  }
+
+  @Test
+  fun deleteButtonOpensConfirmationWithoutDeletingAPersonalEvent() {
+    var eventDeleted = false
+    showEditScreen(createViewModel(), onEventDelete = { eventDeleted = true })
+
+    tapDelete()
+
+    assertDeleteDialogDisplayed()
+    assertFalse(eventDeleted)
+    runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
+  }
+
+  @Test
+  fun cancellingConfirmationKeepsPersonalEventAndUnsavedEdits() {
+    val viewModel = createViewModel()
+    var eventDeleted = false
+    var backClicked = false
+    showEditScreen(
+        viewModel,
+        onBackClick = { backClicked = true },
+        onEventDelete = { eventDeleted = true },
+    )
+    viewModel.setLocation("INF 2")
+    finishPendingComposeAndViewModelWork()
+    tapDelete()
+
+    cancelDelete()
+
+    assertDeleteDialogClosed()
+    assertFalse(eventDeleted)
+    assertFalse(backClicked)
+    assertEquals("INF 2", viewModel.uiState.value.location)
+    composeTestRule.onNodeWithTag(Tags.LOCATION_SELECTOR).assertTextContains("INF 2")
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
+    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).assertIsEnabled()
+    runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
+  }
+
+  @Test
+  fun pressingBackOnConfirmationDismissesItWithoutDeletingOrLeavingTheScreen() {
+    val viewModel = createViewModel()
+    var eventDeleted = false
+    var backClicked = false
+    showEditScreen(
+        viewModel,
+        onBackClick = { backClicked = true },
+        onEventDelete = { eventDeleted = true },
+    )
+    viewModel.setLocation("INF 2")
+    finishPendingComposeAndViewModelWork()
+    tapDelete()
+    assertDeleteDialogDisplayed()
+
+    Espresso.pressBack()
+    finishPendingComposeAndViewModelWork()
+
+    assertDeleteDialogClosed()
+    assertFalse(eventDeleted)
+    assertFalse(backClicked)
+    assertEquals("INF 2", viewModel.uiState.value.location)
+    composeTestRule.onNodeWithTag(Tags.SCREEN_CONTAINER).assertIsDisplayed()
+    runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
+  }
+
+  @Test
+  fun confirmationCanBeReopenedAfterBeingCancelled() {
+    var eventDeleted = false
+    showEditScreen(createViewModel(), onEventDelete = { eventDeleted = true })
+    tapDelete()
+    cancelDelete()
+    assertFalse(eventDeleted)
+
+    tapDelete()
+    assertDeleteDialogDisplayed()
+    confirmDelete()
 
     assertTrue(eventDeleted)
     runBlocking { verify(eventsRepository).deleteEvent("user-1", storedEvent.id) }
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun confirmationStaysOpenAcrossStateRestoration() {
+    val viewModel = createViewModel()
+    val restorationTester = SavedInstanceStateRestorer(composeTestRule)
+    restorationTester.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+    tapDelete()
+    assertDeleteDialogDisplayed()
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    finishPendingComposeAndViewModelWork()
+
+    assertDeleteDialogDisplayed()
+    runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
+  }
+
+  @Test
+  fun dismissedConfirmationStaysClosedAcrossStateRestoration() {
+    val viewModel = createViewModel()
+    val restorationTester = SavedInstanceStateRestorer(composeTestRule)
+    restorationTester.setContent {
+      EditEventScreen(
+          eventId = storedEvent.id,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+          onEventDelete = {},
+      )
+    }
+    finishPendingComposeAndViewModelWork()
+    tapDelete()
+    cancelDelete()
+
+    restorationTester.emulateSavedInstanceStateRestore()
+    finishPendingComposeAndViewModelWork()
+
+    assertDeleteDialogClosed()
+    composeTestRule.onNodeWithTag(Tags.SCREEN_CONTAINER).assertIsDisplayed()
   }
 
   @Test
@@ -721,11 +936,93 @@ class EditEventScreenTest {
 
     finishPendingComposeAndViewModelWork()
 
-    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).performClick()
-    finishPendingComposeAndViewModelWork()
+    tapDelete()
+    confirmDelete()
 
     assertTrue(deleted)
     runBlocking { verify(groupSessionsRepository).deleteSession("user-1", "session-1") }
+  }
+
+  @Test
+  fun deleteButtonOpensConfirmationWithoutDeletingAGroupSession() {
+    val sessionId = stubHostedGroupSession()
+    var deleted = false
+    showEditScreen(
+        createViewModel(),
+        eventId = sessionId,
+        eventKind = EventKind.GROUP_SESSION,
+        onEventDelete = { deleted = true },
+    )
+
+    tapDelete()
+
+    assertDeleteDialogDisplayed()
+    assertFalse(deleted)
+    runBlocking { verify(groupSessionsRepository, never()).deleteSession(any(), any()) }
+    runBlocking { verify(eventsRepository, never()).deleteEvent(any(), any()) }
+  }
+
+  @Test
+  fun cancellingConfirmationKeepsTheGroupSession() {
+    val sessionId = stubHostedGroupSession()
+    var deleted = false
+    showEditScreen(
+        createViewModel(),
+        eventId = sessionId,
+        eventKind = EventKind.GROUP_SESSION,
+        onEventDelete = { deleted = true },
+    )
+    tapDelete()
+
+    cancelDelete()
+
+    assertDeleteDialogClosed()
+    assertFalse(deleted)
+    composeTestRule.onNodeWithTag(Tags.DELETE_BUTTON).assertIsEnabled()
+    runBlocking { verify(groupSessionsRepository, never()).deleteSession(any(), any()) }
+  }
+
+  @Test
+  fun pressingBackOnConfirmationKeepsTheGroupSession() {
+    val sessionId = stubHostedGroupSession()
+    var deleted = false
+    var backClicked = false
+    showEditScreen(
+        createViewModel(),
+        eventId = sessionId,
+        eventKind = EventKind.GROUP_SESSION,
+        onBackClick = { backClicked = true },
+        onEventDelete = { deleted = true },
+    )
+    tapDelete()
+
+    Espresso.pressBack()
+    finishPendingComposeAndViewModelWork()
+
+    assertDeleteDialogClosed()
+    assertFalse(deleted)
+    assertFalse(backClicked)
+    runBlocking { verify(groupSessionsRepository, never()).deleteSession(any(), any()) }
+  }
+
+  @Test
+  fun confirmingClosesTheDialogAndDeletesTheGroupSession() {
+    val sessionId = stubHostedGroupSession()
+    var deleted = false
+    showEditScreen(
+        createViewModel(),
+        eventId = sessionId,
+        eventKind = EventKind.GROUP_SESSION,
+        onEventDelete = { deleted = true },
+    )
+    tapDelete()
+    assertDeleteDialogDisplayed()
+
+    confirmDelete()
+
+    assertDeleteDialogClosed()
+    assertTrue(deleted)
+    runBlocking { verify(groupSessionsRepository).deleteSession("user-1", sessionId) }
   }
 
   @Test
