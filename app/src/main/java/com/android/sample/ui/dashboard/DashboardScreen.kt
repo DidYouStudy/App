@@ -315,7 +315,7 @@ fun DashboardScreen(
               },
               modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM),
           ) {
-            Text(text = stringResource(R.string.dashboard_start_now_dialog_confirm))
+            Text(text = stringResource(R.string.confirm))
           }
         },
         dismissButton = {
@@ -323,7 +323,7 @@ fun DashboardScreen(
               onClick = { pendingStartNowEventId = null },
               modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL),
           ) {
-            Text(text = stringResource(R.string.dashboard_start_now_dialog_cancel))
+            Text(text = stringResource(R.string.cancel))
           }
         },
         modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG),

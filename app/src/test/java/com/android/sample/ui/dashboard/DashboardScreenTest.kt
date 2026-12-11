@@ -672,7 +672,7 @@ class DashboardScreenTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.dashboard_start_now_dialog_confirm))
+        .assertTextEquals(context.getString(R.string.confirm))
         .performClick()
 
     assertEquals("evt-upcoming", startedEventId)
@@ -706,7 +706,7 @@ class DashboardScreenTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.dashboard_start_now_dialog_cancel))
+        .assertTextEquals(context.getString(R.string.cancel))
         .performClick()
 
     assertNull(startedEventId)
