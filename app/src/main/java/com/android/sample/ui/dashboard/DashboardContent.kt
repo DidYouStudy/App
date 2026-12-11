@@ -179,7 +179,7 @@ internal fun DashboardStatsValues.toDisplayStats(): DashboardStats =
  * @param stats Weekly statistics shown in the stats card when no subject is selected.
  * @param onEventCardClick Called when the user taps an event card.
  * @param onMoreStatsClick Called when the user taps "View More Options" in the stats card, with the
- *   selected subject, or null while the whole week is shown.
+ *   selected subject.
  * @param subjectStats Tracked subjects that can be selected in the stats card.
  * @param onStartTracking Called when the user taps 'Start tracking time'.
  * @param onPauseTracking Called when the user taps 'Pause tracking time'.
@@ -194,7 +194,7 @@ fun DashboardContent(
     stats: DashboardStats = DashboardStats(),
     onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
     onParticipantsClick: (String) -> Unit = {},
-    onMoreStatsClick: (String?) -> Unit = {},
+    onMoreStatsClick: (String) -> Unit = {},
     subjectStats: List<DashboardSubjectStat> = emptyList(),
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
@@ -982,15 +982,14 @@ internal fun DashboardSessionRow(
 
 /**
  * Displays the study statistics card. A dropdown switches between the whole week and one tracked
- * subject; "View More Options" leads to the detailed statistics.
+ * subject; when a subject is selected, "View More Options" leads to its detailed statistics.
  *
  * The week is shown by default, and again if the selected subject stops being tracked; the
  * selection is then forgotten, even if the subject is tracked again later.
  *
  * @param stats Statistics of the whole week.
  * @param subjectStats Tracked subjects offered by the dropdown.
- * @param onMoreClick Called when the user taps "View More Options", with the selected subject, or
- *   null while the whole week is shown.
+ * @param onMoreClick Called when the user taps "View More Options" with the selected subject.
  * @param modifier Modifier applied to the card.
  * @param initialSelectedSubject Subject selected when the card first appears, or null for the week.
  */
@@ -998,7 +997,7 @@ internal fun DashboardSessionRow(
 private fun DashboardStatsCard(
     stats: DashboardStats,
     subjectStats: List<DashboardSubjectStat>,
-    onMoreClick: (String?) -> Unit,
+    onMoreClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     initialSelectedSubject: String? = null,
 ) {
@@ -1029,17 +1028,17 @@ private fun DashboardStatsCard(
       DashboardWeekStats(stats)
     } else {
       DashboardSubjectStats(selected)
-    }
-    FilledTonalButton(
-        onClick = { onMoreClick(selected?.subject) },
-        modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.STATS_MORE_OPTIONS),
-    ) {
-      Text(text = stringResource(R.string.dashboard_stats_more_options))
-      Icon(
-          imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-          contentDescription = null,
-          modifier = Modifier.padding(start = Spacing.small).size(Dimens.iconSizeSmall),
-      )
+      FilledTonalButton(
+          onClick = { onMoreClick(selected.subject) },
+          modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.STATS_MORE_OPTIONS),
+      ) {
+        Text(text = stringResource(R.string.dashboard_stats_more_options))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            modifier = Modifier.padding(start = Spacing.small).size(Dimens.iconSizeSmall),
+        )
+      }
     }
   }
 }
