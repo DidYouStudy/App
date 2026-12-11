@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.PersonalEvent
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -40,7 +41,13 @@ data class SessionNotificationPayload(
           .putExtra(EXTRA_KIND, notification.kind.name)
           .putExtra(EXTRA_TIME, notification.at.toEpochMilli())
 
+  /** Whether, at [now], the notification is more than [LATE_LIMIT] past its due time. */
+  fun isTooLateAt(now: Instant): Boolean = now.isAfter(notification.at.plus(LATE_LIMIT))
+
   companion object {
+    /** How long after its due time a notification is still shown. */
+    val LATE_LIMIT: Duration = Duration.ofMinutes(5)
+
     private const val EXTRA_EVENT_ID = "com.android.sample.notification.EVENT_ID"
     private const val EXTRA_SUBJECT = "com.android.sample.notification.SUBJECT"
     private const val EXTRA_TYPE = "com.android.sample.notification.TYPE"

@@ -17,6 +17,7 @@ import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationResync
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -29,6 +30,7 @@ import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.util.Locale
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Most subjects the student can have in the Preferences list (guards against malicious input). */
 internal const val MAX_SUBJECTS = 50
@@ -77,12 +80,19 @@ sealed interface PreferencesUiState {
   data class Error(val error: PreferencesError) : PreferencesUiState
 }
 
+/**
+ * Loads and saves the signed-in user's preferences and tracked subjects.
+ *
+ * @param notificationResync rebuilds the session notifications after a save that changes the break
+ *   settings; null leaves them untouched.
+ */
 class PreferencesViewModel(
     private val repository: PreferencesRepository,
     private val authRepository: AuthRepository,
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore = OnboardingStoreProvider.getStore(),
     private val campusLocationRepository: CampusLocationRepository? = null,
+    private val notificationResync: SessionNotificationResync? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow<PreferencesUiState>(PreferencesUiState.Loading)
@@ -342,6 +352,7 @@ class PreferencesViewModel(
   fun updatePreferences(updated: UserPreferences, onSuccess: () -> Unit = {}) {
     if (_isSaving.value) return
     _isSaving.value = true
+    val previous = (_uiState.value as? PreferencesUiState.Success)?.preferences
     viewModelScope.launch {
       try {
         if (!saveSubjectEdits(updated.userId)) return@launch
@@ -353,6 +364,10 @@ class PreferencesViewModel(
               onboardingStore.setCompletedOnboarding(updated.userId, true)
               _uiState.value = PreferencesUiState.Success(updated)
               onSuccess()
+              if (breaksChanged(previous, updated)) {
+                // Finishes even when onSuccess closes the screen and clears this ViewModel.
+                withContext(NonCancellable) { notificationResync?.resync() }
+              }
             }
             .onFailure { exception ->
               // Users see only the translated message; the cause goes to the log for debugging.
@@ -368,6 +383,12 @@ class PreferencesViewModel(
 
   private companion object {
     const val TAG = "PreferencesViewModel"
+
+    /** Whether [updated] has other break settings than [previous]; true when [previous] is null. */
+    fun breaksChanged(previous: UserPreferences?, updated: UserPreferences): Boolean =
+        previous == null ||
+            previous.breakFrequencyMinutes != updated.breakFrequencyMinutes ||
+            previous.breakLengthMinutes != updated.breakLengthMinutes
 
     /**
      * Stored decisions overlaid with unsaved [edits], by subject key. Each subject gets the
@@ -397,6 +418,7 @@ class PreferencesViewModelFactory(
     private val trackedSubjectRepository: TrackedSubjectRepository,
     private val onboardingStore: OnboardingStore? = null,
     private val campusLocationRepository: CampusLocationRepository? = null,
+    private val notificationResync: SessionNotificationResync? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == PreferencesViewModel::class.java) {
@@ -409,6 +431,7 @@ class PreferencesViewModelFactory(
         trackedSubjectRepository,
         onboardingStore ?: OnboardingStoreProvider.getStore(),
         campusLocationRepository,
+        notificationResync,
     )
         as T
   }
@@ -418,14 +441,17 @@ class PreferencesViewModelFactory(
 @Composable
 fun preferencesViewModel(): PreferencesViewModel {
   val context = androidx.compose.ui.platform.LocalContext.current
+  val repository = PreferencesRepositoryProvider.getRepository()
+  val authRepository = AuthRepositoryProvider.getRepository(context)
   return viewModel(
       factory =
           PreferencesViewModelFactory(
-              PreferencesRepositoryProvider.getRepository(),
-              AuthRepositoryProvider.getRepository(context),
+              repository,
+              authRepository,
               TrackedSubjectRepositoryProvider.getRepository(),
               OnboardingStoreProvider.getStore(context),
               CampusLocationRepositoryProvider.getRepository(context),
+              SessionNotificationResync(authRepository, preferences = repository),
           ),
   )
 }

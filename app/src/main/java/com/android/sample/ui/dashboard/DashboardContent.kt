@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.isSpecified
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
@@ -200,7 +201,6 @@ fun DashboardContent(
     onEndEvent: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
     onStartEventNow: (String) -> Unit = {},
-    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   Column(
       modifier =
@@ -229,7 +229,6 @@ fun DashboardContent(
         onEventCardClick = onEventCardClick,
         onParticipantsClick = onParticipantsClick,
         onStartEventNow = onStartEventNow,
-        sessionTrailingContent = sessionTrailingContent,
     )
     DashboardStatsCard(
         stats = stats,
@@ -420,7 +419,7 @@ fun CurrentSessionCard(
           onEndEvent = onEndEvent,
       )
 
-      if (!currentSession.canRecord && currentSession.session.isClickable) {
+      if (!currentSession.canRecord && currentSession.session.eventKind == EventKind.PERSONAL) {
         val helperText =
             when (currentSession.untrackedReason) {
               UntrackedReason.EVENT_TYPE ->
@@ -528,7 +527,7 @@ private fun CurrentSessionControls(
     onPauseTracking: () -> Unit,
     onEndEvent: () -> Unit,
 ) {
-  val canEndEvent = currentSession.session.isClickable
+  val canEndEvent = currentSession.session.eventKind == EventKind.PERSONAL
   val showTrackingToggle = currentSession.canRecord || currentSession.isRecording
   if (!showTrackingToggle && !canEndEvent) return
 
@@ -675,7 +674,6 @@ internal fun DashboardDayCard(
     onEventCardClick: (String, EventKind) -> Unit = { _, _ -> },
     onParticipantsClick: (String) -> Unit = {},
     onStartEventNow: (String) -> Unit = {},
-    sessionTrailingContent: (@Composable (DashboardSession) -> Unit)? = null,
 ) {
   DashboardCard(testTag = DashboardContentTestTags.YOUR_DAY_CARD, modifier = modifier) {
     DashboardCardTitle(R.string.dashboard_your_day, DashboardContentTestTags.YOUR_DAY_TITLE)
@@ -694,12 +692,11 @@ internal fun DashboardDayCard(
         sessions.forEachIndexed { index, session ->
           val trailingSlot: (@Composable () -> Unit)? =
               when {
-                sessionTrailingContent != null -> ({ sessionTrailingContent(session) })
                 session.participantCount != null -> ({
                       CompactParticipantsPill(
                           participantCount = session.participantCount,
                           onClick = { onParticipantsClick(session.id) },
-                          height = Dimens.cornerPill,
+                          height = Dimens.sessionParticipantsPillHeight,
                           modifier =
                               Modifier.testTag(
                                   DashboardContentTestTags.sessionParticipantsPill(index)
@@ -872,8 +869,9 @@ internal fun DashboardSessionRow(
       val dotRadius = Dimens.sessionTimelineDotSize.toPx() / 2f
       val strokeWidth = Dimens.sessionTimelineLineWidth.toPx()
       val gap = Dimens.sessionTimelineDotGap.toPx()
+      val lineHeight = timeStyle.lineHeight.takeIf { it.isSpecified } ?: timeStyle.fontSize
       val dotCenterY =
-          with(density) { Spacing.extraSmall.toPx() + timeStyle.lineHeight.toPx() }
+          with(density) { Spacing.extraSmall.toPx() + lineHeight.toPx() }
               .coerceIn(dotRadius, (size.height - dotRadius).coerceAtLeast(dotRadius))
 
       // Line segment above the dot (omitted on the first row).

@@ -7,11 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.android.sample.model.notification.SessionNotificationAlarms
 import com.android.sample.model.notification.SessionNotificationChannel
 import com.android.sample.model.notification.SessionNotificationPayload
+import java.time.Clock
 
 /**
  * Receives an alarm of an event and shows the reminder it carries.
@@ -23,11 +25,15 @@ class SessionNotificationReceiver : BroadcastReceiver() {
   /**
    * Shows the reminder of the payload carried by [intent]; an intent without one is ignored.
    *
-   * It is not shown when the device does not allow this app's notifications. The later reminders
-   * have their own alarms, so they still show if the user allows them in the meantime.
+   * It is not shown when it arrives more than [SessionNotificationPayload.LATE_LIMIT] after its due
+   * time, or when the device does not allow this app's notifications. The later reminders have
+   * their own alarms, so they still show if the user allows them in the meantime.
    */
   override fun onReceive(context: Context, intent: Intent) {
     val payload = SessionNotificationPayload.fromIntent(intent) ?: return
+
+    // A reminder delivered too late, e.g. held back by the system, no longer matches the session.
+    if (payload.isTooLateAt(clock.instant())) return
 
     // Notifications blocked for the app in the device's settings: it cannot be shown.
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
@@ -50,5 +56,10 @@ class SessionNotificationReceiver : BroadcastReceiver() {
             SessionNotificationAlarms.NOTIFICATION_ID,
             SessionNotificationContent.build(context, payload),
         )
+  }
+
+  companion object {
+    /** The clock telling how late a reminder arrives; tests replace it with a fixed one. */
+    @VisibleForTesting var clock: Clock = Clock.systemDefaultZone()
   }
 }

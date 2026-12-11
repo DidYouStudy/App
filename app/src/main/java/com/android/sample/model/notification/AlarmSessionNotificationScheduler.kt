@@ -27,41 +27,32 @@ import java.time.Duration
  * @param settings the device settings: how long before a session starts the reminder is due. Read
  *   at each call, so a change applies to the next event saved.
  * @param receiverClass the receiver that shows a notification when an alarm goes off.
+ * @param refreshReceiverClass the receiver that resyncs the notifications when the refresh alarm
+ *   goes off.
  * @param clock the clock deciding which notifications are already in the past.
  */
 class AlarmSessionNotificationScheduler(
     context: Context,
     private val settings: AppSettingsRepository,
     receiverClass: Class<out BroadcastReceiver>,
+    refreshReceiverClass: Class<out BroadcastReceiver>,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : SessionNotificationScheduler {
   private val context: Context = context.applicationContext
   private val alarms = SessionNotificationAlarms(this.context, receiverClass)
+  private val refreshAlarm = SessionNotificationRefreshAlarm(this.context, refreshReceiverClass)
   /** The number of alarms set for each event, by event ID. */
   private val alarmCounts =
       this.context.getSharedPreferences(ALARM_COUNTS_FILE, Context.MODE_PRIVATE)
 
   /**
-   * Replaces the alarms of [event] with one for each reminder still to show. None is set when
-   * nothing is left to show.
+   * Replaces the alarms of [event] with one for each reminder still to show within
+   * [SessionNotificationScheduler.HORIZON]. None is set when nothing is left to show.
    */
   override fun scheduleForEvent(event: PersonalEvent, preferences: UserPreferences) {
     try {
       cancelAlarms(event.id)
-      val current = settings.settings.value
-      val notifications =
-          SessionNotificationCalculator.compute(
-              event,
-              preferences,
-              clock,
-              Duration.ofMinutes(current.reminderLeadMinutes.toLong()),
-          )
-      if (notifications.isEmpty()) return
-      // Saved before setting the alarms, so that those set before a failure can still be cancelled.
-      alarmCounts.edit { putInt(event.id, notifications.size) }
-      notifications.forEachIndexed { position, notification ->
-        alarms.schedule(SessionNotificationPayload.forEvent(event, notification), position)
-      }
+      setAlarms(event, preferences)
     } catch (exception: Exception) {
       Log.w(TAG, "Could not schedule the notifications of event ${event.id}", exception)
     }
@@ -79,10 +70,81 @@ class AlarmSessionNotificationScheduler(
     }
   }
 
+  /**
+   * Cancels every alarm set on this device, then sets those of [events]. An event that fails is
+   * skipped; the others are still set.
+   */
+  override fun rescheduleAll(events: List<PersonalEvent>, preferences: UserPreferences) {
+    try {
+      cancelAllAlarms()
+    } catch (exception: Exception) {
+      Log.w(TAG, "Could not cancel the previous notifications", exception)
+    }
+    events.forEach { event ->
+      try {
+        setAlarms(event, preferences)
+      } catch (exception: Exception) {
+        Log.w(TAG, "Could not schedule the notifications of event ${event.id}", exception)
+      }
+    }
+  }
+
+  /** Cancels every alarm set on this device, the refresh included, and the notifications shown. */
+  override fun cancelAll() {
+    try {
+      cancelAllAlarms()
+      refreshAlarm.cancel()
+      // The session reminders are the app's only notifications.
+      NotificationManagerCompat.from(context).cancelAll()
+    } catch (exception: Exception) {
+      Log.w(TAG, "Could not cancel the notifications", exception)
+    }
+  }
+
+  /** Sets the refresh alarm [delay] after now. */
+  override fun scheduleRefresh(delay: Duration) {
+    try {
+      refreshAlarm.set(clock.instant().plus(delay))
+    } catch (exception: Exception) {
+      Log.w(TAG, "Could not schedule the next refresh", exception)
+    }
+  }
+
+  /**
+   * Sets one alarm for each notification of [event] due within
+   * [SessionNotificationScheduler.HORIZON], and saves their number. Expects no alarm of [event] to
+   * be set.
+   */
+  private fun setAlarms(event: PersonalEvent, preferences: UserPreferences) {
+    val current = settings.settings.value
+    val notifications =
+        SessionNotificationCalculator.compute(
+            event,
+            preferences,
+            clock,
+            Duration.ofMinutes(current.reminderLeadMinutes.toLong()),
+            SessionNotificationScheduler.HORIZON,
+        )
+    if (notifications.isEmpty()) return
+    // Saved before setting the alarms, so that those set before a failure can still be cancelled.
+    alarmCounts.edit { putInt(event.id, notifications.size) }
+    notifications.forEachIndexed { position, notification ->
+      alarms.schedule(SessionNotificationPayload.forEvent(event, notification), position)
+    }
+  }
+
   /** Cancels every alarm set for the event with ID [eventId], and forgets their number. */
   private fun cancelAlarms(eventId: String) {
     repeat(alarmCounts.getInt(eventId, 0)) { position -> alarms.cancel(eventId, position) }
     alarmCounts.edit { remove(eventId) }
+  }
+
+  /** Cancels the alarms of every event with a saved number, and forgets all the numbers. */
+  private fun cancelAllAlarms() {
+    alarmCounts.all.forEach { (eventId, count) ->
+      repeat(count as? Int ?: 0) { position -> alarms.cancel(eventId, position) }
+    }
+    alarmCounts.edit { clear() }
   }
 
   private companion object {
