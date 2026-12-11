@@ -54,6 +54,8 @@ import com.android.sample.ui.preferences.PreferencesScreenTestTags
 import com.android.sample.ui.profile.ProfileButtonTestTags
 import com.android.sample.ui.settings.SettingsScreenTestTags
 import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags
+import com.android.sample.ui.stats.SubjectStatsDetailTestTags
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -419,6 +421,52 @@ class NavigationTests {
         .assertTextContains("Navigation test event")
 
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.BACK_BUTTON).performClick()
+    checkDashboardScreenIsDisplayed()
+  }
+
+  /** Verifies "View more options" for a selected subject opens its statistics and goes back. */
+  @Test
+  fun viewMoreOptionsOfASubjectOpensItsStatisticsAndGoesBack() {
+    checkDashboardScreenIsDisplayed()
+    val start = Instant.now().minus(3, ChronoUnit.HOURS)
+    runBlocking {
+      events
+          .saveEvent(
+              PersonalEvent(
+                  id = events.newEventId(),
+                  ownerId = userId,
+                  details =
+                      EventDetails(
+                          type = EventType.STUDY_SESSION,
+                          subject = "Algebra",
+                          startsAt = start,
+                          endsAt = start.plus(1, ChronoUnit.HOURS),
+                      ),
+                  createdAt = start,
+              )
+          )
+          .getOrThrow()
+      trackedSubjects.saveDecisions(userId, mapOf("Algebra" to true)).getOrThrow()
+    }
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule
+          .onAllNodesWithTag(DashboardContentTestTags.STATS_SELECTOR)
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_SELECTOR).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.statsSubjectOption(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).performClick()
+
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule
+          .onAllNodesWithTag(SubjectStatsDetailTestTags.WEEK_CHIPS)
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(SubjectStatsDetailTestTags.WEEK_CHIPS).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(NavigationTestTags.GO_BACK_BUTTON).performClick()
     checkDashboardScreenIsDisplayed()
   }
 
