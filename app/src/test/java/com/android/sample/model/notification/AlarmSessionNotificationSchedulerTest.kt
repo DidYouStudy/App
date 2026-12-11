@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.DeadSystemException
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
@@ -26,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.doNothing
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
@@ -49,8 +51,17 @@ class AlarmSessionNotificationSchedulerTest {
   private val preferences = UserPreferences(userId = "alice")
 
   private val settings = InMemoryAppSettingsRepository(AppSettings(reminderLeadMinutes = 10))
-  private val scheduler =
-      AlarmSessionNotificationScheduler(context, settings, FakeAlarmReceiver::class.java, clock)
+  private val scheduler = newScheduler()
+
+  /** Returns a scheduler on the Robolectric system, as the app would build it. */
+  private fun newScheduler() =
+      AlarmSessionNotificationScheduler(
+          context,
+          settings,
+          FakeAlarmReceiver::class.java,
+          FakeAlarmReceiver::class.java,
+          clock,
+      )
 
   /** Builds a two-hour personal event starting at [start]. */
   private fun event(id: String = "event-1", start: Instant = eventStart) =
@@ -81,6 +92,7 @@ class AlarmSessionNotificationSchedulerTest {
           userPreferences,
           clock,
           java.time.Duration.ofMinutes(10),
+          SessionNotificationScheduler.HORIZON,
       )
 
   /** Returns a scheduler using [alarmService]; the rest is still the Robolectric system. */
@@ -88,13 +100,14 @@ class AlarmSessionNotificationSchedulerTest {
     val wrapped =
         object : ContextWrapper(context) {
           override fun getSystemService(name: String): Any? =
-              if (name == Context.ALARM_SERVICE) alarmService else super.getSystemService(name)
+              if (name == ALARM_SERVICE) alarmService else super.getSystemService(name)
 
           override fun getApplicationContext(): Context = this
         }
     return AlarmSessionNotificationScheduler(
         wrapped,
         settings,
+        FakeAlarmReceiver::class.java,
         FakeAlarmReceiver::class.java,
         clock,
     )
@@ -140,6 +153,18 @@ class AlarmSessionNotificationSchedulerTest {
     assertTrue(scheduled().isEmpty())
   }
 
+  /** Only the notifications due within the horizon get an alarm. */
+  @Test
+  fun setsAlarmsOnlyWithinTheHorizon() {
+    // Now is Wed 12:00, so the horizon ends Fri 12:00. The event starts Fri 12:05: only its
+    // start reminder (Fri 11:55, 10 minutes before) is due before the end of the horizon.
+    val farEvent = event(start = now.plus(SessionNotificationScheduler.HORIZON).plusSeconds(300))
+
+    scheduler.scheduleForEvent(farEvent, preferences)
+
+    assertEquals(listOf(NotificationKind.START_SOON), payloads().map { it.notification.kind })
+  }
+
   /** An event that is already over has nothing to schedule. */
   @Test
   fun schedulesNothingForAPastEvent() {
@@ -176,8 +201,7 @@ class AlarmSessionNotificationSchedulerTest {
   @Test
   fun cancelsTheAlarmsSetByAnEarlierScheduler() {
     scheduler.scheduleForEvent(event(), preferences)
-    val restarted =
-        AlarmSessionNotificationScheduler(context, settings, FakeAlarmReceiver::class.java, clock)
+    val restarted = newScheduler()
 
     restarted.cancelForEvent("event-1")
 
@@ -232,6 +256,65 @@ class AlarmSessionNotificationSchedulerTest {
     assertEquals(expected().size, scheduled().size)
   }
 
+  /** The refresh alarm is set the given delay after now. */
+  @Test
+  fun scheduleRefreshSetsTheRefreshTheDelayAhead() {
+    scheduler.scheduleRefresh(SessionNotificationScheduler.RETRY_INTERVAL)
+
+    assertEquals(
+        now.plus(SessionNotificationScheduler.RETRY_INTERVAL).toEpochMilli(),
+        scheduled().single().triggerAtMs,
+    )
+  }
+
+  /** Rescheduling everything removes the alarms of the events that are no longer listed. */
+  @Test
+  fun rescheduleAllKeepsOnlyTheListedEvents() {
+    scheduler.scheduleForEvent(event("event-1"), preferences)
+    scheduler.scheduleForEvent(event("event-2"), preferences)
+
+    scheduler.rescheduleAll(listOf(event("event-3")), preferences)
+
+    assertEquals(expected().size, scheduled().size)
+    assertTrue(payloads().all { it.eventId == "event-3" })
+  }
+
+  /**
+   * Cancelling everything removes every alarm, the refresh included, and every notification shown.
+   */
+  @Test
+  fun cancelAllRemovesEveryAlarmAndNotification() {
+    scheduler.scheduleForEvent(event("event-1"), preferences)
+    scheduler.scheduleForEvent(event("event-2"), preferences)
+    scheduler.scheduleRefresh(SessionNotificationScheduler.REFRESH_INTERVAL)
+    val shown =
+        NotificationCompat.Builder(context, "channel")
+            .setSmallIcon(R.drawable.ic_notification)
+            .build()
+    notificationManager.notify("event-1", SessionNotificationAlarms.NOTIFICATION_ID, shown)
+
+    scheduler.cancelAll()
+
+    assertTrue(scheduled().isEmpty())
+    assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+  }
+
+  /** An event whose alarm cannot be set does not stop the next events from being scheduled. */
+  @Test
+  fun rescheduleAllGoesOnAfterAFailingEvent() {
+    val failing: AlarmManager = mock()
+    doThrow(IllegalStateException("Too many alarms"))
+        .doNothing()
+        .whenever(failing)
+        .setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>())
+
+    schedulerUsing(failing).rescheduleAll(listOf(event("event-1"), event("event-2")), preferences)
+
+    // The first alarm of event-1 failed, then every alarm of event-2 was set.
+    verify(failing, times(1 + expected().size))
+        .setExactAndAllowWhileIdle(any(), any(), any<PendingIntent>())
+  }
+
   /** When setting an alarm fails halfway, the ones set before it can still be cancelled. */
   @Test
   fun alarmsSetBeforeAFailureCanStillBeCancelled() {
@@ -274,5 +357,62 @@ class AlarmSessionNotificationSchedulerTest {
     failingScheduler.cancelForEvent("event-1")
 
     verify(failing).cancel(any<PendingIntent>())
+  }
+
+  /** Matches the pending intent of an alarm of the event with ID [eventId]. */
+  private fun alarmOf(eventId: String) =
+      argThat<PendingIntent> {
+        SessionNotificationPayload.fromIntent(shadowOf(this).savedIntent)?.eventId == eventId
+      }
+
+  /**
+   * When the previous alarms cannot be cancelled, rescheduling everything still sets the alarms of
+   * the listed events.
+   */
+  @Test
+  fun rescheduleAllStillSetsTheAlarmsWhenCancellingFails() {
+    val failing: AlarmManager = mock()
+    // What the alarm service throws when the system server has died.
+    whenever(failing.cancel(alarmOf("event-1"))).thenThrow(RuntimeException(DeadSystemException()))
+    val failingScheduler = schedulerUsing(failing)
+    // An earlier event, so that rescheduling has alarms to cancel.
+    failingScheduler.scheduleForEvent(event("event-1"), preferences)
+
+    failingScheduler.rescheduleAll(listOf(event("event-2")), preferences)
+
+    verify(failing).cancel(alarmOf("event-1"))
+    verify(failing, times(expected().size))
+        .setExactAndAllowWhileIdle(any(), any(), alarmOf("event-2"))
+  }
+
+  /** A failing alarm service does not make cancelling everything throw, so sign-out goes on. */
+  @Test
+  fun cancelAllDoesNotThrowWhenTheAlarmServiceFails() {
+    val failing: AlarmManager = mock()
+    whenever(failing.cancel(alarmOf("event-1"))).thenThrow(RuntimeException(DeadSystemException()))
+    val failingScheduler = schedulerUsing(failing)
+    // Cancelling only reaches the alarm service for an event that was scheduled.
+    failingScheduler.scheduleForEvent(event("event-1"), preferences)
+
+    failingScheduler.cancelAll()
+
+    verify(failing).cancel(alarmOf("event-1"))
+  }
+
+  /** A failing alarm service does not make asking for the next refresh throw. */
+  @Test
+  fun scheduleRefreshDoesNotThrowWhenTheAlarmServiceFails() {
+    val failing: AlarmManager = mock()
+    // A matcher must be created inside each stubbing or verification call, in argument order.
+    fun refresh() =
+        argThat<PendingIntent> {
+          shadowOf(this).savedIntent.action == SessionNotificationRefreshAlarm.ACTION_REFRESH
+        }
+    whenever(failing.set(any(), any(), refresh()))
+        .thenThrow(RuntimeException(DeadSystemException()))
+
+    schedulerUsing(failing).scheduleRefresh(SessionNotificationScheduler.REFRESH_INTERVAL)
+
+    verify(failing).set(any(), any(), refresh())
   }
 }

@@ -31,6 +31,10 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
 
+    <!-- Android drops every alarm at reboot: SessionNotificationResyncReceiver sets the session
+         reminders again once the device has started. Granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
@@ -69,6 +73,19 @@
         <receiver
             android:name=".ui.notification.SessionNotificationReceiver"
             android:exported="false" />
+
+        <!-- Sets the session reminders again after a reboot, an app update or a new grant of exact
+             alarms, and when the daily refresh alarm goes off. Not exported: the system still
+             delivers its own broadcasts to it, and the refresh intent is explicit. -->
+        <receiver
+            android:name=".ui.notification.SessionNotificationResyncReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
