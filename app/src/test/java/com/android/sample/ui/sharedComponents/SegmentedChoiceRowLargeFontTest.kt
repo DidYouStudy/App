@@ -11,8 +11,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -72,6 +74,24 @@ class SegmentedChoiceRowLargeFontTest {
       composeTestRule.onNodeWithTag("chip_$label").performScrollTo().assertIsDisplayed()
       assertReadable(label)
     }
+  }
+
+  /** Checks that a fitting equal-width row exposes no horizontal scroll action. */
+  @Test
+  fun equalWidthStartingTimeRowDoesNotScrollWhenLabelsFit() {
+    val labels = labelsFor(timeLabels)
+    renderRow(labels, fontScale = 1f)
+
+    composeTestRule.onAllNodes(hasScrollAction()).assertCountEquals(0)
+  }
+
+  /** Checks that an overflowing equal-width row exposes exactly one horizontal scroll action. */
+  @Test
+  fun equalWidthStartingTimeRowScrollsWhenLabelsOverflow() {
+    val labels = labelsFor(timeLabels)
+    renderRow(labels, fontScale = 2f)
+
+    composeTestRule.onAllNodes(hasScrollAction()).assertCountEquals(1)
   }
 
   /** Checks that the last starting-time chip can be revealed and clicked at font scale 2.0. */
