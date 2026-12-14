@@ -64,6 +64,8 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
 
 /**
  * Displays a segmented row of selectable options with Material 3 styling and selection semantics.
+ * Chips keep their label on one line and grow as needed, and the row scrolls horizontally only when
+ * the labels do not fit.
  *
  * @param T The type of option items.
  * @param items List of option items to display in the row.
@@ -75,9 +77,8 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
  *   [Role.Checkbox]).
  * @param modifier Modifier applied to the outer container.
  * @param height Minimum height of each segment choice.
- * @param itemWidth Optional minimum width for each item. Chips keep their label on one line and
- *   grow as needed, and the row scrolls horizontally when the labels do not fit. When omitted, the
- *   available width is split between the chips.
+ * @param itemWidth Optional minimum width for each item. When omitted, the available width is split
+ *   between the chips.
  * @param enabled Whether the items can be selected; when false, taps are ignored.
  * @param contentDescription Optional accessibility description of an item, for labels that are not
  *   meaningful on their own (such as a bare number). When it returns a non-null text, screen
@@ -110,9 +111,10 @@ fun <T> SegmentedChoiceRow(
           }
         } else emptyList()
 
+    val scrollState = rememberScrollState()
     Row(
         modifier =
-            Modifier.horizontalScroll(rememberScrollState())
+            Modifier.horizontalScroll(scrollState, enabled = scrollState.maxValue > 0)
                 .then(if (itemWidth == null) Modifier.widthIn(min = maxWidth) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(Spacing.extraExtraSmall),
     ) {
