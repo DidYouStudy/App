@@ -65,7 +65,7 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
 /**
  * Displays a segmented row of selectable options with Material 3 styling and selection semantics.
  * Chips keep their label on one line and grow as needed, and the row scrolls horizontally only when
- * the labels do not fit.
+ * its chips do not fit in the available width.
  *
  * @param T The type of option items.
  * @param items List of option items to display in the row.
