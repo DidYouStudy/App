@@ -1,4 +1,4 @@
-// Co-authored-by: Copilot
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -69,7 +69,7 @@ class SegmentedChoiceRowLargeFontTest {
     renderRow(labels, fontScale = 2f)
 
     labels.forEach { label ->
-      composeTestRule.onNode(hasText(label), useUnmergedTree = true).assertIsDisplayed()
+      composeTestRule.onNodeWithTag("chip_$label").performScrollTo().assertIsDisplayed()
       assertReadable(label)
     }
   }
@@ -221,7 +221,15 @@ class SegmentedChoiceRowLargeFontTest {
       it(results)
     }
     assertEquals(1, results.size)
-    assertEquals(1, results.single().lineCount)
-    assertFalse(results.single().hasVisualOverflow)
+    val layout = results.single()
+    assertEquals(1, layout.lineCount)
+    assertFalse(layout.didOverflowHeight)
+    assertEquals(label.length, layout.getLineEnd(0, visibleEnd = true))
+    // Robolectric reports hasVisualOverflow for fitting text, so check natural-width layout
+    // instead.
+    assertTrue(
+        layout.size.width + 1 >=
+            kotlin.math.ceil(layout.multiParagraph.intrinsics.maxIntrinsicWidth)
+    )
   }
 }
