@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepository
@@ -51,8 +52,7 @@ private class FakePreferencesRepository(
 }
 
 private class FakeAuthRepository(private val userId: String) : AuthRepository {
-  override val currentUser: Flow<UserAccount?> =
-      MutableStateFlow(UserAccount(userId, null, null, null))
+  override val currentUser: Flow<UserAccount?> = MutableStateFlow(UserAccount(userId, null, null))
   override val isAuthenticated: Boolean
     get() = true
 
@@ -69,12 +69,10 @@ class PreferencesScreenTests {
 
   private val userId = "user-1"
   private var importClicks = 0
-  private var addLocationClicks = 0
   private var savedCallbacks = 0
 
   private fun launch(repository: FakePreferencesRepository) {
     importClicks = 0
-    addLocationClicks = 0
     savedCallbacks = 0
     val authRepository = FakeAuthRepository(userId)
     val viewModel =
@@ -83,7 +81,6 @@ class PreferencesScreenTests {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = { importClicks++ },
-          onAddLocationClick = { addLocationClicks++ },
           onSaved = { savedCallbacks++ },
       )
     }
@@ -211,9 +208,9 @@ class PreferencesScreenTests {
     waitForSuccess()
 
     composeTestRule.click(Tags.IMPORT_SCHEDULE_BUTTON)
-    assert(importClicks == 1 && addLocationClicks == 0)
-    composeTestRule.click(Tags.ADD_STUDY_LOCATION_BUTTON)
-    assert(importClicks == 1 && addLocationClicks == 1)
+    assert(importClicks == 1)
+    composeTestRule.onNodeWithTag(Tags.ADD_STUDY_LOCATION_BUTTON).performScrollTo().performClick()
+    composeTestRule.onNodeWithTag(Tags.PREFERRED_LOCATIONS_DIALOG).assertIsDisplayed()
   }
 
   @Test

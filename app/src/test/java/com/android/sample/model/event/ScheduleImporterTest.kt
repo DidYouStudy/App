@@ -62,14 +62,16 @@ class ScheduleImporterTest {
     val repo = IdRecordingRepository(InMemoryEventsRepository())
     val text = ics(vevent("a@x", "20261015T080000"), vevent("b@x", "20261016T080000"))
 
-    val result = ScheduleImporter(repo).import(owner, stream(text))
+    val summary = ScheduleImporter(repo).import(owner, stream(text)).getOrThrow()
 
-    assertEquals(
-        ImportSummary(imported = 2, skipped = 0, subjects = listOf("Algebra")),
-        result.getOrThrow(),
-    )
+    assertEquals(2, summary.imported)
+    assertEquals(0, summary.skipped)
+    assertEquals(listOf("Algebra"), summary.subjects)
     assertEquals(2, repo.issuedIds.size)
     assertEquals(repo.issuedIds.toSet(), stored(repo).map { it.id }.toSet())
+    // The summary hands back the saved events, so the caller can schedule their notifications.
+    assertEquals(repo.issuedIds.toSet(), summary.savedEvents.map { it.id }.toSet())
+    assertTrue(summary.removedEventIds.isEmpty())
   }
 
   @Test
@@ -141,12 +143,11 @@ class ScheduleImporterTest {
     val repo = InMemoryEventsRepository()
     val text = ics(vevent("a@x", "20261015T080000"), malformedVevent)
 
-    val result = ScheduleImporter(repo).import(owner, stream(text))
+    val summary = ScheduleImporter(repo).import(owner, stream(text)).getOrThrow()
 
-    assertEquals(
-        ImportSummary(imported = 1, skipped = 1, subjects = listOf("Algebra")),
-        result.getOrThrow(),
-    )
+    assertEquals(1, summary.imported)
+    assertEquals(1, summary.skipped)
+    assertEquals(listOf("Algebra"), summary.subjects)
     assertEquals(1, stored(repo).size)
   }
 
@@ -176,12 +177,14 @@ class ScheduleImporterTest {
     )
     val cutOff = ics(vevent("a@x", "20261016T080000")).removeSuffix("\nEND:VCALENDAR")
 
-    val result = importer.import(owner, stream(cutOff))
+    val summary = importer.import(owner, stream(cutOff)).getOrThrow()
 
-    assertEquals(
-        ImportSummary(imported = 1, skipped = 0, incomplete = true, subjects = listOf("Algebra")),
-        result.getOrThrow(),
-    )
+    assertEquals(1, summary.imported)
+    assertEquals(0, summary.skipped)
+    assertTrue(summary.incomplete)
+    assertEquals(listOf("Algebra"), summary.subjects)
+    // Nothing is deleted, so nothing is reported as removed.
+    assertTrue(summary.removedEventIds.isEmpty())
     assertEquals(2, stored(repo).size)
   }
 
@@ -288,11 +291,14 @@ class ScheduleImporterTest {
     val task = EventTask("Read chapter 3")
     repo.saveEvent(first.copy(tasks = listOf(task))).getOrThrow()
 
-    importer.import(owner, stream(ics(vevent("a@x", "20261015T080000", "New"))))
+    val summary =
+        importer.import(owner, stream(ics(vevent("a@x", "20261015T080000", "New")))).getOrThrow()
 
     val updated = stored(repo).single()
     assertEquals("New", updated.details.subject)
     assertEquals(first.id, updated.id)
+    // The summary carries the updated event under its old ID, so its alarms are replaced.
+    assertEquals(listOf(first.id), summary.savedEvents.map { it.id })
     assertEquals(first.createdAt, updated.createdAt)
     assertEquals(listOf(task), updated.tasks)
   }
@@ -306,9 +312,13 @@ class ScheduleImporterTest {
         stream(ics(vevent("a@x", "20261015T080000"), vevent("b@x", "20261016T080000"))),
     )
 
-    importer.import(owner, stream(ics(vevent("b@x", "20261016T080000"))))
+    val staleId = stored(repo).first { it.importKey == key("a@x", "2026-10-15T06:00:00Z") }.id
+
+    val summary = importer.import(owner, stream(ics(vevent("b@x", "20261016T080000")))).getOrThrow()
 
     assertEquals(listOf(key("b@x", "2026-10-16T06:00:00Z")), stored(repo).map { it.importKey })
+    // The deleted event's ID is reported so its notifications can be cancelled.
+    assertEquals(listOf(staleId), summary.removedEventIds)
   }
 
   @Test

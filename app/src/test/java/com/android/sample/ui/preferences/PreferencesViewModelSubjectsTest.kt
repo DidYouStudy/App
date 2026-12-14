@@ -46,7 +46,7 @@ class PreferencesViewModelSubjectsTest {
     `when`(preferences.savePreferences(any())).thenReturn(Result.success(Unit))
     tracked = InMemoryTrackedSubjectRepository()
     auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
   }
 
   @After
@@ -128,6 +128,8 @@ class PreferencesViewModelSubjectsTest {
   @Test
   fun addSubject_alreadyTrackedSubject_changesNothing() = runTest {
     tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    // A stored priority, so there is no default left to store.
+    tracked.savePriority(userId, "Algebra", 3)
     val vm = viewModel()
 
     assertTrue(vm.addSubject("algebra"))
@@ -167,6 +169,8 @@ class PreferencesViewModelSubjectsTest {
   @Test
   fun toggleSubject_twice_goesBackToUnchanged() = runTest {
     tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    // A stored priority, so there is no default left to store.
+    tracked.savePriority(userId, "Algebra", 3)
     val vm = viewModel()
 
     vm.toggleSubject("Algebra")
@@ -329,7 +333,7 @@ class PreferencesViewModelSubjectsTest {
     `when`(preferences.getPreferences("user-2"))
         .thenReturn(Result.success(UserPreferences(userId = "user-2")))
 
-    auth.currentUser.value = UserAccount("user-2", null, null, null)
+    auth.currentUser.value = UserAccount("user-2", null, null)
 
     assertEquals(emptyList<Pair<String, Boolean>>(), vm.items())
     assertFalse(vm.hasSubjectChanges.value)
@@ -340,7 +344,7 @@ class PreferencesViewModelSubjectsTest {
     val vm = viewModel()
     vm.addSubject("Chemistry")
 
-    auth.currentUser.value = UserAccount(userId, "Name", null, null)
+    auth.currentUser.value = UserAccount(userId, "Name", null)
 
     assertEquals(listOf("Chemistry" to true), vm.items())
   }

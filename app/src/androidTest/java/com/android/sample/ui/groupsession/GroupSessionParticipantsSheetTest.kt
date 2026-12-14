@@ -1,4 +1,5 @@
 // Co-authored-by: OpenAI Codex
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.groupsession
 
 import androidx.compose.ui.geometry.Offset
@@ -48,7 +49,7 @@ class GroupSessionParticipantsSheetTest {
   /** Renders a deterministic roster without requiring application auth or Firestore. */
   private fun showParticipants(count: Int) {
     val state =
-        GroupSessionParticipantsSheet(
+        GroupSessionParticipantsSheetState(
             sessionSubject = "Physics",
             participantCount = count,
             rows =
@@ -60,7 +61,6 @@ class GroupSessionParticipantsSheetTest {
                       isCurrentUser = false,
                   )
                 },
-            isLoading = false,
         )
     composeTestRule.setContent { GroupSessionParticipantsSheet(state = state, onDismiss = {}) }
   }

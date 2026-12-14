@@ -1,7 +1,9 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 package com.android.sample.model.event
 
+import com.android.sample.model.subject.SubjectKey
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +27,7 @@ class InMemoryEventsRepository : EventsRepository {
    * summary document.
    *
    * @property events events keyed by ID.
-   * @property subjects subject uses keyed by trimmed, lowercase subject.
+   * @property subjects subject uses keyed by [SubjectKey.of].
    */
   private data class OwnerData(
       val events: Map<String, PersonalEvent> = emptyMap(),
@@ -105,7 +107,7 @@ class InMemoryEventsRepository : EventsRepository {
       val subject = event.details.subject?.trim()
       val subjects =
           if (subject == null) owned.subjects
-          else owned.subjects + (subject.lowercase() to SubjectUse(subject, event.updatedAt))
+          else owned.subjects + (SubjectKey.of(subject) to SubjectUse(subject, event.updatedAt))
       byOwner + (event.ownerId to OwnerData(owned.events + (event.id to event), subjects))
     }
     return Result.success(Unit)
@@ -122,7 +124,7 @@ class InMemoryEventsRepository : EventsRepository {
         val subject = event.details.subject?.trim()
         val subjects =
             if (subject == null) owned.subjects
-            else owned.subjects + (subject.lowercase() to SubjectUse(subject, event.updatedAt))
+            else owned.subjects + (SubjectKey.of(subject) to SubjectUse(subject, event.updatedAt))
         currentMap =
             currentMap + (event.ownerId to OwnerData(owned.events + (event.id to event), subjects))
       }

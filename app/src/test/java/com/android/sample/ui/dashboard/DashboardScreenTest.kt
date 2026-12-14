@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -20,13 +21,19 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.connectivity.withSharedConnectivity
+import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
+import com.android.sample.model.event.GetUserScheduleUseCase
 import com.android.sample.model.event.InMemoryEventsRepository
+import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
@@ -39,12 +46,20 @@ import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.model.subject.InMemoryTrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.groupsession.GroupSessionParticipant
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheetState
+import com.android.sample.ui.groupsession.GroupSessionParticipantsTestTags
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
 import com.android.sample.ui.navigation.Screen
 import com.android.sample.ui.sharedComponents.OfflineBannerTestTags
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -278,8 +293,11 @@ class DashboardScreenTest {
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionTime(0), useUnmergedTree = true)
-        .assertTextEquals("09:00 - 10:30")
+        .onNodeWithTag(DashboardContentTestTags.sessionStartTime(0), useUnmergedTree = true)
+        .assertTextEquals("09:00")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionEndTime(0), useUnmergedTree = true)
+        .assertTextEquals("10:30")
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionLocation(0), useUnmergedTree = true)
         .assertTextEquals("BC 01")
@@ -292,11 +310,81 @@ class DashboardScreenTest {
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(1)).assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.sessionTime(1), useUnmergedTree = true)
-        .assertTextEquals("14:00 - 15:30")
+        .onNodeWithTag(DashboardContentTestTags.sessionStartTime(1), useUnmergedTree = true)
+        .assertTextEquals("14:00")
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionEndTime(1), useUnmergedTree = true)
+        .assertTextEquals("15:30")
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionLocation(1), useUnmergedTree = true)
         .assertDoesNotExist()
+  }
+
+  @Test
+  fun clickingParticipantsPillInvokesOnParticipantsClick() {
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "group-1",
+                startTime = "09:00",
+                endTime = "10:30",
+                subject = "Algebra",
+                eventType = EventType.STUDY_SESSION,
+                location = "CO1",
+                isClickable = false,
+                participantCount = 3,
+            )
+        )
+    var clickedSessionId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = sessions, isLoading = false),
+          navigationActions = null,
+          onParticipantsClick = { clickedSessionId = it },
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(0))
+        .assertIsDisplayed()
+        .performClick()
+    assertEquals("group-1", clickedSessionId)
+  }
+
+  @Test
+  fun participantsSheetRendersWhenPresentAndDismissesOnClose() {
+    var dismissCount = 0
+    val sheet =
+        GroupSessionParticipantsSheetState(
+            sessionSubject = "Algebra",
+            participantCount = 2,
+            rows =
+                listOf(
+                    GroupSessionParticipant(
+                        userId = "host-1",
+                        username = "Maya",
+                        isHost = true,
+                        isCurrentUser = false,
+                    ),
+                    GroupSessionParticipant(
+                        userId = "member-1",
+                        username = "Alex",
+                        isHost = false,
+                        isCurrentUser = true,
+                    ),
+                ),
+        )
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(participantsSheet = sheet, isLoading = false),
+          navigationActions = null,
+          onDismissParticipants = { dismissCount++ },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.SHEET).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.CLOSE).performClick()
+    assertEquals(1, dismissCount)
   }
 
   @Test
@@ -316,12 +404,45 @@ class DashboardScreenTest {
       DashboardScreen(
           uiState = DashboardUiState(sessions = sessions, isLoading = false),
           navigationActions = null,
-          onEventCardClick = { clickedId = it },
+          onEventCardClick = { id, _ -> clickedId = id },
       )
     }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
     assertEquals("session-1", clickedId)
+  }
+
+  @Test
+  fun defaultGroupSessionClickNavigatesToGroupEventDetails() {
+    val navActions = mock(NavigationActions::class.java)
+    val sessions =
+        listOf(
+            DashboardSession(
+                id = "group-99",
+                startTime = "10:15",
+                endTime = "12:00",
+                subject = "Algebra",
+                eventType = EventType.STUDY_SESSION,
+                location = "CO1",
+                isClickable = true,
+                participantCount = 4,
+                eventKind = EventKind.GROUP_SESSION,
+            ),
+        )
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = sessions, isLoading = false),
+          navigationActions = navActions,
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).performClick()
+    verify(navActions)
+        .navigateTo(
+            org.mockito.kotlin.argThat {
+              route == Screen.EventDetails("group-99", EventKind.GROUP_SESSION).route
+            }
+        )
   }
 
   @Test
@@ -517,6 +638,218 @@ class DashboardScreenTest {
     composeTestRule.onNodeWithTag(DashboardContentTestTags.END_EVENT_DIALOG).assertDoesNotExist()
   }
 
+  /** Start now button opens warning dialog; confirming invokes onStartEventNow and dismisses. */
+  @Test
+  fun startNowDialog_opensOnButtonTapAndConfirmInvokesOnStartEventNow() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            location = "CM5",
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_start_now_dialog_title))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(
+            context.getString(
+                R.string.dashboard_start_now_dialog_message,
+                context.getString(R.string.dashboard_current_event),
+            )
+        )
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.confirm))
+        .performClick()
+
+    assertEquals("evt-upcoming", startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /** Start now dialog Cancel button dismisses without invoking onStartEventNow. */
+  @Test
+  fun startNowDialog_cancelButtonDismissesWithoutStartingEvent() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.cancel))
+        .performClick()
+
+    assertNull(startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /** Pressing Back on the Start now dialog dismisses it without invoking onStartEventNow. */
+  @Test
+  fun startNowDialog_backPressDismissesWithoutStartingEvent() {
+    val session =
+        DashboardSession(
+            id = "evt-upcoming",
+            startTime = "14:00",
+            endTime = "15:30",
+            subject = "Algorithms",
+            eventType = EventType.EXERCISE_SESSION,
+            canStartNow = true,
+        )
+    var startedEventId: String? = null
+    composeTestRule.setContent {
+      DashboardScreen(
+          uiState = DashboardUiState(sessions = listOf(session), isLoading = false),
+          navigationActions = null,
+          onStartEventNow = { startedEventId = it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+
+    pressBack()
+    composeTestRule.waitForIdle()
+
+    assertNull(startedEventId)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+  }
+
+  /**
+   * Opening the Start now dialog, waiting until the event automatically starts, and then tapping OK
+   * dismisses the dialog without saving or overwriting the event's planned times.
+   */
+  @Test
+  fun startNowDialog_waitingUntilEventStartsThenConfirmingNoOpsAndDismisses() {
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    val zone = ZoneId.of("Europe/Zurich")
+    var currentInstant = Instant.parse("2026-10-28T12:00:00Z")
+    val mutableClock =
+        object : Clock() {
+          override fun getZone(): ZoneId = zone
+
+          override fun withZone(zone: ZoneId): Clock = this
+
+          override fun instant(): Instant = currentInstant
+        }
+    val originalStart = Instant.parse("2026-10-28T12:01:00Z")
+    val originalEnd = Instant.parse("2026-10-28T13:01:00Z")
+    runBlocking {
+      eventsRepo.saveEvent(
+          PersonalEvent(
+              id = "evt_wait",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = EventType.STUDY_SESSION,
+                      subject = "Algorithms",
+                      startsAt = originalStart,
+                      endsAt = originalEnd,
+                  ),
+              createdAt = currentInstant,
+          )
+      )
+    }
+
+    var saveCount = 0
+    val trackingEventsRepo =
+        object : EventsRepository by eventsRepo {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> {
+            saveCount++
+            return eventsRepo.saveEvent(event)
+          }
+        }
+    val ticks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule =
+                GetUserScheduleUseCase(
+                    eventsRepository = trackingEventsRepo,
+                    groupSessionsRepository = groupRepo,
+                    clock = mutableClock,
+                ),
+            preferencesRepository = FakePreferencesRepository(),
+            clock = mutableClock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = InMemoryTrackedSubjectRepository(),
+            studyLogRepository = InMemoryStudyLogRepository(),
+            eventsRepository = trackingEventsRepo,
+        )
+
+    composeTestRule.setContent { DashboardScreen(navigationActions = null, viewModel = viewModel) }
+    composeTestRule.waitForIdle()
+
+    // 1. User taps "Start now" while the event is still upcoming -> dialog opens.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0)).performClick()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+
+    // 2. User waits until the event automatically starts and a minute tick fires.
+    currentInstant = originalStart
+    assertTrue(ticks.tryEmit(Unit))
+    composeTestRule.waitForIdle()
+
+    // Dialog stays open, Start now button is gone behind the scrim, and event is now current.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionStartNowButton(0))
+        .assertDoesNotExist()
+
+    // 3. User taps "OK" -> dialog closes, saveEvent is NOT called, times stay unchanged.
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.START_NOW_DIALOG).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.CURRENT_EVENT_CARD_SECTION)
+        .assertIsDisplayed()
+    assertEquals(0, saveCount)
+    val stored = runBlocking { eventsRepo.getEvent("alice", "evt_wait").getOrThrow() }
+    assertEquals(originalStart, stored.details.startsAt)
+    assertEquals(originalEnd, stored.details.endsAt)
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
   /** Every DashboardActionError displays its localized message in the snackbar and clears it. */
   @Test
   fun actionError_displaysLocalizedSnackbarMessageAndClearsOnDismiss() {
@@ -527,6 +860,7 @@ class DashboardScreenTest {
             DashboardActionError.PAUSE_RECORDING_FAILED to R.string.dashboard_error_pause_recording,
             DashboardActionError.END_EVENT_FAILED to R.string.dashboard_error_end_event,
             DashboardActionError.SAVE_TASKS_FAILED to R.string.dashboard_error_save_tasks,
+            DashboardActionError.START_EVENT_NOW_FAILED to R.string.dashboard_error_start_event_now,
         )
 
     var actionError by mutableStateOf<DashboardActionError?>(null)
@@ -564,11 +898,99 @@ class DashboardScreenTest {
     }
   }
 
-  private class FakePreferencesRepository : PreferencesRepository {
-    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
-        Result.success(null)
+  /**
+   * Re-entering DashboardScreen with the same ViewModel (e.g. after returning from Preferences)
+   * refreshes preferences and updates tracking controls and untracked helper text.
+   */
+  @Test
+  fun reenteringDashboardRefreshesTrackedEventTypes() {
+    val now = Instant.parse("2026-10-28T13:30:00Z")
+    val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "alice@example.com", "Alice")
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    val trackedRepo = InMemoryTrackedSubjectRepository()
+    val studyLogRepo = InMemoryStudyLogRepository()
+    val prefsRepo =
+        FakePreferencesRepository(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.OTHER),
+            )
+        )
+    runBlocking {
+      trackedRepo.saveDecisions("alice", mapOf("Computer security" to true))
+      eventsRepo.saveEvent(
+          PersonalEvent(
+              id = "other-1",
+              ownerId = "alice",
+              details =
+                  EventDetails(
+                      type = EventType.OTHER,
+                      subject = "Computer security",
+                      startsAt = Instant.parse("2026-10-28T13:00:00Z"),
+                      endsAt = Instant.parse("2026-10-28T14:00:00Z"),
+                  ),
+              createdAt = now,
+          )
+      )
+    }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule = GetUserScheduleUseCase(eventsRepo, groupRepo, clock),
+            preferencesRepository = prefsRepo,
+            clock = clock,
+            trackedSubjectRepository = trackedRepo,
+            studyLogRepository = studyLogRepo,
+            eventsRepository = eventsRepo,
+        )
 
-    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> =
-        Result.success(Unit)
+    var showDashboard by mutableStateOf(true)
+    composeTestRule.setContent {
+      if (showDashboard) {
+        DashboardScreen(navigationActions = null, viewModel = viewModel)
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertDoesNotExist()
+
+    // Simulate navigating away to Preferences, untracking OTHER, and returning to Dashboard.
+    showDashboard = false
+    composeTestRule.waitForIdle()
+    prefsRepo.stored =
+        UserPreferences(
+            userId = "alice",
+            trackedEventTypes = listOf(EventType.STUDY_SESSION),
+        )
+    showDashboard = true
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.START_TRACKING_BUTTON)
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.UNTRACKED_HELPER_TEXT, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  private class FakePreferencesRepository(var stored: UserPreferences? = null) :
+      PreferencesRepository {
+    override suspend fun getPreferences(userId: String): Result<UserPreferences?> =
+        Result.success(stored)
+
+    override suspend fun savePreferences(preferences: UserPreferences): Result<Unit> {
+      stored = preferences
+      return Result.success(Unit)
+    }
   }
 }

@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini AI Agent
-// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Copilot
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.sharedComponents
 
 import androidx.compose.foundation.background
@@ -26,6 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -68,11 +72,12 @@ fun segmentShape(index: Int, count: Int, selected: Boolean): Shape {
  * @param role Accessibility role assigned to each option (e.g. [Role.RadioButton] or
  *   [Role.Checkbox]).
  * @param modifier Modifier applied to the row.
- * @param height Height of each segment choice.
- * @param itemWidth Optional fixed width for each item. When set, the row scrolls horizontally.
- * @param enabled Whether the items can be selected; when false, taps are ignored.
  * @param height Minimum height of each segment choice.
  * @param itemWidth Optional minimum width for each item. When set, the row scrolls horizontally.
+ * @param enabled Whether the items can be selected; when false, taps are ignored.
+ * @param contentDescription Optional accessibility description of an item, for labels that are not
+ *   meaningful on their own (such as a bare number). When it returns a non-null text, screen
+ *   readers announce that text instead of the visible label, together with the selected state.
  */
 @Composable
 fun <T> SegmentedChoiceRow(
@@ -86,6 +91,7 @@ fun <T> SegmentedChoiceRow(
     height: Dp = Dimens.preferencesChoiceHeight,
     itemWidth: Dp? = null,
     enabled: Boolean = true,
+    contentDescription: @Composable (T) -> String? = { null },
 ) {
   Row(
       modifier =
@@ -97,6 +103,7 @@ fun <T> SegmentedChoiceRow(
   ) {
     items.forEachIndexed { index, item ->
       val selected = isSelected(item)
+      val description = contentDescription(item)
       Box(
           modifier =
               (if (itemWidth == null) Modifier.weight(1f) else Modifier.widthIn(min = itemWidth))
@@ -113,6 +120,10 @@ fun <T> SegmentedChoiceRow(
                       onClick = { onClick(item) },
                   )
                   .then(
+                      if (description == null) Modifier
+                      else Modifier.semantics { this.contentDescription = description }
+                  )
+                  .then(
                       if (itemWidth == null) Modifier
                       else Modifier.padding(horizontal = Spacing.small)
                   )
@@ -126,6 +137,8 @@ fun <T> SegmentedChoiceRow(
             color =
                 if (selected) MaterialTheme.colorScheme.onSecondary
                 else MaterialTheme.colorScheme.onSecondaryContainer,
+            // The description replaces the label for screen readers, which must not read both.
+            modifier = if (description == null) Modifier else Modifier.clearAndSetSemantics {},
         )
       }
     }

@@ -1,6 +1,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Codex AI Agent
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Claude Fable 5.2 <noreply@anthropic.com>
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -30,7 +31,7 @@ android {
   compileSdk = 37
 
   defaultConfig {
-    applicationId = "com.android.sample"
+    applicationId = "com.didyoustudy.app"
     minSdk = 28
     targetSdk = 34
     versionCode = 1
@@ -222,6 +223,10 @@ dependencies {
 }
 
 tasks.withType<Test> {
+  // All Robolectric unit tests share one test JVM, and Gradle's default 512 MB heap ran out
+  // (OutOfMemoryError in CI) once the suite grew. CI runners have 16 GB of memory.
+  maxHeapSize = "2g"
+
   // Configure Jacoco for each tests
   configure<JacocoTaskExtension> {
     isIncludeNoLocationClasses = true

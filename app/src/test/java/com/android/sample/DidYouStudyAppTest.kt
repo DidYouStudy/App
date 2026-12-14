@@ -19,6 +19,7 @@ import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.notification.EventSavedSignal
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
@@ -36,6 +37,7 @@ import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import com.android.sample.ui.app.AppViewModel
 import com.android.sample.ui.auth.SignInScreenTestTags
 import com.android.sample.ui.navigation.NavigationTestTags
+import com.android.sample.ui.notification.NotificationFirstSavePromptTestTags
 import com.android.sample.ui.preferences.PreferencesScreenTestTags
 import com.android.sample.ui.profile.ProfileButtonTestTags
 import com.android.sample.ui.settings.SettingsScreenTestTags
@@ -71,6 +73,8 @@ class DidYouStudyAppTest {
 
   @Before
   fun setUp() {
+    // A signal left pending by an earlier test would show the reminders prompt over the app.
+    EventSavedSignal.shared.clear()
     EventsRepositoryProvider.setRepository(InMemoryEventsRepository())
     GroupSessionsRepositoryProvider.setRepository(InMemoryGroupSessionsRepository())
     ProfileRepositoryProvider.setRepository(profileRepository)
@@ -91,6 +95,7 @@ class DidYouStudyAppTest {
     OnboardingStoreProvider.setStore(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
     StudyLogRepositoryProvider.setRepository(null)
+    EventSavedSignal.shared.clear()
   }
 
   /**
@@ -99,7 +104,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_showsLoadingSpinner_whenStartDestinationIsNull() {
-    val user = UserAccount("loading-user", null, null, null)
+    val user = UserAccount("loading-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -122,7 +127,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_resolvesDestinationToDashboard_whenPreferencesLoaded() {
-    val user = UserAccount("existing-user", null, null, null)
+    val user = UserAccount("existing-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -152,7 +157,7 @@ class DidYouStudyAppTest {
    */
   @Test
   fun didYouStudyApp_resolvesDestinationToPreferences_whenNoPreferencesFound() {
-    val user = UserAccount("new-user", null, null, null)
+    val user = UserAccount("new-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferencesDeferred = CompletableDeferred<Result<UserPreferences?>>()
     val preferences = DeferredPreferencesRepository(preferencesDeferred)
@@ -177,12 +182,36 @@ class DidYouStudyAppTest {
   }
 
   /**
+   * Verifies that a save, here an import on the onboarding screen, offers the session reminders in
+   * a dialog over the screen being shown.
+   */
+  @Test
+  fun didYouStudyApp_saveDuringOnboarding_offersTheReminders() {
+    val user = UserAccount("new-user", null, null)
+    val auth = FakeAuthRepository(user)
+    val preferences = DeferredPreferencesRepository(CompletableDeferred(Result.success(null)))
+    val onboardingStore = FakeOnboardingStore()
+    AuthRepositoryProvider.setRepository(auth)
+    PreferencesRepositoryProvider.setRepository(preferences)
+    OnboardingStoreProvider.setStore(onboardingStore)
+    val viewModel = AppViewModel(auth, preferences, onboardingStore)
+    composeRule.setContent { DidYouStudyApp(applicationViewModel = viewModel) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag(PreferencesScreenTestTags.PREFERENCE_SCREEN).assertIsDisplayed()
+
+    composeRule.runOnUiThread { EventSavedSignal.shared.create() }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag(NotificationFirstSavePromptTestTags.DIALOG).assertIsDisplayed()
+  }
+
+  /**
    * Verifies that when the user logs out, [DidYouStudyApp] handles the logout state and navigates
    * to the authentication screen.
    */
   @Test
   fun didYouStudyApp_navigatesToAuth_onLogOut() {
-    val user = UserAccount("logged-in-user", null, null, null)
+    val user = UserAccount("logged-in-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferences = DeferredPreferencesRepository()
     val onboardingStore = FakeOnboardingStore(mapOf(user.uid to true))
@@ -261,7 +290,7 @@ class DidYouStudyAppTest {
 
   /** Shows the app on the Dashboard for a user who has completed onboarding. */
   private fun showDashboardOfReturningUser() {
-    val user = UserAccount("returning-user", null, null, null)
+    val user = UserAccount("returning-user", null, null)
     val auth = FakeAuthRepository(user)
     val preferences = DeferredPreferencesRepository()
     val onboardingStore = FakeOnboardingStore(mapOf(user.uid to true))

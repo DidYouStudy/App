@@ -1,6 +1,8 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.model.studylog
 
+import com.android.sample.model.FirestorePaths
 import com.android.sample.model.event.EventFirestoreMapper
 import com.android.sample.model.event.EventTask
 import com.google.android.gms.tasks.Task
@@ -168,7 +170,7 @@ class StudyLogRepositoryFirestore(
 
   private fun logsCollection(ownerId: String): CollectionReference =
       firestore
-          .collection(StudyLogFirestoreFields.USERS)
+          .collection(FirestorePaths.USERS)
           .document(ownerId)
           .collection(StudyLogFirestoreFields.COLLECTION)
 

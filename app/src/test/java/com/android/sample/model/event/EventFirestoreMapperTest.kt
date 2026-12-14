@@ -39,6 +39,16 @@ class EventFirestoreMapperTest {
     }
   }
 
+  /** The shared details still use the date fields already stored by both event kinds. */
+  @Test
+  fun preservesStoredDateFieldNames() {
+    val fields = EventFirestoreMapper.encodeDetails(event.details)
+
+    assertEquals(EventFirestoreMapper.timestamp(time), fields["startsAt"])
+    assertEquals(EventFirestoreMapper.timestamp(time.plusSeconds(3600)), fields["endsAt"])
+    assertEquals(event.details, EventFirestoreMapper.decodeDetails(fields))
+  }
+
   /** Local timestamps match server microseconds; exclusive query bounds round upward. */
   @Test
   fun normalizesSubMicrosecondPrecision() {

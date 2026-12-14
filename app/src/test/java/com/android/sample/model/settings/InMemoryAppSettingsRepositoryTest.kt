@@ -23,10 +23,7 @@ class InMemoryAppSettingsRepositoryTest {
     val initial =
         AppSettings(
             themeMode = ThemeMode.DARK,
-            notificationsEnabled = false,
             reminderLeadMinutes = 15,
-            timerSoundEnabled = false,
-            timerVibrationEnabled = false,
         )
 
     assertEquals(initial, InMemoryAppSettingsRepository(initial).settings.value)
@@ -39,15 +36,6 @@ class InMemoryAppSettingsRepositoryTest {
     repository.setThemeMode(ThemeMode.LIGHT)
 
     assertEquals(AppSettings(themeMode = ThemeMode.LIGHT), repository.settings.value)
-  }
-
-  @Test
-  fun setNotificationsEnabledUpdatesOnlyTheReminderSwitch() {
-    val repository = InMemoryAppSettingsRepository()
-
-    repository.setNotificationsEnabled(false)
-
-    assertEquals(AppSettings(notificationsEnabled = false), repository.settings.value)
   }
 
   @Test
@@ -66,24 +54,6 @@ class InMemoryAppSettingsRepositoryTest {
     repository.setReminderLeadMinutes(-3)
 
     assertEquals(0, repository.settings.value.reminderLeadMinutes)
-  }
-
-  @Test
-  fun setTimerSoundEnabledUpdatesOnlyTheSoundSwitch() {
-    val repository = InMemoryAppSettingsRepository()
-
-    repository.setTimerSoundEnabled(false)
-
-    assertEquals(AppSettings(timerSoundEnabled = false), repository.settings.value)
-  }
-
-  @Test
-  fun setTimerVibrationEnabledUpdatesOnlyTheVibrationSwitch() {
-    val repository = InMemoryAppSettingsRepository()
-
-    repository.setTimerVibrationEnabled(false)
-
-    assertEquals(AppSettings(timerVibrationEnabled = false), repository.settings.value)
   }
 
   @Test

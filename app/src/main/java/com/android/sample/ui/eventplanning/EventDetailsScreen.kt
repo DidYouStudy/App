@@ -1,5 +1,6 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 
 package com.android.sample.ui.eventplanning
 
@@ -34,10 +35,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,6 +53,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.sample.R
 import com.android.sample.model.event.EventType
+import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialog
 import com.android.sample.ui.sharedComponents.EventTypeBadge
 import com.android.sample.ui.sharedComponents.IconTextRow
 import com.android.sample.ui.sharedComponents.ParticipantRow
@@ -82,6 +88,11 @@ object EventDetailsScreenTestTags {
   const val DELETE_BUTTON = "eventDetailsDeleteButton"
   const val DELETE_PROGRESS = "eventDetailsDeleteProgress"
   const val SNACKBAR = "eventDetailsSnackbar"
+  const val COMMENT_LABEL = "eventDetailsCommentLabel"
+  const val COMMENT_TEXT = "eventDetailsCommentText"
+  const val COMMENT_EMPTY = "eventDetailsCommentEmpty"
+  const val COMMENT_LOAD_ERROR = "eventDetailsCommentLoadError"
+  const val COMMENT_BUTTON = "eventDetailsCommentButton"
 
   fun taskCheckbox(index: Int) = "$TASK_CHECKBOX_PREFIX$index"
 
@@ -92,10 +103,15 @@ object EventDetailsScreenTestTags {
 /**
  * Event details screen: loads [eventId], shows it, and lets the user toggle tasks, edit or delete.
  *
+ * Tapping the delete button does not delete the event right away: it opens a
+ * [ConfirmDeleteEventDialog], and [EventDetailsViewModel.deleteEvent] runs only once the user
+ * confirms. Whether the dialog is open is kept across configuration changes.
+ *
  * @param eventId ID of the event to display.
  * @param kind Kind of event to load.
  * @param onNavigateBack invoked on back press and after a successful delete.
  * @param onEdit invoked with the loaded event's ID and kind when the edit button is pressed.
+ * @param onEditComment invoked with the event's ID when "Add comment" or "Edit comment" is pressed.
  * @param viewModel Loads and manages the displayed event.
  */
 @Composable
@@ -104,12 +120,15 @@ fun EventDetailsScreen(
     kind: EventKind = EventKind.PERSONAL,
     onNavigateBack: () -> Unit = {},
     onEdit: (String, EventKind) -> Unit = { _, _ -> },
+    onEditComment: (String) -> Unit = {},
     viewModel: EventDetailsViewModel = eventDetailsViewModel(),
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val isOffline = rememberIsOffline()
   val snackbarHostState = remember { SnackbarHostState() }
   val errorMessage = uiState.error?.let { stringResource(it.stringResource) }
+  // Keyed on the event so that an open confirmation cannot carry over to a different event.
+  var showDeleteConfirmation by rememberSaveable(eventId) { mutableStateOf(false) }
 
   LaunchedEffect(eventId, kind) { viewModel.loadEvent(eventId, kind) }
 
@@ -147,9 +166,24 @@ fun EventDetailsScreen(
         val state = viewModel.uiState.value
         if (!state.isBusy) state.event?.let { event -> onEdit(event.id, event.kind()) }
       },
-      onDelete = viewModel::deleteEvent,
+      onDelete = { showDeleteConfirmation = true },
       isOffline = isOffline,
+      comment = uiState.comment,
+      onEditComment = {
+        val state = viewModel.uiState.value
+        if (!state.isBusy) state.event?.let { onEditComment(it.id) }
+      },
   )
+
+  if (showDeleteConfirmation) {
+    ConfirmDeleteEventDialog(
+        onConfirm = {
+          showDeleteConfirmation = false
+          viewModel.deleteEvent()
+        },
+        onDismiss = { showDeleteConfirmation = false },
+    )
+  }
 }
 
 /**
@@ -157,6 +191,8 @@ fun EventDetailsScreen(
  *
  * @param fallbackActions Actions to show disabled when there is no display data.
  * @param isOffline Whether to show the offline banner under the top bar.
+ * @param comment what the "Your comment" section shows.
+ * @param onEditComment called by the "Add comment" / "Edit comment" button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +208,8 @@ internal fun EventDetailsStateless(
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
     isOffline: Boolean = false,
+    comment: EventCommentState = EventCommentState.Hidden,
+    onEditComment: () -> Unit = {},
 ) {
   Scaffold(
       modifier = Modifier.testTag(EventDetailsScreenTestTags.SCREEN),
@@ -204,8 +242,10 @@ internal fun EventDetailsStateless(
           display != null ->
               EventDetailsBody(
                   display = display,
-                  tasksEnabled = !isBusy,
+                  actionsEnabled = !isBusy,
                   onToggleTask = onToggleTask,
+                  comment = comment,
+                  onEditComment = onEditComment,
               )
           isLoading ->
               CircularProgressIndicator(
@@ -232,11 +272,16 @@ internal fun EventDetailsStateless(
   }
 }
 
+/** Displays the event metadata, tasks, participants, and personal comment. */
 @Composable
 private fun EventDetailsBody(
     display: EventDetailsDisplay,
-    tasksEnabled: Boolean,
+    // False while the event is busy (loading, deleting, updating tasks): turns off the task toggles
+    // and the comment button.
+    actionsEnabled: Boolean,
     onToggleTask: (Int) -> Unit,
+    comment: EventCommentState,
+    onEditComment: () -> Unit,
 ) {
   Column(
       modifier =
@@ -309,11 +354,62 @@ private fun EventDetailsBody(
                 isCompleted = task.isCompleted,
                 onToggle = { onToggleTask(index) },
                 checkboxTag = EventDetailsScreenTestTags.taskCheckbox(index),
-                enabled = tasksEnabled,
+                enabled = actionsEnabled,
             )
           }
         }
       }
+    }
+    if (!display.isGroupSession) {
+      EventDetailsComment(comment, actionsEnabled, onEditComment)
+    }
+  }
+}
+
+/** Shows a past personal event's comment or its loading error. Shows nothing when Hidden. */
+@Composable
+private fun EventDetailsComment(
+    comment: EventCommentState,
+    enabled: Boolean,
+    onEditComment: () -> Unit,
+) {
+  if (comment == EventCommentState.Hidden) return
+
+  LabeledSection(
+      label = stringResource(R.string.event_details_comment_label),
+      labelTag = EventDetailsScreenTestTags.COMMENT_LABEL,
+  ) {
+    when (comment) {
+      is EventCommentState.Shown -> {
+        Text(
+            text = comment.text ?: stringResource(R.string.event_details_comment_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier.testTag(
+                    if (comment.text == null) EventDetailsScreenTestTags.COMMENT_EMPTY
+                    else EventDetailsScreenTestTags.COMMENT_TEXT
+                ),
+        )
+        TextButton(
+            onClick = onEditComment,
+            enabled = enabled,
+            modifier = Modifier.testTag(EventDetailsScreenTestTags.COMMENT_BUTTON),
+        ) {
+          Text(
+              stringResource(
+                  if (comment.text == null) R.string.event_details_comment_add
+                  else R.string.event_details_comment_edit
+              )
+          )
+        }
+      }
+      else ->
+          Text(
+              text = stringResource(R.string.event_details_comment_error),
+              color = MaterialTheme.colorScheme.error,
+              modifier = Modifier.testTag(EventDetailsScreenTestTags.COMMENT_LOAD_ERROR),
+          )
     }
   }
 }
@@ -496,6 +592,41 @@ internal fun GroupSessionEventDetailsPreview() {
                     ),
                 actions = EventDetailsActionSet.EDIT_ONLY,
             ),
+    )
+  }
+}
+
+/** Previews a past personal event with a saved comment, in both themes. */
+@Preview(
+    name = "With comment light",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "With comment dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+internal fun EventDetailsWithCommentPreview() {
+  DidYouStudyTheme(dynamicColor = false) {
+    EventDetailsStateless(
+        display =
+            EventDetailsDisplay(
+                type = EventType.entries.first(),
+                title = "Algebra",
+                dateLabel = "Nov 2, 2026",
+                startTimeLabel = "10:15",
+                endTimeLabel = "12:00",
+                location = "CM5",
+                description = "Exercise session focusing on the new concepts of week 8.",
+                tasks =
+                    listOf(
+                        EventTaskDisplay("Solve exercises 12, 13", false),
+                        EventTaskDisplay("Read chapter 3 of textbook", false),
+                    ),
+            ),
+        comment = EventCommentState.Shown("Felt focused, finished exercises 12 and 13."),
     )
   }
 }

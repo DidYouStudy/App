@@ -16,8 +16,34 @@
          the device is offline. A normal permission: granted at install, no prompt. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Session notifications (start, breaks, planned end). A runtime permission from Android 13:
+         the user is asked when they turn on session reminders. Before that it is granted at
+         install and this line has no effect. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Exact alarms, so that a session reminder goes off at the minute it is due and not some
+         minutes late. USE_EXACT_ALARM is granted at install on Android 13 and above, for apps whose
+         core function is calendar or alarm-like reminders, and cannot be revoked. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Android 12 and 12L (API 31-32) have no USE_EXACT_ALARM; they use this permission, which
+         the user can revoke. SessionNotificationAlarms then falls back to an inexact alarm. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
+    <!-- Android drops every alarm at reboot: SessionNotificationResyncReceiver sets the session
+         reminders again once the device has started. Granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <!-- Keep authentication state and private Firestore data out of system backups. -->
     <application
+        android:name=".DidYouStudyApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -41,6 +67,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shows a session notification when its alarm goes off. Only the system, through the
+             alarm service, fires it, so it is not exported. -->
+        <receiver
+            android:name=".ui.notification.SessionNotificationReceiver"
+            android:exported="false" />
+
+        <!-- Sets the session reminders again after a reboot, an app update or a new grant of exact
+             alarms, and when the daily refresh alarm goes off. Not exported: the system still
+             delivers its own broadcasts to it, and the refresh intent is explicit. -->
+        <receiver
+            android:name=".ui.notification.SessionNotificationResyncReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

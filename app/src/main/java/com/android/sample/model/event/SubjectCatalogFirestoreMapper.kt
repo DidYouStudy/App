@@ -1,28 +1,38 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.model.event
 
+import com.android.sample.model.subject.SubjectKey
 import com.google.firebase.Timestamp
-import java.util.Locale
 
 /** One summary document with independently mergeable, normalized subject entries. */
 internal object SubjectCatalogFirestoreMapper {
-  /** Hex UTF-8 keys avoid dots, slashes and reserved field names without hash collisions. */
-  fun key(subject: String): String =
-      subject.trim().lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8).joinToString("") {
-        "%02x".format(it.toInt() and 255)
-      }
+  /** Summary document under the user's `meta` collection. */
+  const val DOCUMENT = "subjects"
+
+  /** Map field holding one entry per subject; must match `firestore.rules`. */
+  const val SUBJECTS = "subjects"
+
+  /** Display name field of one entry. */
+  const val SPELLING = "spelling"
+
+  /** Last-use time field of one entry. */
+  const val USED_AT = "usedAt"
+
+  /** Keeps the catalog mapper entry point available while callers migrate to [SubjectKey]. */
+  fun key(subject: String): String = SubjectKey.of(subject)
 
   /** Returns only the entry being changed, so merging preserves other subjects offline. */
   fun encode(event: PersonalEvent): Map<String, Any>? =
       event.details.subject?.trim()?.let {
         mapOf(
-            "subjects" to
+            SUBJECTS to
                 mapOf(
                     key(it) to
                         mapOf(
-                            "spelling" to it,
-                            "usedAt" to EventFirestoreMapper.timestamp(event.updatedAt),
+                            SPELLING to it,
+                            USED_AT to EventFirestoreMapper.timestamp(event.updatedAt),
                         )
                 )
         )
@@ -32,13 +42,13 @@ internal object SubjectCatalogFirestoreMapper {
   fun decode(data: Map<String, Any?>?): List<String> = EventFirestoreMapper.decodeData {
     if (data == null) emptyList()
     else {
-      val subjects = data["subjects"] as Map<*, *>
+      val subjects = data[SUBJECTS] as Map<*, *>
       subjects
           .map { (key, value) ->
             val entry = value as Map<*, *>
-            val spelling = entry["spelling"] as String
+            val spelling = entry[SPELLING] as String
             require(spelling.isNotBlank() && spelling == spelling.trim() && key == key(spelling))
-            spelling to (entry["usedAt"] as Timestamp)
+            spelling to (entry[USED_AT] as Timestamp)
           }
           .sortedWith(
               compareByDescending<Pair<String, Timestamp>> { it.second }.thenBy { it.first }

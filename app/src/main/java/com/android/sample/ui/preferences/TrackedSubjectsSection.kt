@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +32,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.sample.R
 import com.android.sample.model.event.applyTextLimit
+import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.Spacing
 
 /**
  * The "Choose subjects to track" section of the Preferences screen: an add field, a counter and one
- * checkbox card per subject.
+ * card per subject. A tracked subject's card also shows its priority and a row of buttons to change
+ * it.
  *
  * It only displays [subjects] and reports taps; the owner keeps the unsaved draft.
  *
@@ -44,6 +48,8 @@ import com.android.sample.ui.theme.Spacing
  * @param onAdd Called with the typed name when Add is tapped; returns true if the subject was
  *   accepted, in which case the field is cleared.
  * @param onToggle Called with a subject's spelling when its checkbox is tapped.
+ * @param onPriorityChange Called with a tracked subject's spelling and the priority button the
+ *   student tapped.
  * @param modifier Modifier applied to the section.
  */
 @Composable
@@ -52,6 +58,7 @@ internal fun TrackedSubjectsSection(
     onAdd: (String) -> Boolean,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
 ) {
   // Survives rotation, like the draft held by the ViewModel.
   var name by rememberSaveable { mutableStateOf("") }
@@ -120,22 +127,32 @@ internal fun TrackedSubjectsSection(
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.testTag(Tags.SUBJECTS_COUNTER),
       )
-      subjects.forEach { SubjectCard(it, onToggle) }
+      subjects.forEach { SubjectCard(it, onToggle, onPriorityChange) }
     }
   }
 }
 
-/** One subject: a checkbox, its name (two lines at most) and "Not tracked" when unticked. */
+/**
+ * One subject: a checkbox, its name (two lines at most) and, on the right, "Priority N of 5" when
+ * tracked or "Not tracked" when unticked. A tracked subject also shows a row of buttons, one per
+ * [SubjectPriority.ALL], below the header; an unticked one hides them.
+ *
+ * @param item Subject to show.
+ * @param onToggle Called with the subject's spelling when the header is tapped.
+ * @param onPriorityChange Called with the subject's spelling and the tapped priority.
+ */
 @Composable
 private fun SubjectCard(
     item: TrackedSubjectItem,
     onToggle: (String) -> Unit,
+    onPriorityChange: (String, SubjectPriority) -> Unit,
 ) {
   Card(
       shape = MaterialTheme.shapes.large,
       modifier = Modifier.fillMaxWidth(),
   ) {
-    // The whole row is the checkbox, so the name and the box act as one control for TalkBack.
+    // The header is the checkbox, so the name and the box act as one control for TalkBack. The
+    // priority buttons sit outside it, so tapping one never flips the checkbox.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.small),
@@ -157,18 +174,58 @@ private fun SubjectCard(
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
       )
-      if (!item.tracked) {
+      if (item.tracked) {
+        Text(
+            text =
+                stringResource(
+                    R.string.preferences_subjects_priority_label,
+                    item.priority.value,
+                    SubjectPriority.MAX,
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(Tags.subjectPriorityLabel(item.spelling)),
+        )
+      } else {
         Text(
             text = stringResource(R.string.preferences_subjects_not_tracked),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(Tags.subjectNotTrackedLabel(item.spelling)),
         )
       }
+    }
+    if (item.tracked) {
+      SegmentedChoiceRow(
+          items = SubjectPriority.ALL,
+          isSelected = { it == item.priority },
+          onClick = { onPriorityChange(item.spelling, it) },
+          label = { it.value.toString() },
+          testTag = { Tags.subjectPriorityButton(item.spelling, it.value) },
+          role = Role.RadioButton,
+          contentDescription = {
+            stringResource(
+                R.string.preferences_subjects_priority_option_description,
+                it.value,
+                SubjectPriority.MAX,
+            )
+          },
+          modifier =
+              Modifier.padding(
+                      start = Spacing.medium,
+                      end = Spacing.medium,
+                      bottom = Spacing.medium,
+                  )
+                  .testTag(Tags.subjectPriorityRow(item.spelling)),
+      )
     }
   }
 }
 
-/** Design-time preview; internal so a test can render it too. */
+/**
+ * Design-time preview with tracked subjects at different priorities and untracked ones, like the
+ * Figma mockup; internal so a test can render it too.
+ */
 @Preview
 @Composable
 internal fun TrackedSubjectsSectionPreview() {
@@ -176,8 +233,11 @@ internal fun TrackedSubjectsSectionPreview() {
     TrackedSubjectsSection(
         subjects =
             listOf(
-                TrackedSubjectItem("Algebra", tracked = true),
+                TrackedSubjectItem("Algebra", tracked = true, priority = SubjectPriority(5)),
                 TrackedSubjectItem("Analysis", tracked = false),
+                TrackedSubjectItem("CompSec", tracked = true, priority = SubjectPriority(4)),
+                TrackedSubjectItem("ModStoch", tracked = true),
+                TrackedSubjectItem("SwEnt", tracked = false),
             ),
         onAdd = { true },
         onToggle = {},

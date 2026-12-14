@@ -81,13 +81,12 @@ class PreferencesScreenSubjectsTest {
       `when`(preferences.savePreferences(any())).thenReturn(Result.success(Unit))
     }
     val auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
     val viewModel = PreferencesViewModel(preferences, auth, subjects)
     composeTestRule.setContent {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { saved++ },
           onBack = {},
       )
@@ -215,6 +214,8 @@ class PreferencesScreenSubjectsTest {
   @Test
   fun save_persistsTheSubjectsAndCallsOnSaved() = runTest {
     tracked.saveDecisions(userId, mapOf("Algebra" to true))
+    // A stored priority, so there is no default left to store.
+    tracked.savePriority(userId, "Algebra", 3)
     launch()
     // Nothing changed yet, so Save is disabled in edit mode.
     composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()

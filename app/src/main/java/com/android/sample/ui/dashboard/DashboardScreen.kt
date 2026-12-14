@@ -4,6 +4,7 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import androidx.annotation.StringRes
@@ -42,6 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.sample.R
+import com.android.sample.ui.eventplanning.EventKind
+import com.android.sample.ui.groupsession.GroupSessionParticipantsSheet
 import com.android.sample.ui.navigation.BottomNavigationMenu
 import com.android.sample.ui.navigation.NavigationActions
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -66,8 +69,8 @@ import kotlinx.coroutines.launch
  * @param onGroupSessionClick invoked when selecting the Group Session option in the floating add
  *   menu.
  * @param onEventCardClick invoked when selecting an event card.
- * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
- *   implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
+ *   subject; when null, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -75,20 +78,21 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = dashboardViewModel(),
     onEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
-    onEventCardClick: (String) -> Unit = { eventId ->
-      navigationActions?.navigateTo(Screen.EventDetails(eventId))
+    onEventCardClick: (String, EventKind) -> Unit = { eventId, kind ->
+      navigationActions?.navigateTo(Screen.EventDetails(eventId, kind))
     },
-    onMoreStatsClick: (() -> Unit)? = null,
+    onMoreStatsClick: ((String) -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val isOffline = rememberIsOffline()
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  // Refresh today's date and sessions at midnight when resumed
+  // Refresh preferences and schedule midnight date updates whenever the screen is resumed
   DisposableEffect(lifecycleOwner, viewModel) {
     val refreshJob =
         lifecycleOwner.lifecycleScope.launch {
           lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.refreshPreferences()
             while (isActive) {
               delay(uiState.midnightDelay)
               viewModel.updateToday()
@@ -108,8 +112,11 @@ fun DashboardScreen(
       onStartTracking = viewModel::startRecording,
       onPauseTracking = viewModel::pauseRecording,
       onEndEvent = viewModel::endEvent,
+      onStartEventNow = viewModel::startEventNow,
       onToggleTask = viewModel::toggleTask,
       onActionErrorShown = viewModel::clearActionError,
+      onParticipantsClick = viewModel::openParticipants,
+      onDismissParticipants = viewModel::dismissParticipants,
       isOffline = isOffline,
       onMoreStatsClick = onMoreStatsClick,
   )
@@ -134,8 +141,8 @@ fun DashboardScreen(
  * @param onActionErrorShown invoked after an action error snackbar has finished displaying.
  * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
- * @param onMoreStatsClick invoked by "View More Options" in the stats card; when null, a "not
- *   implemented" toast is shown.
+ * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
+ *   subject; when null, a "not implemented" toast is shown.
  */
 @Composable
 fun DashboardScreen(
@@ -144,19 +151,23 @@ fun DashboardScreen(
     navigationActions: NavigationActions? = null,
     onEventClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddEvent) },
     onGroupSessionClick: () -> Unit = { navigationActions?.navigateTo(Screen.AddGroupSession) },
-    onEventCardClick: (String) -> Unit = { eventId ->
-      navigationActions?.navigateTo(Screen.EventDetails(eventId))
+    onEventCardClick: (String, EventKind) -> Unit = { eventId, kind ->
+      navigationActions?.navigateTo(Screen.EventDetails(eventId, kind))
     },
     onStartTracking: (String) -> Unit = {},
     onPauseTracking: (String) -> Unit = {},
     onEndEvent: (String) -> Unit = {},
+    onStartEventNow: (String) -> Unit = {},
     onToggleTask: (String, Int) -> Unit = { _, _ -> },
     onActionErrorShown: () -> Unit = {},
+    onParticipantsClick: (String) -> Unit = {},
+    onDismissParticipants: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
-    onMoreStatsClick: (() -> Unit)? = null,
+    onMoreStatsClick: ((String) -> Unit)? = null,
 ) {
   var pendingEndEventId by remember { mutableStateOf<String?>(null) }
+  var pendingStartNowEventId by remember { mutableStateOf<String?>(null) }
   val actionErrorMessage = uiState.actionError?.let { stringResource(it.toMessageRes()) }
 
   LaunchedEffect(uiState.actionError, actionErrorMessage) {
@@ -238,18 +249,30 @@ fun DashboardScreen(
                 currentSessions = uiState.currentSessions,
                 modifier = Modifier.padding(pd),
                 onEventCardClick = onEventCardClick,
+                onParticipantsClick = onParticipantsClick,
                 stats = uiState.stats.toDisplayStats(),
-                onMoreStatsClick = onMoreStatsClick ?: notImplemented,
+                onMoreStatsClick = { subject ->
+                  if (onMoreStatsClick != null) {
+                    onMoreStatsClick(subject)
+                  } else {
+                    notImplemented()
+                  }
+                },
                 subjectStats = uiState.subjectStats,
                 onStartTracking = onStartTracking,
                 onPauseTracking = onPauseTracking,
                 onEndEvent = { eventId -> pendingEndEventId = eventId },
+                onStartEventNow = { eventId -> pendingStartNowEventId = eventId },
                 onToggleTask = onToggleTask,
             )
           }
         }
       },
   )
+
+  uiState.participantsSheet?.let { sheet ->
+    GroupSessionParticipantsSheet(state = sheet, onDismiss = onDismissParticipants)
+  }
 
   pendingEndEventId?.let { eventId ->
     AlertDialog(
@@ -278,6 +301,42 @@ fun DashboardScreen(
         modifier = Modifier.testTag(DashboardContentTestTags.END_EVENT_DIALOG),
     )
   }
+
+  pendingStartNowEventId?.let { eventId ->
+    AlertDialog(
+        onDismissRequest = { pendingStartNowEventId = null },
+        title = { Text(text = stringResource(R.string.dashboard_start_now_dialog_title)) },
+        text = {
+          Text(
+              text =
+                  stringResource(
+                      R.string.dashboard_start_now_dialog_message,
+                      stringResource(R.string.dashboard_current_event),
+                  )
+          )
+        },
+        confirmButton = {
+          TextButton(
+              onClick = {
+                onStartEventNow(eventId)
+                pendingStartNowEventId = null
+              },
+              modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CONFIRM),
+          ) {
+            Text(text = stringResource(R.string.confirm))
+          }
+        },
+        dismissButton = {
+          TextButton(
+              onClick = { pendingStartNowEventId = null },
+              modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG_CANCEL),
+          ) {
+            Text(text = stringResource(R.string.cancel))
+          }
+        },
+        modifier = Modifier.testTag(DashboardContentTestTags.START_NOW_DIALOG),
+    )
+  }
 }
 
 /** Maps a [DashboardActionError] to its localized user-facing string resource. */
@@ -288,6 +347,7 @@ private fun DashboardActionError.toMessageRes(): Int =
       DashboardActionError.PAUSE_RECORDING_FAILED -> R.string.dashboard_error_pause_recording
       DashboardActionError.END_EVENT_FAILED -> R.string.dashboard_error_end_event
       DashboardActionError.SAVE_TASKS_FAILED -> R.string.dashboard_error_save_tasks
+      DashboardActionError.START_EVENT_NOW_FAILED -> R.string.dashboard_error_start_event_now
     }
 
 /** Previews the dashboard screen with sessions, weekly statistics and a tracked subject. */
@@ -304,6 +364,6 @@ fun DashBoardScreenPreview() {
           ),
       onEventClick = {},
       onGroupSessionClick = {},
-      onEventCardClick = {},
+      onEventCardClick = { _, _ -> },
   )
 }

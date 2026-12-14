@@ -1,6 +1,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
@@ -135,7 +136,7 @@ class SettingsViewModelFactoryTest {
     // The user comes from the auth provider's repository and the name from the profile
     // provider's repository, so both providers feed the ViewModel.
     authRepository.currentUser.value =
-        UserAccount(uid = "test-user", displayName = null, email = null, photoUrl = null)
+        UserAccount(uid = "test-user", displayName = null, email = null)
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       received.first().uiState.value.username == "Alice"
     }

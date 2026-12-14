@@ -257,8 +257,7 @@ class ProfileButtonViewModelTest {
       UserProfile(uid = userId, username = username, profilePictureUrl = pictureUrl)
 
   /** A signed-in account with only its [userId]. */
-  private fun account(userId: String) =
-      UserAccount(uid = userId, email = null, displayName = null, photoUrl = null)
+  private fun account(userId: String) = UserAccount(uid = userId, email = null, displayName = null)
 
   private class OtherViewModel : ViewModel()
 

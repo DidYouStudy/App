@@ -67,6 +67,7 @@ class GroupSessionMapContentTest {
       id: String,
       subject: String,
       isCreator: Boolean = false,
+      isMember: Boolean = false,
       isActionInProgress: Boolean = false,
   ) =
       GroupSessionItem(
@@ -74,7 +75,8 @@ class GroupSessionMapContentTest {
               GroupSession(
                   id = id,
                   createdBy = "creator",
-                  memberIds = listOf("creator"),
+                  // A joined session lists the current user among its members, like real data.
+                  memberIds = if (isMember) listOf("creator", "member") else listOf("creator"),
                   details =
                       EventDetails(
                           type = EventType.STUDY_SESSION,
@@ -84,7 +86,7 @@ class GroupSessionMapContentTest {
                       ),
                   createdAt = now,
               ),
-          isMember = false,
+          isMember = isMember,
           isCreator = isCreator,
           isActionInProgress = isActionInProgress,
       )
@@ -92,19 +94,24 @@ class GroupSessionMapContentTest {
   private val aab = room("AAB 0 26")
   private val cm = room("CM 1 121")
   private val bc = room("BC 410")
+  private val inm = room("INM 202")
   private val maths = item("s1", "Maths")
   private val physics = item("s2", "Physics")
   private val chemistry = item("s3", "Chemistry")
   private val ownSession = item("s4", "Algebra", isCreator = true)
+  // A session the current user has joined but did not create: its card offers Leave.
+  private val joinedSession = item("s5", "Biology", isMember = true)
   private val rooms =
       listOf(
           RoomSessions(aab, listOf(maths, physics)),
           RoomSessions(cm, listOf(chemistry)),
           RoomSessions(bc, listOf(ownSession)),
+          RoomSessions(inm, listOf(joinedSession)),
       )
 
   private fun setContent(
       onJoin: (String) -> Unit = {},
+      onLeave: (String) -> Unit = {},
       onEdit: (String) -> Unit = {},
       initialSelectedRoom: String? = null,
       userLocation: Location? = null,
@@ -121,7 +128,7 @@ class GroupSessionMapContentTest {
             rooms = roomsToShow,
             now = now,
             onJoin = onJoin,
-            onLeave = {},
+            onLeave = onLeave,
             onEdit = onEdit,
             initialSelectedRoom = initialSelectedRoom,
             userLocation = userLocation,
@@ -340,6 +347,15 @@ class GroupSessionMapContentTest {
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
   }
 
+  /** With no rooms at all, the map still shows and no list opens, even for a selected name. */
+  @Test
+  fun content_withNoRooms_showsTheMapAndNoList() {
+    setContent(initialSelectedRoom = "AAB 0 26", roomsToShow = emptyList())
+
+    composeTestRule.onNodeWithText(MAP_TITLE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
+  }
+
   @Test
   fun content_withAnInitialRoom_showsThatRoomsCardsOnly() {
     setContent(initialSelectedRoom = "AAB 0 26")
@@ -394,6 +410,49 @@ class GroupSessionMapContentTest {
     composeTestRule.onNodeWithText(JOIN_LABEL).performClick()
 
     assertEquals("s3", joined)
+  }
+
+  /**
+   * A selected room that loses all its sessions is deselected for good: when sessions come back to
+   * it, the list stays closed instead of reopening on its own.
+   */
+  @Test
+  fun selectedRoomGettingSessionsBack_doesNotReopenTheList() {
+    val currentRooms = mutableStateOf(rooms)
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        GroupSessionMapContent(
+            rooms = currentRooms.value,
+            now = now,
+            onJoin = {},
+            onLeave = {},
+            onEdit = {},
+            initialSelectedRoom = cm.name,
+        )
+      }
+    }
+    composeTestRule.onNodeWithText("Chemistry").assertIsDisplayed()
+
+    // The selected room loses its only session, so the list closes...
+    currentRooms.value = rooms.filter { it.room != cm }
+    composeTestRule.waitForIdle()
+    // ...and it must not reopen when the room has a session again.
+    currentRooms.value = rooms
+    // Let the recomposition and its LaunchedEffect run before checking the list.
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
+  }
+
+  /** Leave on a joined session's card reports that session's ID, like Join and Edit do. */
+  @Test
+  fun leaveOnAJoinedCard_reportsTheSessionId() {
+    var left: String? = null
+    setContent(onLeave = { left = it }, initialSelectedRoom = inm.name)
+
+    composeTestRule.onNodeWithText(LEAVE_LABEL).performClick()
+
+    assertEquals("s5", left)
   }
 
   /** A pending join in the selected room shows progress and ignores card taps. */
@@ -470,6 +529,7 @@ class GroupSessionMapContentTest {
   private companion object {
     const val MAP_TITLE = "Map (shown on a device only)"
     const val JOIN_LABEL = "Join"
+    const val LEAVE_LABEL = "Leave"
     const val EDIT_LABEL = "Edit"
     const val DROPLET_EXACT = 0.01f
     const val DROPLET_ARC_TOLERANCE = 3f

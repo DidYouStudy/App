@@ -59,7 +59,7 @@ class PreferencesScreenEditModeTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.success(preferences))
     `when`(repository.savePreferences(any())).thenReturn(Result.success(Unit))
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     viewModel = PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 
@@ -74,7 +74,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -91,7 +90,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
           onBack = {},
       )
@@ -123,7 +121,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -138,7 +135,7 @@ class PreferencesScreenEditModeTest {
   fun loadFailureShowsTranslatedMessageNotExceptionText() = runTest {
     `when`(repository.getPreferences(userId)).thenReturn(Result.failure(RuntimeException("boom")))
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     val failingViewModel =
         PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
 
@@ -146,7 +143,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = failingViewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -165,7 +161,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { savedCalls++ },
           onBack = { backCalls++ },
       )
@@ -184,7 +179,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = { savedCalls++ },
           onBack = {},
       )
@@ -215,7 +209,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -229,7 +222,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = {},
       )
     }
@@ -256,7 +248,7 @@ class PreferencesScreenEditModeTest {
           }
         }
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     viewModel =
         PreferencesViewModel(slowRepository, authRepository, InMemoryTrackedSubjectRepository())
     var savedCalls = 0
@@ -282,7 +274,6 @@ class PreferencesScreenEditModeTest {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
-          onAddLocationClick = {},
           onSaved = onSaved,
           onBack = {},
       )
@@ -300,7 +291,6 @@ class PreferencesScreenEditModeTest {
         PreferencesScreen(
             viewModel = viewModel,
             onImportClick = {},
-            onAddLocationClick = {},
             onSaved = {},
             onBack = {},
         )

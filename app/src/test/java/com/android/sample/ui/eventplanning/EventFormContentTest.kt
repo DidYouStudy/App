@@ -7,6 +7,8 @@ package com.android.sample.ui.eventplanning
 import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.FormContentTestTags
 import java.time.LocalDate
@@ -621,5 +624,171 @@ class EventFormContentTest {
     composeTestRule.onNodeWithTag(FormContentTestTags.TASKS_LABEL).assertDoesNotExist()
     composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).assertDoesNotExist()
     composeTestRule.onNodeWithTag("${FormContentTestTags.TASK_ITEM_PREFIX}0").assertDoesNotExist()
+  }
+
+  /**
+   * Reaching [StudyLogLimits.MAX_TASKS] disables the add-task field and shows the limit message,
+   * while dropping below the cap re-enables it and hides the message.
+   */
+  @Test
+  fun eventFormContentDisablesAddTaskAndShowsLimitMessageAtMaxTasks() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val tasks = mutableStateOf(List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") })
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(tasks = tasks.value),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions = defaultTaskActions,
+      )
+    }
+
+    val expectedLimitMessage =
+        context.resources.getQuantityString(
+            R.plurals.event_planning_tasks_limit_reached,
+            StudyLogLimits.MAX_TASKS,
+            StudyLogLimits.MAX_TASKS,
+        )
+
+    composeTestRule
+        .onNodeWithTag(Tags.ADD_TASK_BUTTON)
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+    composeTestRule
+        .onNodeWithTag(Tags.TASKS_LIMIT_MESSAGE, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertTextEquals(expectedLimitMessage)
+
+    tasks.value = tasks.value.dropLast(1)
+
+    composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).performScrollTo().assertIsEnabled()
+    composeTestRule
+        .onNodeWithTag(Tags.TASKS_LIMIT_MESSAGE, useUnmergedTree = true)
+        .assertDoesNotExist()
+  }
+
+  /**
+   * Tapping the "+" button of the form's add-task field, found by its test tag, forwards the typed
+   * task to [TaskActions.onAddTask].
+   */
+  @Test
+  fun eventFormContentPlusButtonForwardsTypedTaskToOnAddTask() {
+    var addedTask = ""
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions =
+              TaskActions(
+                  onAddTask = { addedTask = it },
+                  onToggleTask = {},
+                  onDeleteTask = {},
+              ),
+      )
+    }
+
+    composeTestRule.onNodeWithTag(Tags.ADD_TASK_BUTTON).performScrollTo().performTextInput("Task 2")
+    composeTestRule
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsEnabled()
+        .performClick()
+
+    assertEquals("Task 2", addedTask)
+  }
+
+  /** Without typed text the form's "+" button is disabled and never reports a task. */
+  @Test
+  fun eventFormContentPlusButtonIsDisabledAndInertWithoutText() {
+    var invoked = false
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions =
+              TaskActions(
+                  onAddTask = { invoked = true },
+                  onToggleTask = {},
+                  onDeleteTask = {},
+              ),
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsNotEnabled()
+        .performClick()
+
+    assertEquals(false, invoked)
+  }
+
+  /** Reaching [StudyLogLimits.MAX_TASKS] also disables the form's "+" button. */
+  @Test
+  fun eventFormContentPlusButtonIsDisabledAtMaxTasks() {
+    val tasks = List(StudyLogLimits.MAX_TASKS) { EventTask("Task $it") }
+
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(tasks = tasks),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+          taskActions = defaultTaskActions,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .performScrollTo()
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
+  }
+
+  /** Group sessions have no tasks section, so the "+" button is not part of their form. */
+  @Test
+  fun eventFormContentHasNoPlusButtonForGroupSessions() {
+    composeTestRule.setContent {
+      EventFormContent(
+          uiState = EventPlanningUiState(eventKind = EventKind.GROUP_SESSION),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(Tags.ADD_TASK_SUBMIT_BUTTON, useUnmergedTree = true)
+        .assertDoesNotExist()
   }
 }

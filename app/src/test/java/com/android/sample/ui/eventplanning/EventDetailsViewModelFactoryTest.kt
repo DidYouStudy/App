@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Gemini AI Agent
 package com.android.sample.ui.eventplanning
@@ -13,6 +14,8 @@ import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.profile.FakeProfileRepository
 import com.android.sample.model.profile.ProfileRepositoryProvider
+import com.android.sample.model.studylog.InMemoryStudyLogRepository
+import com.android.sample.model.studylog.StudyLogRepositoryProvider
 import com.android.sample.ui.auth.TestAuthRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,12 +34,14 @@ class EventDetailsViewModelFactoryTest {
   private val eventsRepository = InMemoryEventsRepository()
   private val groupSessionsRepository = InMemoryGroupSessionsRepository()
   private val profileRepository = FakeProfileRepository()
+  private val studyLogRepository = InMemoryStudyLogRepository()
   private val factory =
       EventDetailsViewModelFactory(
           authRepository,
           eventsRepository,
           groupSessionsRepository,
           profileRepository,
+          studyLogRepository,
       )
 
   @After
@@ -45,6 +50,7 @@ class EventDetailsViewModelFactoryTest {
     EventsRepositoryProvider.setRepository(null)
     GroupSessionsRepositoryProvider.setRepository(null)
     ProfileRepositoryProvider.setRepository(null)
+    StudyLogRepositoryProvider.setRepository(null)
   }
 
   @Test
@@ -68,6 +74,7 @@ class EventDetailsViewModelFactoryTest {
     EventsRepositoryProvider.setRepository(eventsRepository)
     GroupSessionsRepositoryProvider.setRepository(groupSessionsRepository)
     ProfileRepositoryProvider.setRepository(profileRepository)
+    StudyLogRepositoryProvider.setRepository(studyLogRepository)
 
     val trigger = mutableStateOf(0)
     val received = mutableListOf<EventDetailsViewModel>()

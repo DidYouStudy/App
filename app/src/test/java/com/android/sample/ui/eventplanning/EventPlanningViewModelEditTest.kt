@@ -8,11 +8,13 @@ package com.android.sample.ui.eventplanning
 import com.android.sample.model.connectivity.ConnectionLostException
 import com.android.sample.model.connectivity.FakeConnectivityObserver
 import com.android.sample.model.event.EventDetails
+import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsError
 import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
+import com.android.sample.model.studylog.StudyLogLimits
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -90,6 +92,7 @@ class EventPlanningViewModelEditTest : EventPlanningViewModelTestBase() {
       description: String? = "Bring laptop",
       startsAt: Instant = this.startsAt,
       endsAt: Instant = this.endsAt,
+      tasks: List<EventTask> = this.tasks,
   ) =
       PersonalEvent(
           id = id,
@@ -154,6 +157,24 @@ class EventPlanningViewModelEditTest : EventPlanningViewModelTestBase() {
     val viewModel = loadedViewModel(storedEvent(subject = subject))
 
     assertEquals(subject, viewModel.uiState.value.subject)
+  }
+
+  /**
+   * Loading an event with more than [StudyLogLimits.MAX_TASKS] tasks preserves all existing tasks,
+   * reports [EventPlanningUiState.isTaskLimitReached], and ignores further [addTask] calls.
+   */
+  @Test
+  fun loadEvent_keepsOverLimitTasksAndIgnoresAddTask() = runTest {
+    val overLimitTasks = List(StudyLogLimits.MAX_TASKS + 3) { EventTask("Task $it") }
+    val viewModel = loadedViewModel(storedEvent(tasks = overLimitTasks))
+
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
+    assertEquals(overLimitTasks, viewModel.uiState.value.tasks)
+
+    viewModel.addTask("Extra task")
+
+    assertEquals(overLimitTasks, viewModel.uiState.value.tasks)
+    assertTrue(viewModel.uiState.value.isTaskLimitReached)
   }
 
   @Test

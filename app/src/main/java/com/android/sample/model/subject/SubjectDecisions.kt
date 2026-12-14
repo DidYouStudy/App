@@ -1,7 +1,7 @@
+// Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
 package com.android.sample.model.subject
 
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import java.util.Locale
 
 /**
@@ -35,7 +35,7 @@ data class SubjectDecisions(
    */
   fun isTracked(subject: String?): Boolean {
     if (subject == null) return false
-    val key = SubjectCatalogFirestoreMapper.key(subject)
+    val key = SubjectKey.of(subject)
     return decisions[key]?.tracked == true
   }
 
@@ -45,7 +45,7 @@ data class SubjectDecisions(
    * Subject comparison ignores case and surrounding whitespace.
    */
   fun isDecided(subject: String): Boolean {
-    val key = SubjectCatalogFirestoreMapper.key(subject)
+    val key = SubjectKey.of(subject)
     return decisions.containsKey(key)
   }
 
@@ -58,7 +58,7 @@ data class SubjectDecisions(
    * with [isTracked].
    */
   fun priorityOf(subject: String?): SubjectPriority? = subject?.let {
-    decisions[SubjectCatalogFirestoreMapper.key(it)]?.priority
+    decisions[SubjectKey.of(it)]?.priority
   }
 
   /** Number of subjects the student marked as tracked. */
@@ -77,7 +77,7 @@ data class SubjectDecisions(
     val seenKeys = mutableSetOf<String>()
     val result = mutableListOf<String>()
     for (s in subjects) {
-      val key = SubjectCatalogFirestoreMapper.key(s)
+      val key = SubjectKey.of(s)
       if (seenKeys.add(key) && !isDecided(s)) {
         result.add(s)
       }

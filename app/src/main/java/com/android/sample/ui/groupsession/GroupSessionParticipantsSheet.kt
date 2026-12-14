@@ -57,8 +57,9 @@ object GroupSessionParticipantsTestTags {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupSessionParticipantsSheet(
-    state: GroupSessionParticipantsSheet,
+    state: GroupSessionParticipantsSheetState,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
   var query by rememberSaveable { mutableStateOf("") }
   val search = query.trim()
@@ -70,7 +71,7 @@ internal fun GroupSessionParticipantsSheet(
             (participant.isCurrentUser && youLabel.contains(search, ignoreCase = true))
       }
   ModalBottomSheet(
-      modifier = Modifier.fillMaxHeight(),
+      modifier = modifier.fillMaxHeight(),
       sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
       onDismissRequest = onDismiss,
       dragHandle = {

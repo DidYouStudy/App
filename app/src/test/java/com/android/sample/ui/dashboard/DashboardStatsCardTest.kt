@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 import android.content.Context
@@ -176,21 +177,88 @@ class DashboardStatsCardTest {
   }
 
   @Test
-  fun screenForwardsMoreOptionsCallback() {
-    var moreClicks = 0
+  fun screenForwardsMoreOptionsCallbackWithTheSelectedSubject() {
+    val subjectsClicked = mutableListOf<String>()
     composeTestRule.setContent {
       DashboardScreen(
-          uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math)),
+          uiState = DashboardUiState(isLoading = false, subjectStats = listOf(math, biology)),
           navigationActions = null,
-          onMoreStatsClick = { moreClicks++ },
+          onMoreStatsClick = { subjectsClicked += it },
       )
     }
+    selectSubject(1)
 
     click(DashboardContentTestTags.STATS_MORE_OPTIONS)
 
-    assertEquals(1, moreClicks)
+    assertEquals(listOf("Biology"), subjectsClicked)
   }
 
+  /** Hides "View more options" while General is selected, both with and without subjects. */
+  @Test
+  fun moreOptionsIsHiddenWhenGeneralIsSelected() {
+    setContent()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
+  }
+
+  /** Hides "View more options" when there are no tracked subjects at all. */
+  @Test
+  fun moreOptionsIsHiddenWhenNoSubjectsAreTracked() {
+    composeTestRule.setContent {
+      DashboardContent(sessions = emptyList(), subjectStats = emptyList())
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
+  }
+
+  /** Shows "View more options" for a selected subject and hides it again on General. */
+  @Test
+  fun moreOptionsHidesWhenSwitchingBackToGeneral() {
+    setContent()
+    selectSubject(0)
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertExists()
+
+    click(DashboardContentTestTags.STATS_SELECTOR)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_OPTION_WEEK).performClick()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
+  }
+
+  /** Hides "View more options" when the selected subject stops being tracked. */
+  @Test
+  fun moreOptionsHidesWhenSelectedSubjectStopsBeingTracked() {
+    var subjects by mutableStateOf(listOf(math, biology))
+    composeTestRule.setContent { DashboardContent(sessions = emptyList(), subjectStats = subjects) }
+    selectSubject(0)
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertExists()
+
+    subjects = listOf(biology)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
+  }
+
+  /** Reports the selected subject when tapping "View more options" after selecting one. */
+  @Test
+  fun contentReportsTheSelectedSubject() {
+    val reported = mutableListOf<String>()
+    composeTestRule.setContent {
+      DashboardContent(
+          sessions = emptyList(),
+          subjectStats = listOf(math, biology),
+          onMoreStatsClick = { reported += it },
+      )
+    }
+
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.STATS_MORE_OPTIONS).assertDoesNotExist()
+    selectSubject(0)
+    click(DashboardContentTestTags.STATS_MORE_OPTIONS)
+
+    assertEquals(listOf("Math"), reported)
+  }
+
+  /** Shows the fallback toast when tapping "View more options" without a destination callback. */
   @Test
   fun moreOptionsWithoutDestinationShowsToast() {
     composeTestRule.setContent {
@@ -199,6 +267,7 @@ class DashboardStatsCardTest {
           navigationActions = null,
       )
     }
+    selectSubject(0)
 
     click(DashboardContentTestTags.STATS_MORE_OPTIONS)
     composeTestRule.waitForIdle()

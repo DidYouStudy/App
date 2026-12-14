@@ -1,10 +1,9 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.android.sample.model.studylog
 
 /** Field names used by the future Firestore study-log mapper. */
 internal object StudyLogFirestoreFields {
-  /** Top-level users collection name. */
-  const val USERS = "users"
   /** Study-log subcollection name. */
   const val COLLECTION = "studyLogs"
   /** Event type field name. */

@@ -12,15 +12,22 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.sample.model.auth.AuthRepository
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.notification.SessionNotificationResync
 import com.android.sample.model.preferences.OnboardingStore
 import com.android.sample.model.preferences.OnboardingStoreProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
+import com.android.sample.model.settings.AppSettingsRepository
+import com.android.sample.model.settings.AppSettingsRepositoryProvider
 import com.android.sample.ui.navigation.Screen
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -38,11 +45,20 @@ sealed interface AppUiState {
   data class Error(val message: String) : AppUiState
 }
 
-/** Owns app-wide authentication state and the first authenticated destination. */
+/**
+ * Owns app-wide authentication state and the first authenticated destination.
+ *
+ * @param notificationResync rebuilds the session notifications at each sign-in and sign-out; null
+ *   leaves them untouched.
+ * @param appSettingsRepository whose reminder lead time, when it changes, rebuilds the session
+ *   notifications through [notificationResync]; null leaves them untouched.
+ */
 class AppViewModel(
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
     private val onboardingStore: OnboardingStore = OnboardingStoreProvider.getStore(),
+    private val notificationResync: SessionNotificationResync? = null,
+    private val appSettingsRepository: AppSettingsRepository? = null,
 ) : ViewModel() {
   companion object {
     private const val SIGN_IN_TIMEOUT_MILLIS = 10_000L
@@ -108,6 +124,20 @@ class AppViewModel(
         }
       }
     }
+    notificationResync?.let { resync ->
+      // Separate from the collector above, so that neither waits for the other's reads.
+      viewModelScope.launch { authRepository.currentUser.collect { resync.resync() } }
+      appSettingsRepository?.let { settings ->
+        viewModelScope.launch {
+          // The value at start is skipped: the sign-in collector already resyncs then.
+          settings.settings
+              .map { it.reminderLeadMinutes }
+              .distinctUntilChanged()
+              .drop(1)
+              .collect { resync.resync() }
+        }
+      }
+    }
   }
 
   /**
@@ -124,7 +154,7 @@ class AppViewModel(
     mutableUiState.value = AppUiState.Loading
     viewModelScope.launch {
       val user =
-          withTimeoutOrNull(SIGN_IN_TIMEOUT_MILLIS) {
+          withTimeoutOrNull(SIGN_IN_TIMEOUT_MILLIS.milliseconds) {
             authRepository.currentUser.first { it != null }
           }
       if (user == null) {
@@ -148,7 +178,7 @@ class AppViewModel(
    * their saved preferences; only [Screen.Auth] stays off-limits once signed in.
    */
   fun canNavigateTo(screen: Screen): Boolean =
-      when (val state = mutableUiState.value) {
+      when (mutableUiState.value) {
         AppUiState.Loading -> false
         is AppUiState.Error -> screen == Screen.Auth
         AppUiState.SignIn,
@@ -181,6 +211,7 @@ class AppViewModelFactory(
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
     private val onboardingStore: OnboardingStore? = null,
+    private val appSettingsRepository: AppSettingsRepository? = null,
 ) : ViewModelProvider.Factory {
   override fun <T : ViewModel> create(modelClass: Class<T>): T {
     require(modelClass == AppViewModel::class.java) { "Unsupported ViewModel: ${modelClass.name}" }
@@ -189,6 +220,8 @@ class AppViewModelFactory(
         authRepository,
         preferencesRepository,
         onboardingStore ?: OnboardingStoreProvider.getStore(),
+        SessionNotificationResync(authRepository, preferences = preferencesRepository),
+        appSettingsRepository,
     )
         as T
   }
@@ -204,6 +237,7 @@ fun appViewModel(): AppViewModel {
               AuthRepositoryProvider.getRepository(context),
               PreferencesRepositoryProvider.getRepository(),
               OnboardingStoreProvider.getStore(context),
+              AppSettingsRepositoryProvider.getRepository(context),
           )
   )
 }

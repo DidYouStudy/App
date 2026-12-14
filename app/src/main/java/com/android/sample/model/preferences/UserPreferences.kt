@@ -18,6 +18,8 @@ enum class TimeOfDay(val displayName: String) {
 
 /** Default options and fallback values for user preferences. */
 object PreferenceDefaults {
+  const val MAX_PREFERRED_LOCATIONS = 5
+
   val SESSION_DURATIONS_MINUTES = listOf(30, 60, 120, 180) // can have multiple durations
   val BREAK_DURATIONS_MINUTES = listOf(5, 10, 15, 20)
   val BREAK_FREQUENCIES_MINUTES = listOf(30, 45, 60)

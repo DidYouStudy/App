@@ -6,6 +6,7 @@
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: OpenAI Codex
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.theme
 
 import androidx.compose.ui.unit.dp
@@ -40,8 +41,14 @@ object Dimens {
   val actionButtonWidth = 88.dp
   val groupSessionActionProgressSize = 20.dp
   val groupSessionCardElevation = 0.dp
-  val sessionTimeColumnWidth = 72.dp
-  val sessionTimeRangeColumnWidth = 120.dp
+
+  // Dashboard "Your day" timeline dimensions
+  val sessionTimelineTimeMinWidth = 44.dp
+  val sessionTimelineRailWidth = 12.dp
+  val sessionTimelineDotSize = 11.dp
+  val sessionTimelineLineWidth = 2.dp
+  val sessionTimelineDotGap = 2.dp
+  val sessionParticipantsPillHeight = 30.dp
   val fabClearance = 88.dp
   val statsFocusRingSize = 68.dp
   val statsFocusRingStroke = 7.dp
@@ -64,6 +71,13 @@ object Dimens {
   val cornerExtraSmall = 4.dp
   val iconSizeMedium = 20.dp
 
+  // Subject statistics detail screen
+  /** Width of one session focus ring with its labels. */
+  val subjectStatsSessionRingSize = 52.dp
+  val subjectStatsSessionRingStroke = 5.5.dp
+  val subjectStatsCardCorner = 16.dp
+  val subjectStatsCardBorder = 1.dp
+
   // Settings screen
   val settingsHorizontalPadding = 7.dp
   val settingsAvatarSize = 76.dp
@@ -82,6 +96,10 @@ object Dimens {
   val preferencesWideButtonHeight = 56.dp
   val preferencesChoiceHeight = 40.dp
   val preferencesEventTypeChipWidth = 85.dp
+  /** Height of the preview showing content scrolled behind the disabled Save button. */
+  const val PREFERENCES_DISABLED_SAVE_PREVIEW_HEIGHT_DP = 640
+  /** Maximum height of the preferred-locations dialog's scrollable content. */
+  val preferredLocationsMaxHeight = 350.dp
 
   // Height for group-session filter choices.
   val filterChoiceButtonHeight = 48.dp

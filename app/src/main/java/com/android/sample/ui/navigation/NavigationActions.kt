@@ -1,7 +1,9 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.navigation
 
 import android.net.Uri
@@ -54,9 +56,32 @@ sealed class Screen(
     }
   }
 
+  /**
+   * Session comment editor for one personal event, opened from Event details or after a session.
+   */
+  data class SessionComment(val eventId: String) :
+      Screen(route = "$PATH/${Uri.encode(eventId)}", name = "SessionComment") {
+    companion object {
+      private const val PATH = "session_comment"
+      const val ROUTE = "$PATH/{$EVENT_ID_ARGUMENT}"
+    }
+  }
+
+  /**
+   * Detail statistics destination for one tracked subject, opened from the Dashboard stats card.
+   */
+  data class SubjectStatsDetail(val subject: String) :
+      Screen(route = "$PATH/${Uri.encode(subject)}", name = "SubjectStatsDetail") {
+    companion object {
+      private const val PATH = "subject_stats_detail"
+      const val ROUTE = "$PATH/{$SUBJECT_ARGUMENT}"
+    }
+  }
+
   companion object {
     const val EVENT_ID_ARGUMENT = "eventId"
     const val EVENT_KIND_ARGUMENT = "kind"
+    const val SUBJECT_ARGUMENT = "subject"
   }
 }
 

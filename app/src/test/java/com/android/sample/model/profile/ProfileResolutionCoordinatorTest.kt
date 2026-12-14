@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: Claude Code
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.model.profile
 
 import com.android.sample.model.auth.UserAccount
@@ -13,7 +14,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ProfileResolutionCoordinatorTest {
-  private val user = UserAccount("user123", "user@example.com", "User", "photo-url")
+  private val user = UserAccount("user123", "user@example.com", "User")
   private val existingProfile = UserProfile("user123")
   private val createdProfile = UserProfile("user123")
 
@@ -85,7 +86,7 @@ class ProfileResolutionCoordinatorTest {
             getProfileResult = Result.success(null),
             createProfileResult = Result.success(createdProfile),
         )
-    val differentUser = UserAccount("different-user", null, null, null)
+    val differentUser = UserAccount("different-user", null, null)
 
     ProfileResolutionCoordinator(repository).resolve(differentUser)
 

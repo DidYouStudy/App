@@ -1,5 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.dashboard
 
 import androidx.lifecycle.ViewModelProvider
@@ -8,6 +10,8 @@ import com.android.sample.model.auth.UserAccount
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventTask
 import com.android.sample.model.event.EventType
+import com.android.sample.model.event.EventsError
+import com.android.sample.model.event.EventsException
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
@@ -16,6 +20,9 @@ import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
+import com.android.sample.model.notification.FakeSessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.UserPreferences
 import com.android.sample.model.session.RingMode
@@ -75,6 +82,7 @@ class DashboardViewModelCurrentSessionsTest {
   private lateinit var studyLogRepository: StudyLogRepository
   private lateinit var ticks: MutableSharedFlow<Unit>
   private lateinit var schedule: GetUserScheduleUseCase
+  private val notificationRecorder = FakeSessionNotificationScheduler()
 
   /** Installs deterministic dispatchers and in-memory repositories. */
   @Before
@@ -101,6 +109,7 @@ class DashboardViewModelCurrentSessionsTest {
     EventsRepositoryProvider.setRepository(null)
     TrackedSubjectRepositoryProvider.setRepository(null)
     StudyLogRepositoryProvider.setRepository(null)
+    SessionNotificationSchedulerProvider.setScheduler(null)
   }
 
   /** No schedule entries produce an empty current-session list. */
@@ -279,6 +288,30 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions.single().ring.mode)
   }
 
+  /** Courses always use 45-minute focus / 15-minute break regardless of saved user preferences. */
+  @Test
+  fun courseEventsIgnoreUserPreferencesAndUseFixed45And15Schedule() = runTest {
+    signIn()
+    preferencesRepository.result =
+        Result.success(UserPreferences("alice", breakFrequencyMinutes = 30, breakLengthMinutes = 5))
+    eventsRepository.saveEvent(personal("course-1", start, end, EventType.COURSE))
+    eventsRepository.saveEvent(personal("study-1", start, end, EventType.STUDY_SESSION))
+    // Default clock is start + 30 min: STUDY_SESSION is in BREAK (30/5), COURSE is still STUDYING
+    // (45/15).
+    val viewModel = createViewModel()
+    val sessionsById = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    val courseRing = sessionsById.getValue("course-1").ring
+    assertEquals(RingMode.STUDYING, courseRing.mode)
+    assertEquals(java.time.Duration.ofMinutes(45), courseRing.breakFrequency)
+    assertEquals(java.time.Duration.ofMinutes(15), courseRing.breakLength)
+
+    val studyRing = sessionsById.getValue("study-1").ring
+    assertEquals(RingMode.BREAK, studyRing.mode)
+    assertEquals(java.time.Duration.ofMinutes(30), studyRing.breakFrequency)
+    assertEquals(java.time.Duration.ofMinutes(5), studyRing.breakLength)
+  }
+
   /** Preference failures fall back without changing the dashboard error. */
   @Test
   fun preferenceFailureUsesDefaultsWithoutDashboardError() = runTest {
@@ -300,7 +333,7 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(listOf("alice"), preferencesRepository.userIds)
     viewModel.retry()
     assertEquals(listOf("alice", "alice"), preferencesRepository.userIds)
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(listOf("alice", "alice", "bob"), preferencesRepository.userIds)
   }
 
@@ -442,7 +475,7 @@ class DashboardViewModelCurrentSessionsTest {
         )
     val viewModel = createViewModel(switchSchedule)
     assertEquals(1, viewModel.uiState.value.currentSessions.size)
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     ticks.emit(Unit)
     assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
   }
@@ -460,7 +493,7 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(RingMode.STUDYING, viewModel.uiState.value.currentSessions[0].ring.mode)
     val pendingPreferences = CompletableDeferred<Result<UserPreferences?>>()
     preferencesRepository.pendingResult = pendingPreferences
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions[0].ring.mode)
   }
 
@@ -473,7 +506,7 @@ class DashboardViewModelCurrentSessionsTest {
     preferencesRepository.pendingResults["alice"] = alicePreferences
     eventsRepository.saveEvent(personal("bob-session", start, end, ownerId = "bob"))
     val viewModel = createViewModel()
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions[0].ring.mode)
     alicePreferences.complete(
         Result.success(UserPreferences("alice", breakFrequencyMinutes = 30, breakLengthMinutes = 5))
@@ -575,8 +608,159 @@ class DashboardViewModelCurrentSessionsTest {
     val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
 
     assertTrue(cards.getValue("math-1").canRecord)
+    assertNull(cards.getValue("math-1").untrackedReason)
     assertFalse(cards.getValue("history-1").canRecord)
+    assertEquals(UntrackedReason.SUBJECT, cards.getValue("history-1").untrackedReason)
     assertFalse(cards.getValue("group-1").canRecord)
+    assertNull(cards.getValue("group-1").untrackedReason)
+  }
+
+  /**
+   * With default tracked event types (study, exercise, lab, project), canRecord is false for
+   * untracked event types (course, exam, other) even when the subject is tracked, and
+   * startRecording is ignored for them.
+   */
+  @Test
+  fun canRecordRespectsDefaultTrackedEventTypes() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    val eventTypes = EventType.entries
+    eventTypes.forEach { type ->
+      eventsRepository.saveEvent(
+          PersonalEvent(
+              "event-${type.name}",
+              "alice",
+              EventDetails(type, "Math", start, end),
+              start,
+          )
+      )
+    }
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    assertTrue(cards.getValue("event-STUDY_SESSION").canRecord)
+    assertNull(cards.getValue("event-STUDY_SESSION").untrackedReason)
+    assertTrue(cards.getValue("event-EXERCISE_SESSION").canRecord)
+    assertNull(cards.getValue("event-EXERCISE_SESSION").untrackedReason)
+    assertTrue(cards.getValue("event-LAB").canRecord)
+    assertNull(cards.getValue("event-LAB").untrackedReason)
+    assertTrue(cards.getValue("event-PROJECT").canRecord)
+    assertNull(cards.getValue("event-PROJECT").untrackedReason)
+    assertFalse(cards.getValue("event-COURSE").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-COURSE").untrackedReason)
+    assertFalse(cards.getValue("event-EXAM").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-EXAM").untrackedReason)
+    assertFalse(cards.getValue("event-OTHER").canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, cards.getValue("event-OTHER").untrackedReason)
+
+    // Attempting to start recording on an untracked event type is a no-op.
+    viewModel.startRecording("event-COURSE")
+    testScheduler.advanceUntilIdle()
+    assertFalse(
+        viewModel.uiState.value.currentSessions
+            .first { it.session.id == "event-COURSE" }
+            .isRecording
+    )
+    assertNull(studyLogRepository.observeLog("alice", "event-COURSE").firstOrNull()?.getOrNull())
+  }
+
+  /** Saved trackedEventTypes preferences control which event types can be recorded. */
+  @Test
+  fun canRecordFollowsCustomTrackedEventTypesPreference() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    preferencesRepository.result =
+        Result.success(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.COURSE),
+            )
+        )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "Math", start, end),
+            start,
+        )
+    )
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "study-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    val cards = viewModel.uiState.value.currentSessions.associateBy { it.session.id }
+
+    assertTrue(cards.getValue("course-1").canRecord)
+    assertFalse(cards.getValue("study-1").canRecord)
+  }
+
+  /** refreshPreferences reloads trackedEventTypes and updates canRecord on current sessions. */
+  @Test
+  fun refreshPreferencesUpdatesCanRecordWhenTrackedEventTypesChange() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "Math", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertEquals(
+        UntrackedReason.EVENT_TYPE,
+        viewModel.uiState.value.currentSessions.single().untrackedReason,
+    )
+
+    preferencesRepository.result =
+        Result.success(
+            UserPreferences(
+                userId = "alice",
+                trackedEventTypes = listOf(EventType.COURSE),
+            )
+        )
+    viewModel.refreshPreferences()
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.currentSessions.single().canRecord)
+    assertNull(viewModel.uiState.value.currentSessions.single().untrackedReason)
+  }
+
+  /**
+   * When both the event type and subject are untracked, EVENT_TYPE takes precedence over SUBJECT.
+   */
+  @Test
+  fun untrackedEventTypeTakesPrecedenceOverUntrackedSubject() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("History" to false))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "history-course-1",
+            "alice",
+            EventDetails(EventType.COURSE, "History", start, end),
+            start,
+        )
+    )
+
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    val card = viewModel.uiState.value.currentSessions.single()
+    assertFalse(card.canRecord)
+    assertEquals(UntrackedReason.EVENT_TYPE, card.untrackedReason)
   }
 
   /** Starting and pausing recording updates isRecording and logs. */
@@ -1160,6 +1344,100 @@ class DashboardViewModelCurrentSessionsTest {
     assertNull(viewModel.uiState.value.actionError)
   }
 
+  /** Ending a running event cancels its notifications: nothing is left to announce. */
+  @Test
+  fun endEventCancelsNotifications() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(listOf("math-1"), notificationRecorder.cancelledEventIds)
+    assertTrue(notificationRecorder.scheduled.isEmpty())
+  }
+
+  /** In overtime End event does not shorten the event, so nothing is cancelled. */
+  @Test
+  fun endEventInOvertimeLeavesEventAndNotificationsAlone() = runTest {
+    signIn()
+    trackedSubjectRepository.saveDecisions("alice", mapOf("Math" to true))
+    eventsRepository.saveEvent(
+        PersonalEvent(
+            "math-1",
+            "alice",
+            EventDetails(EventType.STUDY_SESSION, "Math", start, end),
+            start,
+        )
+    )
+    val viewModel = createViewModel()
+    testScheduler.advanceUntilIdle()
+    viewModel.startRecording("math-1")
+    testScheduler.advanceUntilIdle()
+
+    clock.currentInstant = end.plusSeconds(5 * 60)
+    ticks.emit(Unit)
+    testScheduler.advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.currentSessions.single().isRecording)
+
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
+    assertEquals(end, eventsRepository.getEvent("alice", "math-1").getOrThrow().details.endsAt)
+    assertNull(viewModel.uiState.value.actionError)
+  }
+
+  /** If shortening the event fails to save, the event keeps its notifications. */
+  @Test
+  fun endEventSaveFailureCancelsNothing() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val failingSaves =
+        object : EventsRepository by eventsRepository {
+          override suspend fun saveEvent(event: PersonalEvent): Result<Unit> =
+              Result.failure(EventsException(EventsError.STORAGE_FAILURE))
+        }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepository,
+            getUserSchedule = schedule,
+            preferencesRepository = preferencesRepository,
+            clock = clock,
+            minuteTicks = ticks,
+            trackedSubjectRepository = trackedSubjectRepository,
+            studyLogRepository = studyLogRepository,
+            eventsRepository = failingSaves,
+            notificationScheduler = notificationRecorder,
+        )
+    testScheduler.advanceUntilIdle()
+
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertTrue(notificationRecorder.cancelledEventIds.isEmpty())
+    assertEquals(DashboardActionError.END_EVENT_FAILED, viewModel.uiState.value.actionError)
+  }
+
+  /** Without an injected scheduler, the one installed in the provider is used at call time. */
+  @Test
+  fun endEventUsesTheSharedSchedulerInstalledLater() = runTest {
+    signIn()
+    eventsRepository.saveEvent(personal("math-1", start, end))
+    val viewModel = createViewModel(notificationScheduler = null)
+    testScheduler.advanceUntilIdle()
+    SessionNotificationSchedulerProvider.setScheduler(notificationRecorder)
+
+    clock.currentInstant = start.plusSeconds(40 * 60)
+    viewModel.endEvent("math-1")
+    testScheduler.advanceUntilIdle()
+
+    assertEquals(listOf("math-1"), notificationRecorder.cancelledEventIds)
+  }
+
   /** toggleTask signed out does nothing. */
   @Test
   fun toggleTask_signedOut_doesNothing() = runTest {
@@ -1581,6 +1859,7 @@ class DashboardViewModelCurrentSessionsTest {
 
   private fun createViewModel(
       scheduleUseCase: GetUserScheduleUseCase = schedule,
+      notificationScheduler: SessionNotificationScheduler? = notificationRecorder,
   ): DashboardViewModel =
       DashboardViewModel(
           authRepository = authRepository,
@@ -1591,10 +1870,11 @@ class DashboardViewModelCurrentSessionsTest {
           trackedSubjectRepository = trackedSubjectRepository,
           studyLogRepository = studyLogRepository,
           eventsRepository = eventsRepository,
+          notificationScheduler = notificationScheduler,
       )
 
   private fun signIn() {
-    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    authRepository.currentUser.value = UserAccount("alice", null, null)
   }
 
   private fun personal(

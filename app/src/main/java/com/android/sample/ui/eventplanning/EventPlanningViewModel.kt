@@ -28,7 +28,6 @@ import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.PersonalEvent
-import com.android.sample.model.event.SubjectCatalogFirestoreMapper
 import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.groupsession.GroupSessionsRepository
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
@@ -36,11 +35,16 @@ import com.android.sample.model.location.CampusLocation
 import com.android.sample.model.location.CampusLocationFilter
 import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationRepositoryProvider
+import com.android.sample.model.notification.EventSavedSignal
+import com.android.sample.model.notification.SessionNotificationScheduler
+import com.android.sample.model.notification.SessionNotificationSchedulerProvider
 import com.android.sample.model.preferences.PreferenceDefaults
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.model.subject.SubjectDecisions
+import com.android.sample.model.subject.SubjectKey
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.model.subject.TrackedSubjectRepositoryProvider
 import java.time.Clock
@@ -48,6 +52,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -56,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -65,6 +71,12 @@ import kotlinx.coroutines.launch
 
 /** Default priority level assigned when a student opts to start tracking a new subject. */
 internal const val DEFAULT_TRACKED_SUBJECT_PRIORITY = 3
+
+/**
+ * Grace window allowing a newly created event's start time to be slightly before the current minute
+ * so the minute rolling over while the user fills in the form does not trigger a past-start error.
+ */
+internal val PAST_START_GRACE: Duration = Duration.ofMinutes(5)
 
 /**
  * State of the post-save prompt asking whether to track an unseen personal-event subject.
@@ -106,6 +118,7 @@ enum class EventKind {
  *   suggestions.
  * @property locationSearchResults campus locations currently matching the location picker's search
  *   text.
+ * @property preferredLocations the signed-in user's saved favorite locations.
  * @property isEditing whether the form was filled from an existing event by
  *   [EventPlanningViewModel.loadEvent].
  * @property isLoading whether an existing event is being loaded into the form.
@@ -135,6 +148,7 @@ data class EventPlanningUiState(
     val tasks: List<EventTask> = emptyList(),
     val recommendedSubjects: List<String> = emptyList(),
     val locationSearchResults: List<CampusLocation> = emptyList(),
+    val preferredLocations: List<String> = emptyList(),
     val isEditing: Boolean = false,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -149,6 +163,10 @@ data class EventPlanningUiState(
   /** Whether the task checklist section should be shown in the form. */
   val showTasksSection: Boolean
     get() = eventKind == EventKind.PERSONAL
+
+  /** Whether the task checklist has reached [StudyLogLimits.MAX_TASKS] and cannot accept more. */
+  val isTaskLimitReached: Boolean
+    get() = tasks.size >= StudyLogLimits.MAX_TASKS
 
   /** The subject is mandatory for every type except [EventType.OTHER] ("Subject (optional)"). */
   val isSubjectRequired: Boolean
@@ -190,6 +208,10 @@ data class EventPlanningUiState(
  *   [EventPlanningUiState.isOffline], blocks saving and deleting group sessions while offline, and
  *   makes a group session write fail with a clear error if the connection drops while it runs. Null
  *   when connectivity is not tracked: the form then never reports offline.
+ * @param notificationScheduler schedules saved personal events and cancels deleted ones; null uses
+ *   the one of [SessionNotificationSchedulerProvider] at each call.
+ * @param savedSignal created after a personal event is saved, so the UI can offer to turn the
+ *   reminders on.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventPlanningViewModel(
@@ -223,6 +245,8 @@ class EventPlanningViewModel(
           ): Result<Unit> = Result.success(Unit)
         },
     private val connectivityObserver: ConnectivityObserver? = null,
+    private val notificationScheduler: SessionNotificationScheduler? = null,
+    private val savedSignal: EventSavedSignal = EventSavedSignal.shared,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(EventPlanningUiState())
   val uiState: StateFlow<EventPlanningUiState> = _uiState.asStateFlow()
@@ -259,15 +283,17 @@ class EventPlanningViewModel(
     viewModelScope.launch {
       try {
         authRepository.currentUser
+            .distinctUntilChangedBy { it?.uid }
             .onEach { user ->
               currentUserId = user?.uid
+              val preferences = user?.let {
+                preferencesRepository.getPreferences(it.uid).getOrNull()
+              }
               sessionLengthMinutes =
-                  if (user == null) {
-                    PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  } else {
-                    preferencesRepository.getPreferences(user.uid).getOrNull()?.sessionLengthMinutes
-                        ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
-                  }
+                  preferences?.sessionLengthMinutes ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
+              _uiState.update {
+                it.copy(preferredLocations = preferences?.preferredLocations.orEmpty())
+              }
             }
             .flatMapLatest { user ->
               if (user == null) {
@@ -283,9 +309,7 @@ class EventPlanningViewModel(
                   latestSubjectDecisions = decisions
                   val trackedSubjects = decisions?.trackedSubjects.orEmpty()
                   val combined =
-                      (catalogSubjects + trackedSubjects).distinctBy {
-                        SubjectCatalogFirestoreMapper.key(it)
-                      }
+                      (catalogSubjects + trackedSubjects).distinctBy { SubjectKey.of(it) }
                   Result.success(combined)
                 }
               }
@@ -417,15 +441,22 @@ class EventPlanningViewModel(
     )
   }
 
-  /** Replaces the event checklist. Forbidden for group sessions. */
+  /**
+   * Replaces the event checklist, capped at [StudyLogLimits.MAX_TASKS] items. Forbidden for group
+   * sessions.
+   */
   fun setTasks(tasks: List<EventTask>) {
     requirePersonalEvent()
-    updateForm { copy(tasks = tasks) }
+    updateForm { copy(tasks = tasks.take(StudyLogLimits.MAX_TASKS)) }
   }
 
-  /** Appends an open task; blank text is ignored. Forbidden for group sessions. */
+  /**
+   * Appends an open task; blank text or adding past [StudyLogLimits.MAX_TASKS] is ignored.
+   * Forbidden for group sessions.
+   */
   fun addTask(text: String) {
     requirePersonalEvent()
+    if (_uiState.value.isTaskLimitReached) return
     if (text.trim().isEmpty()) return
     val limitedText = applyTextLimit(current = "", newValue = text, limit = EventTextLimits.TASK)
     updateForm { copy(tasks = addTaskItem(tasks, limitedText)) }
@@ -479,6 +510,7 @@ class EventPlanningViewModel(
           eventKind = kind,
           isLoading = true,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }
@@ -583,12 +615,15 @@ class EventPlanningViewModel(
             }
         result
             .onSuccess {
+              // Group sessions have no notifications.
+              if (kind == EventKind.PERSONAL) scheduler().cancelForEvent(eventId)
               pendingEventId = null
               editingEvent = null
               _uiState.update {
                 EventPlanningUiState(
                     eventKind = it.eventKind,
                     recommendedSubjects = it.recommendedSubjects,
+                    preferredLocations = it.preferredLocations,
                     isOffline = it.isOffline,
                     isEventDeleted = true,
                 )
@@ -716,6 +751,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
           isEventAdded = !isEditing,
           isEventEdited = isEditing,
@@ -731,6 +767,7 @@ class EventPlanningViewModel(
       EventPlanningUiState(
           eventKind = kind ?: it.eventKind,
           recommendedSubjects = it.recommendedSubjects,
+          preferredLocations = it.preferredLocations,
           isOffline = it.isOffline,
       )
     }
@@ -756,7 +793,11 @@ class EventPlanningViewModel(
       fail(EventPlanningError.INVALID_TIME_RANGE)
       return null
     }
-    if (!isEditing && startsAt.isBefore(clock.instant())) {
+    // Compare at minute precision with a short grace window: the time picker selects hours and
+    // minutes (seconds = 0), and the minute may roll over while the user fills in the form.
+    val earliestAllowedStart =
+        clock.instant().minus(PAST_START_GRACE).truncatedTo(ChronoUnit.MINUTES)
+    if (!isEditing && startsAt.isBefore(earliestAllowedStart)) {
       fail(EventPlanningError.EVENT_IN_PAST)
       return null
     }
@@ -883,8 +924,31 @@ class EventPlanningViewModel(
               tasks = tasks,
           )
         }
-    return eventsRepository.saveEvent(event)
+    val result = eventsRepository.saveEvent(event)
+    if (result.isSuccess) {
+      // The notifications are scheduled before the user answers the permission prompt, on purpose:
+      // waiting for the answer would leave the events saved meanwhile without alarms. The cost is
+      // alarms that never show if the user refuses. Limiting alarms, and skipping them while the
+      // device does not show notifications, is left to later work on issue #392.
+      scheduleNotifications(userId, event)
+      savedSignal.create()
+    }
+    return result
   }
+
+  /**
+   * Schedules the notifications of the saved [event]. Unreadable preferences fall back to the
+   * defaults, so they never fail the save.
+   */
+  private suspend fun scheduleNotifications(userId: String, event: PersonalEvent) {
+    val preferences =
+        preferencesRepository.getPreferences(userId).getOrNull() ?: UserPreferences(userId = userId)
+    scheduler().scheduleForEvent(event, preferences)
+  }
+
+  /** The injected scheduler, or else the shared one. */
+  private fun scheduler(): SessionNotificationScheduler =
+      notificationScheduler ?: SessionNotificationSchedulerProvider.getScheduler()
 
   /** Saves a [GroupSession], preserving its ID and creation timestamp when [isEditing]. */
   private suspend fun saveGroupSession(

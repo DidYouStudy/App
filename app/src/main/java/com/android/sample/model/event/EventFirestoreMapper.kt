@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
@@ -9,14 +10,56 @@ import java.time.temporal.ChronoUnit
 
 /** Explicit wire format; missing optional values default, malformed values fail the whole read. */
 internal object EventFirestoreMapper {
+  /** Per-user subcollection holding personal events. */
+  const val COLLECTION = "events"
+
+  /** Owner field; `firestore.rules` checks it against the path. */
+  const val OWNER_ID = "ownerId"
+
+  /** Creation time field. */
+  const val CREATED_AT = "createdAt"
+
+  /** Last-edit time field. */
+  const val UPDATED_AT = "updatedAt"
+
+  /** Field identifying an event that came from a calendar import. */
+  const val IMPORT_KEY = "importKey"
+
+  /** Checklist field. */
+  const val TASKS = "tasks"
+
+  /** Text field of one checklist entry. */
+  const val TASK_TEXT = "text"
+
+  /** Completion time field of one checklist entry. */
+  const val TASK_COMPLETED_AT = "completedAt"
+
+  /** Event type field shared by both event kinds. */
+  const val TYPE = "type"
+
+  /** Subject field shared by both event kinds. */
+  const val SUBJECT = "subject"
+
+  /** Location field shared by both event kinds. */
+  const val LOCATION = "location"
+
+  /** Description field shared by both event kinds. */
+  const val DESCRIPTION = "description"
+
+  /** Start timestamp field shared by both event kinds. Keep it aligned with Firestore rules. */
+  const val STARTS_AT = "startsAt"
+
+  /** End timestamp field shared by both event kinds. Keep it aligned with Firestore rules. */
+  const val ENDS_AT = "endsAt"
+
   /** Serializes caller-supplied UTC timestamps at Firestore microsecond precision. */
   fun encode(event: PersonalEvent): Map<String, Any?> =
       with(event) {
         encodeDetails(details) +
             mapOf(
-                "ownerId" to ownerId,
-                "createdAt" to timestamp(createdAt),
-                "importKey" to importKey,
+                OWNER_ID to ownerId,
+                CREATED_AT to timestamp(createdAt),
+                IMPORT_KEY to importKey,
             ) +
             encodeTaskUpdate(tasks, updatedAt)
       }
@@ -24,29 +67,29 @@ internal object EventFirestoreMapper {
   /** Serializes the fields changed by a checklist write. */
   fun encodeTaskUpdate(tasks: List<EventTask>, updatedAt: Instant): Map<String, Any> =
       mapOf(
-          "tasks" to
+          TASKS to
               tasks.map {
-                mapOf("text" to it.text, "completedAt" to it.completedAt?.let(::timestamp))
+                mapOf(TASK_TEXT to it.text, TASK_COMPLETED_AT to it.completedAt?.let(::timestamp))
               },
-          "updatedAt" to timestamp(updatedAt),
+          UPDATED_AT to timestamp(updatedAt),
       )
 
   /** Uses the document path as the event ID and verifies the stored owner. */
   fun decode(id: String, owner: String, data: Map<String, Any?>): PersonalEvent = decodeData {
-    require(data["ownerId"] == owner)
+    require(data[OWNER_ID] == owner)
     PersonalEvent(
         id,
         owner,
         decodeDetails(data),
-        instant(data["createdAt"]),
-        instant(data["updatedAt"]),
-        if (!data.containsKey("tasks")) emptyList()
+        instant(data[CREATED_AT]),
+        instant(data[UPDATED_AT]),
+        if (!data.containsKey(TASKS)) emptyList()
         else
-            (data["tasks"] as List<*>).map {
+            (data[TASKS] as List<*>).map {
               val task = it as Map<*, *>
-              EventTask(task["text"] as String, task["completedAt"]?.let(::instant))
+              EventTask(task[TASK_TEXT] as String, task[TASK_COMPLETED_AT]?.let(::instant))
             },
-        data.optionalString("importKey"),
+        data.optionalString(IMPORT_KEY),
     )
   }
 
@@ -57,24 +100,24 @@ internal object EventFirestoreMapper {
   fun encodeDetails(details: EventDetails): Map<String, Any?> =
       with(details) {
         mapOf(
-            "type" to type.name,
-            "subject" to subject,
-            "startsAt" to timestamp(startsAt),
-            "endsAt" to timestamp(endsAt),
-            "location" to location,
-            "description" to description,
+            TYPE to type.name,
+            SUBJECT to subject,
+            STARTS_AT to timestamp(startsAt),
+            ENDS_AT to timestamp(endsAt),
+            LOCATION to location,
+            DESCRIPTION to description,
         )
       }
 
   /** Decodes the fields written by [encodeDetails]; call inside [decodeData]. */
   fun decodeDetails(data: Map<String, Any?>): EventDetails =
       EventDetails(
-          type = EventType.valueOf(data["type"] as String),
-          subject = data.optionalString("subject"),
-          startsAt = instant(data["startsAt"]),
-          endsAt = instant(data["endsAt"]),
-          location = data.optionalString("location"),
-          description = data.optionalString("description"),
+          type = EventType.valueOf(data[TYPE] as String),
+          subject = data.optionalString(SUBJECT),
+          startsAt = instant(data[STARTS_AT]),
+          endsAt = instant(data[ENDS_AT]),
+          location = data.optionalString(LOCATION),
+          description = data.optionalString(DESCRIPTION),
       )
 
   /** Normalizes to server microseconds so local and synchronized values use the same precision. */
