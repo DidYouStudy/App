@@ -140,6 +140,48 @@ class SegmentedChoiceRowLargeFontTest {
     }
   }
 
+  /** Checks that the last fixed-width session-type chip scrolls into view and is clickable. */
+  @Test
+  fun fixedWidthSessionTypeLastChipScrollsIntoViewAndClicks() {
+    val labels = labelsFor(typeLabels)
+    val clicked = mutableListOf<String>()
+    renderRow(
+        labels,
+        fontScale = 2f,
+        itemWidth = Dimens.groupSessionFilterTypeChipWidth,
+        onClick = { clicked += it },
+    )
+
+    val lastLabel = labels.last()
+    composeTestRule
+        .onNodeWithTag("chip_$lastLabel")
+        .performScrollTo()
+        .assertIsDisplayed()
+        .performClick()
+    composeTestRule.runOnIdle { assertEquals(listOf(lastLabel), clicked) }
+  }
+
+  /** Checks that a fitting fixed-width row exposes no horizontal scroll action. */
+  @Test
+  fun fixedWidthSessionTypeRowDoesNotScrollWhenLabelsFit() {
+    val labels = labelsFor(typeLabels.take(3))
+    renderRow(labels, fontScale = 1f, itemWidth = Dimens.groupSessionFilterTypeChipWidth)
+
+    composeTestRule.onAllNodes(hasScrollAction()).assertCountEquals(0)
+  }
+
+  /** Checks that every fixed-width session-type chip is 40 dp high at font scale 1.0. */
+  @Test
+  fun fixedWidthSessionTypeChipsKeepDefaultHeight() {
+    val labels = labelsFor(typeLabels)
+    renderRow(labels, fontScale = 1f, itemWidth = Dimens.groupSessionFilterTypeChipWidth)
+
+    val heights = labels.map { chipHeightInDp(it, scroll = true) }
+    val expectedHeight = 40f
+
+    heights.forEach { assertEquals(expectedHeight, it, 0.5f) }
+  }
+
   /** Checks that fixed-width session-type chips remain 85 dp wide at the default font scale. */
   @Test
   fun fixedWidthSessionTypeChipsKeepTheirDefaultWidth() {
