@@ -1,7 +1,9 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
+import com.google.firebase.firestore.FieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -160,6 +162,22 @@ class TrackedSubjectFirestoreMapperTest {
     val decoded = TrackedSubjectFirestoreMapper.decode(payloadWithPriority(3L))
 
     assertTrue(decoded.isTracked("Analysis I"))
+  }
+
+  /** A deletion marks each subject's whole entry, under its normalized key, and nothing else. */
+  @Test
+  fun encodeDeletion_marksOnlyTheNamedEntriesForDeletion() {
+    val encoded = TrackedSubjectFirestoreMapper.encodeDeletion(listOf(" Analysis I ", "Physics"))
+
+    val expected =
+        mapOf(
+            "subjects" to
+                mapOf(
+                    SubjectCatalogFirestoreMapper.key("Analysis I") to FieldValue.delete(),
+                    SubjectCatalogFirestoreMapper.key("Physics") to FieldValue.delete(),
+                )
+        )
+    assertEquals(expected, encoded)
   }
 
   /** Out-of-range, fractional or non-numeric priorities are rejected as INVALID_DATA. */

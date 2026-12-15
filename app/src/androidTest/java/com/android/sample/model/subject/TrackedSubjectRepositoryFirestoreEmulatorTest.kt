@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import androidx.test.core.app.ApplicationProvider
@@ -264,6 +265,64 @@ class TrackedSubjectRepositoryFirestoreEmulatorTest {
     val result = repository.savePriority("someone-else", "Analysis I", 3)
 
     assertEquals(TrackedSubjectError.PERMISSION_DENIED, result.error())
+  }
+
+  /** Deleting removes the subject's whole entry on the server and keeps the other subjects. */
+  @Test
+  fun deleteSubjectsRemovesOnlyThoseEntriesOnServer() = runBlocking {
+    repository.saveDecisions(uid, mapOf("Analysis I" to true, "Physics" to true)).getOrThrow()
+    repository.savePriority(uid, "Analysis I", 5).getOrThrow()
+
+    repository.deleteSubjects(uid, listOf(" analysis i ")).getOrThrow()
+    sync()
+
+    val server = serverDecisions()
+    assertEquals(listOf("Physics"), server.decisions.values.map { it.spelling })
+  }
+
+  /** Deleting the last subject leaves a readable, empty document that accepts new subjects. */
+  @Test
+  fun deletingEverySubjectLeavesAReadableDocument() = runBlocking {
+    repository.saveDecisions(uid, mapOf("Analysis I" to true)).getOrThrow()
+
+    repository.deleteSubjects(uid, listOf("Analysis I")).getOrThrow()
+    sync()
+
+    assertTrue(serverDecisions().decisions.isEmpty())
+    assertTrue(observed().decisions.isEmpty())
+    repository.saveDecisions(uid, mapOf("Analysis I" to true)).getOrThrow()
+    sync()
+    assertNull(serverDecisions().priorityOf("Analysis I"))
+    assertTrue(serverDecisions().isTracked("Analysis I"))
+  }
+
+  /** Deleting for an owner other than the signed-in user is denied. */
+  @Test
+  fun deletingForOtherOwnerIsDenied() = runBlocking {
+    val result = repository.deleteSubjects("someone-else", listOf("Analysis I"))
+
+    assertEquals(TrackedSubjectError.PERMISSION_DENIED, result.error())
+  }
+
+  /** A subject deleted offline disappears locally at once and on the server after reconnecting. */
+  @Test
+  fun offlineDeleteSubjectsAndReconnectSync() = runBlocking {
+    repository.saveDecisions(uid, mapOf("Analysis I" to true, "Physics" to true)).getOrThrow()
+    sync()
+
+    db.disableNetwork().await()
+    withTimeout(5000) {
+      repository.deleteSubjects(uid, listOf("Physics")).getOrThrow()
+      val local = repository.observeDecisions(uid).first().getOrThrow()
+      assertFalse(local.isDecided("Physics"))
+      assertTrue(local.isTracked("Analysis I"))
+    }
+
+    db.enableNetwork().await()
+    sync()
+
+    assertFalse(serverDecisions().isDecided("Physics"))
+    assertTrue(serverDecisions().isTracked("Analysis I"))
   }
 
   /** A priority saved offline is observed locally at once and synced when the network returns. */
