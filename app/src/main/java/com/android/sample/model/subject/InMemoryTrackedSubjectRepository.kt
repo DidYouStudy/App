@@ -60,7 +60,7 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
             SubjectDecision(
                 spelling = spelling.trim(),
                 tracked = tracked,
-                priority = current[key]?.priority,
+                priority = if (current.containsKey(key)) current.getValue(key).priority else null,
             )
       }
       byOwner + (ownerId to SubjectDecisions(updatedMap))
@@ -88,14 +88,19 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
     // The check and the write share one atomic update, so a concurrent untrack cannot slip between.
     data.update { byOwner ->
       val current = byOwner[ownerId]?.decisions.orEmpty()
-      val entry = current[key]
-      if (entry == null || !entry.tracked) {
+      if (!current.containsKey(key)) {
         accepted = false
         byOwner
       } else {
-        accepted = true
-        val updated = entry.copy(priority = validPriority)
-        byOwner + (ownerId to SubjectDecisions(current + (key to updated)))
+        val entry = current.getValue(key)
+        if (!entry.tracked) {
+          accepted = false
+          byOwner
+        } else {
+          accepted = true
+          val updated = entry.copy(priority = validPriority)
+          byOwner + (ownerId to SubjectDecisions(current + (key to updated)))
+        }
       }
     }
     return if (accepted) {
