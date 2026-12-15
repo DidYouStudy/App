@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -960,6 +961,75 @@ class GroupSessionScreenTest {
 
     composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertIsDisplayed()
     composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertDoesNotExist()
+  }
+
+  /** Verifies that the list viewport extends behind the floating mode switcher without clipping. */
+  @Test
+  fun session_list_extends_behind_floating_view_switcher() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    val listBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+            .getUnclippedBoundsInRoot()
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+
+    assertTrue(
+        "Expected session list bottom (${listBounds.bottom}) to extend behind switcher bottom (${switcherBounds.bottom})",
+        listBounds.bottom >= switcherBounds.bottom,
+    )
+  }
+
+  /**
+   * Verifies that the floating mode switcher and add FAB share the same horizontal center axis in
+   * list view.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_in_list_view() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Verifies that the floating mode switcher and add FAB share the same horizontal center axis in
+   * map view.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_in_map_view() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        GroupSessionScreen(viewModel = viewModel, initialViewMode = GroupSessionViewMode.MAP)
+      }
+    }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Asserts that [GroupSessionScreenTestTags.VIEW_SWITCHER_PILL] and
+   * [GroupSessionScreenTestTags.ADD_BUTTON] share the same vertical center.
+   */
+  private fun assertViewSwitcherCenteredWithFab() {
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+    val fabBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON)
+            .getUnclippedBoundsInRoot()
+
+    val switcherCenterY = (switcherBounds.top.value + switcherBounds.bottom.value) / 2f
+    val fabCenterY = (fabBounds.top.value + fabBounds.bottom.value) / 2f
+    assertEquals(fabCenterY, switcherCenterY, 1f)
   }
 
   @Test
