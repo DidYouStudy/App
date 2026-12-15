@@ -1934,6 +1934,30 @@ class GroupSessionsViewModelTest {
     assertFalse(sheet.hasError)
   }
 
+  /** The roster's Retry button reads the failed member again and shows the username. */
+  @Test
+  fun retryParticipantsLoadsAFailedUsername() = runTest {
+    authRepository.currentUser.value = account(ALICE)
+    profileRepository.enqueue(BOB, Result.success(UserProfile(BOB, "Bob")))
+    profileRepository.enqueue("member", Result.failure(IllegalStateException("Unavailable")))
+    profileRepository.enqueue("member", Result.success(UserProfile("member", "Member")))
+    val emissions = MutableSharedFlow<Result<List<GroupSession>>>()
+    val viewModel = createViewModel(FlowGroupSessionsRepository(emissions))
+    val session = session("roster", BOB, listOf(BOB, "member"))
+    emissions.emit(Result.success(listOf(session)))
+    runCurrent()
+    viewModel.openParticipants(session.id)
+    runCurrent()
+    assertTrue(requireNotNull(viewModel.uiState.value.participantsSheet).hasError)
+
+    viewModel.retryParticipants()
+    runCurrent()
+
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(sheet.hasError)
+    assertEquals(listOf("Bob", "Member"), sheet.rows.map { it.username })
+  }
+
   /** A read started for one roster cannot change the roster opened after it. */
   @Test
   fun lateParticipantReadCannotReplaceAnotherRoster() = runTest {
