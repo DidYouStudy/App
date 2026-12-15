@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.model.preferences
 
 import com.google.firebase.firestore.DocumentReference
@@ -9,12 +10,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** How long a read waits for the server before settling for the cached copy. */
-private const val SERVER_READ_TIMEOUT_MILLIS = 1_000L
 
 /**
  * Firestore implementation of [PreferencesRepository].
@@ -22,9 +21,13 @@ private const val SERVER_READ_TIMEOUT_MILLIS = 1_000L
  * Stores and retrieves preferences under the `preferences` collection in Cloud Firestore.
  *
  * @param firestore The [FirebaseFirestore] instance used for database operations.
+ * @param serverReadTimeout How long a read waits for the server before settling for the cached
+ *   copy.
  */
-class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
-    PreferencesRepository {
+class PreferencesRepositoryFirestore(
+    private val firestore: FirebaseFirestore,
+    private val serverReadTimeout: Duration = 1.seconds,
+) : PreferencesRepository {
 
   private val collection = firestore.collection(COLLECTION)
 
@@ -58,8 +61,8 @@ class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
 
   /**
    * Reads [doc] from the server, using the local cache if the server is unreachable or has not
-   * answered within [SERVER_READ_TIMEOUT_MILLIS]. A slow read with nothing cached keeps waiting for
-   * the server.
+   * answered within [serverReadTimeout]. A slow read with nothing cached keeps waiting for the
+   * server.
    *
    * @param doc The preferences document to read.
    * @return The server snapshot, or the cached snapshot when the server is slow or its read fails
@@ -72,7 +75,7 @@ class PreferencesRepositoryFirestore(private val firestore: FirebaseFirestore) :
     // Kept as a Task, so that it can be awaited again after the time limit.
     val serverRead = doc.get()
     return try {
-      withTimeoutOrNull(SERVER_READ_TIMEOUT_MILLIS.milliseconds) { serverRead.await() }
+      withTimeoutOrNull(serverReadTimeout) { serverRead.await() }
           ?: getCached(doc)
           ?: serverRead.await()
     } catch (e: FirebaseFirestoreException) {

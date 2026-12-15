@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.model.preferences
 
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -14,6 +15,7 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
@@ -42,6 +44,8 @@ class PreferencesRepositoryFirestoreTest {
   private lateinit var documentReference: DocumentReference
   private lateinit var cacheQuery: Query
   private lateinit var repository: PreferencesRepositoryFirestore
+  // Virtual time, so nothing really waits. Differs from the default to show the parameter is used.
+  private val serverReadTimeout = 2.seconds
 
   @Before
   fun setUp() {
@@ -55,7 +59,7 @@ class PreferencesRepositoryFirestoreTest {
     // The save barrier selects the user's document by ID, like EventsRepositoryFirestore.
     `when`(collection.whereEqualTo(FieldPath.documentId(), "user123")).thenReturn(cacheQuery)
 
-    repository = PreferencesRepositoryFirestore(firestore)
+    repository = PreferencesRepositoryFirestore(firestore, serverReadTimeout)
   }
 
   @Test
@@ -120,7 +124,7 @@ class PreferencesRepositoryFirestoreTest {
 
     assertEquals(cachedPrefs, result.getOrNull())
     // The test's virtual clock shows that exactly the time limit passed.
-    assertEquals(1_000L, currentTime)
+    assertEquals(serverReadTimeout.inWholeMilliseconds, currentTime)
     assertFalse(server.task.isComplete)
   }
 
