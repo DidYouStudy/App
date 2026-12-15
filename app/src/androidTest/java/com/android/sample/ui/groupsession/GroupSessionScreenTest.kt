@@ -721,11 +721,11 @@ class GroupSessionScreenTest {
     // Session sheet for BC 01 is opened on the map
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertIsDisplayed()
     composeTestRule.onNodeWithText("Software Architecture").assertIsDisplayed()
-    // View switcher is hidden while room session cards are shown, add button remains visible
+    // Both the view switcher and the add FAB are hidden while room session cards are shown
     composeTestRule
         .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
         .assertDoesNotExist()
-    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON).assertDoesNotExist()
   }
 
   @Test

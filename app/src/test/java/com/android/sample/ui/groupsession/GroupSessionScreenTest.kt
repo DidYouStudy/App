@@ -13,6 +13,7 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -1036,10 +1037,25 @@ class GroupSessionScreenTest {
     // Session sheet for BC 01 is opened on the map
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertIsDisplayed()
     composeTestRule.onNodeWithText("Software Architecture").assertIsDisplayed()
-    // View switcher is hidden while room session cards are shown, add button remains visible
+    // Both the view switcher and the add FAB are hidden while room session cards are shown
     composeTestRule
         .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
         .assertDoesNotExist()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON).assertDoesNotExist()
+
+    // Tapping the exposed map just above the floating card dismisses the carousel and restores
+    // both controls.
+    val mapNode = composeTestRule.onNodeWithText("Map (shown on a device only)")
+    val cardTop =
+        composeTestRule
+            .onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST)
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .top
+    val mapTop = mapNode.fetchSemanticsNode().boundsInRoot.top
+    mapNode.performTouchInput { click(Offset(centerX, cardTop - mapTop - 16f)) }
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL).assertIsDisplayed()
     composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON).assertIsDisplayed()
   }
 

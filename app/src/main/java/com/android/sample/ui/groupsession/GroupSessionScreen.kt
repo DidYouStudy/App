@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -242,6 +243,11 @@ fun GroupSessionScreen(
       onClearError = viewModel::clearError,
   )
   // Join/leave progress is stored per session in GroupSessionsViewModel.
+  // Hide the FAB while a floating session card carousel is open over the map.
+  val isMapSessionCardOpen =
+      viewMode == GroupSessionViewMode.MAP &&
+          selectedRoom != null &&
+          uiState.rooms.any { it.room.name == selectedRoom }
   Scaffold(
       modifier = Modifier.testTag(GroupSessionScreenTestTags.SCREEN),
       snackbarHost = {
@@ -277,13 +283,15 @@ fun GroupSessionScreen(
         )
       },
       floatingActionButton = {
-        AddButton(
-            onClick = onAddSessionClick,
-            contentDescription = stringResource(R.string.group_session_add_description),
-            modifier = Modifier.testTag(GroupSessionScreenTestTags.ADD_BUTTON),
-            // Creating a session needs the server, so it is unavailable while offline.
-            enabled = !uiState.isOffline,
-        )
+        if (!isMapSessionCardOpen) {
+          AddButton(
+              onClick = onAddSessionClick,
+              contentDescription = stringResource(R.string.group_session_add_description),
+              modifier = Modifier.testTag(GroupSessionScreenTestTags.ADD_BUTTON),
+              // Creating a session needs the server, so it is unavailable while offline.
+              enabled = !uiState.isOffline,
+          )
+        }
       },
       content = { pd ->
         GroupSessionContent(
@@ -698,7 +706,9 @@ internal fun GroupSessionContent(
             GroupSessionOfflineIndicator()
           }
         }
-        if (selectedRoom == null) {
+        val isRoomSelected =
+            selectedRoom != null && state.rooms.any { it.room.name == selectedRoom }
+        if (!isRoomSelected) {
           GroupSessionViewSwitcher(
               viewMode = viewMode,
               onViewModeChange = onViewModeChange,
@@ -968,6 +978,7 @@ internal fun GroupSessionCard(
     onParticipantsClick: () -> Unit = {},
     onLocationClick: (GroupSessionItem) -> Unit = {},
     actionsEnabled: Boolean = true,
+    elevation: Dp = Dimens.groupSessionCardElevation,
 ) {
   val session = item.session
   val statusLabel = sessionStatusLabel(session.details.startsAt, now)
@@ -982,7 +993,7 @@ internal fun GroupSessionCard(
       shape = RoundedCornerShape(Dimens.cornerExtraLarge),
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
       border = BorderStroke(Dimens.borderThin, MaterialTheme.colorScheme.outlineVariant),
-      elevation = CardDefaults.cardElevation(defaultElevation = Dimens.groupSessionCardElevation),
+      elevation = CardDefaults.cardElevation(defaultElevation = elevation),
   ) {
     Column(modifier = Modifier.fillMaxWidth().padding(Dimens.cardPadding)) {
       // Top Row: Avatar + Title/Host + Status Badge
