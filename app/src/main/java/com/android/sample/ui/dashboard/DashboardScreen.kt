@@ -117,6 +117,7 @@ fun DashboardScreen(
       onActionErrorShown = viewModel::clearActionError,
       onParticipantsClick = viewModel::openParticipants,
       onDismissParticipants = viewModel::dismissParticipants,
+      onRetryParticipants = viewModel::retryParticipants,
       isOffline = isOffline,
       onMoreStatsClick = onMoreStatsClick,
   )
@@ -139,6 +140,7 @@ fun DashboardScreen(
  * @param onEndEvent invoked when ending an event.
  * @param onToggleTask invoked when toggling task completion status.
  * @param onActionErrorShown invoked after an action error snackbar has finished displaying.
+ * @param onRetryParticipants invoked by the roster's Retry button to read failed usernames again.
  * @param snackbarHostState state backing the dashboard's action error snackbar host.
  * @param isOffline whether to show the offline banner under the top bar.
  * @param onMoreStatsClick invoked by "View More Options" in the stats card with the selected
@@ -162,6 +164,7 @@ fun DashboardScreen(
     onActionErrorShown: () -> Unit = {},
     onParticipantsClick: (String) -> Unit = {},
     onDismissParticipants: () -> Unit = {},
+    onRetryParticipants: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     isOffline: Boolean = false,
     onMoreStatsClick: ((String) -> Unit)? = null,
@@ -271,7 +274,11 @@ fun DashboardScreen(
   )
 
   uiState.participantsSheet?.let { sheet ->
-    GroupSessionParticipantsSheet(state = sheet, onDismiss = onDismissParticipants)
+    GroupSessionParticipantsSheet(
+        state = sheet,
+        onDismiss = onDismissParticipants,
+        onRetry = onRetryParticipants,
+    )
   }
 
   pendingEndEventId?.let { eventId ->
