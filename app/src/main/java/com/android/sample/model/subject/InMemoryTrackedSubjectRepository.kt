@@ -1,5 +1,6 @@
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import kotlinx.coroutines.flow.Flow
@@ -102,5 +103,20 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
     } else {
       Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
     }
+  }
+
+  override suspend fun deleteSubjects(
+      ownerId: String,
+      subjects: Collection<String>,
+  ): Result<Unit> {
+    if (ownerId.isBlank() || '/' in ownerId || subjects.any { it.isBlank() }) {
+      return Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
+    }
+    val keys = subjects.map { SubjectKey.of(it) }.toSet()
+    data.update { byOwner ->
+      val current = byOwner[ownerId]?.decisions ?: return@update byOwner
+      byOwner + (ownerId to SubjectDecisions(current - keys))
+    }
+    return Result.success(Unit)
   }
 }
