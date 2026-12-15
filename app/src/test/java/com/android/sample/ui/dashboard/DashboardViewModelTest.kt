@@ -661,6 +661,47 @@ class DashboardViewModelTest {
     assertEquals("Alice", sheet.rows[1].username)
   }
 
+  /** The roster's Retry button reads the failed host again and shows the username. */
+  @Test
+  fun retryParticipantsLoadsAFailedUsername() = runTest {
+    authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
+    val startsAt = Instant.parse("2026-10-28T13:00:00Z")
+    groupSessionsRepository.saveSession(
+        "host-1",
+        GroupSession(
+            id = "gs-1",
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Algebra",
+                    startsAt = startsAt,
+                    endsAt = Instant.parse("2026-10-28T14:00:00Z"),
+                ),
+            createdBy = "host-1",
+            memberIds = listOf("host-1", "test-uid"),
+            createdAt = startsAt,
+        ),
+    )
+    val fakeProfiles =
+        FakeProfileRepository().apply {
+          enqueue("host-1", Result.failure(RuntimeException("offline")))
+          setUsername("host-1", "Maya")
+          setUsername("test-uid", "Alice")
+        }
+    val viewModel = createViewModel(profileRepo = fakeProfiles)
+    testScheduler.advanceUntilIdle()
+    viewModel.openParticipants("gs-1")
+    testScheduler.advanceUntilIdle()
+    assertTrue(requireNotNull(viewModel.uiState.value.participantsSheet).hasError)
+
+    viewModel.retryParticipants()
+    testScheduler.advanceUntilIdle()
+
+    val sheet = requireNotNull(viewModel.uiState.value.participantsSheet)
+    assertFalse(sheet.hasError)
+    assertEquals(listOf("Maya", "Alice"), sheet.rows.map { it.username })
+  }
+
   @Test
   fun openParticipantsIgnoresUnknownSessionAndSignOutClearsSheet() = runTest {
     authRepository.currentUser.value = UserAccount("test-uid", "alice@epfl.ch", "Alice")
