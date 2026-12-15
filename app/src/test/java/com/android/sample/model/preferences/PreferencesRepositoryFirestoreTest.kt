@@ -152,6 +152,56 @@ class PreferencesRepositoryFirestoreTest {
     assertEquals(serverPrefs, read.await().getOrNull())
   }
 
+  /** A server that answers within the time limit wins over a different cached copy. */
+  @Test
+  fun getPreferences_returnsServerCopy_whenServerAnswersInTime() = runTest {
+    val serverSnapshot = mock(DocumentSnapshot::class.java)
+    val cachedSnapshot = mock(DocumentSnapshot::class.java)
+    val serverPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 60)
+    val cachedPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 45)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(serverSnapshot.exists()).thenReturn(true)
+    `when`(serverSnapshot.toObject(UserPreferences::class.java)).thenReturn(serverPrefs)
+    `when`(cachedSnapshot.exists()).thenReturn(true)
+    `when`(cachedSnapshot.toObject(UserPreferences::class.java)).thenReturn(cachedPrefs)
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE)).thenReturn(Tasks.forResult(cachedSnapshot))
+
+    val read = async { repository.getPreferences("user123") }
+    advanceTimeBy(500L)
+    runCurrent()
+    // Within the time limit, the cached copy is not returned early.
+    assertFalse(read.isCompleted)
+
+    server.setResult(serverSnapshot)
+
+    assertEquals(serverPrefs, read.await().getOrNull())
+  }
+
+  /** With nothing cached, an error from a slow server is returned unchanged. */
+  @Test
+  fun getPreferences_returnsServerError_whenSlowServerFailsAndNothingIsCached() = runTest {
+    val offline = FirebaseFirestoreException("offline", FirebaseFirestoreException.Code.UNAVAILABLE)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE))
+        .thenReturn(Tasks.forException(RuntimeException("Cache miss")))
+
+    val read = async { repository.getPreferences("user123") }
+    advanceTimeBy(5_000L)
+    runCurrent()
+    // Well past the time limit, the read is still waiting.
+    assertFalse(read.isCompleted)
+
+    server.setException(offline)
+
+    val result = read.await()
+    assertTrue(result.isFailure)
+    assertSame(offline, result.exceptionOrNull())
+  }
+
   /** A permission error is returned as a failure instead of being hidden by cached data. */
   @Test
   fun getPreferences_doesNotFallBack_onPermissionDenied() = runTest {
