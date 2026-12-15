@@ -114,7 +114,7 @@ class PreferencesRepositoryFirestoreEmulatorTest {
 
   /**
    * A permission error on read is returned as a failure and is not hidden by the cached copy: the
-   * cache fallback applies only to an unreachable server.
+   * cache fallback applies only to an unreachable or slow server.
    */
   @Test
   fun permissionDeniedReadIsNotMaskedByCache() = runBlocking {

@@ -79,8 +79,8 @@ class PreferencesRepositoryFirestore(
           ?: getCached(doc)
           ?: serverRead.await()
     } catch (e: FirebaseFirestoreException) {
-      // Only an unreachable server justifies serving cached data. Catching just Firestore errors
-      // lets cancellation and any other exception propagate untouched.
+      // Among errors, only an unreachable server justifies serving cached data. Catching just
+      // Firestore errors lets cancellation and any other exception propagate untouched.
       if (e.code != FirebaseFirestoreException.Code.UNAVAILABLE) throw e
       getCached(doc) ?: throw e
     }
