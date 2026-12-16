@@ -71,7 +71,7 @@ class PreferencesViewModelLoggingTest {
   /** Creates the ViewModel with a signed-in user, which triggers the initial load. */
   private fun signedInViewModel(): PreferencesViewModel {
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(userId, null, null, null)
+    authRepository.currentUser.value = UserAccount(userId, null, null)
     return PreferencesViewModel(repository, authRepository, InMemoryTrackedSubjectRepository())
   }
 

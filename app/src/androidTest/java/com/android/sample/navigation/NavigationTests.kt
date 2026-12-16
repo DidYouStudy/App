@@ -914,7 +914,7 @@ class DidYouStudyAppInjectionTests {
 
 /** Holds test repositories and the overriding rule for MainActivity tests. */
 private class NavigationTestEnvironment(uid: String) {
-  val user = UserAccount(uid, null, null, null)
+  val user = UserAccount(uid, null, null)
   val auth = FakeAuthRepository(user)
   val preferences = FakePreferencesRepository(UserPreferences(userId = user.uid))
   val profile = FakeProfileRepository()
@@ -943,7 +943,7 @@ private fun signedInRepositories(
     events: EventsRepository = InMemoryEventsRepository(),
     trackedSubjects: TrackedSubjectRepository = InMemoryTrackedSubjectRepository(),
 ): RepositoryOverridesRule {
-  val user = UserAccount(uid, null, null, null)
+  val user = UserAccount(uid, null, null)
   return RepositoryOverridesRule(
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(UserPreferences(userId = user.uid)),
@@ -961,7 +961,7 @@ private fun signedInRepositories(
  * the preferences screen.
  */
 private fun signedInWithoutPreferencesRepositories(uid: String): RepositoryOverridesRule {
-  val user = UserAccount(uid, null, null, null)
+  val user = UserAccount(uid, null, null)
   return RepositoryOverridesRule(
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(null),
@@ -978,7 +978,7 @@ private fun signedInWithoutPreferencesRepositories(uid: String): RepositoryOverr
  * flag (simulating an existing user on first launch after an update or on a new device).
  */
 private fun signedInWithoutOnboardingFlagRepositories(uid: String): RepositoryOverridesRule {
-  val user = UserAccount(uid, null, null, null)
+  val user = UserAccount(uid, null, null)
   return RepositoryOverridesRule(
       auth = FakeAuthRepository(user),
       preferences = FakePreferencesRepository(UserPreferences(userId = user.uid)),

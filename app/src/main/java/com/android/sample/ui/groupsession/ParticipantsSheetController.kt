@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.groupsession
 
 import com.android.sample.model.event.GroupSession
@@ -59,6 +60,19 @@ internal class ParticipantsSheetController(
       participantNamesWithoutUsername.clear()
       // Cached or not. Refreshing then publishes the rows without starting a second read.
       session.orderedMemberIds().forEach(::fetchProfile)
+      refresh()
+    }
+  }
+
+  /**
+   * Reads again the members of the open roster whose profile read failed.
+   *
+   * Members without a stored username are not read again: they would give the same answer.
+   */
+  fun retryUnavailable() {
+    scope.launch {
+      participantNamesWithoutUsername.values.removeAll { it == ParticipantNameStatus.UNAVAILABLE }
+      // The failed members now have no row and no cache entry, so refresh reads them again.
       refresh()
     }
   }

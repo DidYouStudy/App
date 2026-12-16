@@ -81,7 +81,7 @@ class PreferencesScreenSubjectsTest {
       `when`(preferences.savePreferences(any())).thenReturn(Result.success(Unit))
     }
     val auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
     val viewModel = PreferencesViewModel(preferences, auth, subjects)
     composeTestRule.setContent {
       PreferencesScreen(

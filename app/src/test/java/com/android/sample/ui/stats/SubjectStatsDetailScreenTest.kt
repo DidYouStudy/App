@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.stats
 
 import android.content.Context
@@ -258,7 +259,7 @@ class SubjectStatsDetailScreenTest {
   fun screenLoadsSessionsAndSwitchesWeekThroughItsViewModel() {
     val clock = Clock.fixed(Instant.parse("2026-10-28T12:00:00Z"), ZoneId.of("Europe/Zurich"))
     val auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice", null)
+    auth.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
     val events = InMemoryEventsRepository()
     val logs = InMemoryStudyLogRepository()
     val subjects = InMemoryTrackedSubjectRepository()

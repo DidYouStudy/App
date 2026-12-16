@@ -161,7 +161,7 @@ class GroupSessionScreenTest {
   @Before
   fun resetRepo() {
     repo.reset()
-    authRepository.currentUser.value = UserAccount("user-1", null, "Alice", null)
+    authRepository.currentUser.value = UserAccount("user-1", null, "Alice")
   }
 
   @Test
@@ -781,7 +781,7 @@ class GroupSessionScreenTest {
   }
 
   private class FakeAuthRepository(private val userId: String) : AuthRepository {
-    override val currentUser = MutableStateFlow(UserAccount(userId, null, "Alice", null))
+    override val currentUser = MutableStateFlow(UserAccount(userId, null, "Alice"))
     override val isAuthenticated: Boolean
       get() = true
 
@@ -789,7 +789,7 @@ class GroupSessionScreenTest {
       get() = userId
 
     override suspend fun signInWithGoogle(idToken: String): UserAccount =
-        UserAccount(userId, null, "Alice", null)
+        UserAccount(userId, null, "Alice")
 
     override suspend fun signOut() = Unit
   }

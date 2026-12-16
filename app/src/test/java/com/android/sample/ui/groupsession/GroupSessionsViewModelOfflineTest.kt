@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.groupsession
 
 import com.android.sample.model.auth.UserAccount
@@ -874,7 +875,7 @@ class GroupSessionsViewModelOfflineTest {
   private fun visibleIds(viewModel: GroupSessionsViewModel): List<String> =
       viewModel.uiState.value.sessions.map { it.session.id }
 
-  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid, null)
+  private fun account(uid: String) = UserAccount(uid, "$uid@example.com", uid)
 
   /**
    * The sessions the device already holds, in start order: a biology lecture in BC, a chemistry

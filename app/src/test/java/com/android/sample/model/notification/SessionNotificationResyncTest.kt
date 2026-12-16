@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.model.notification
 
 import com.android.sample.model.auth.UserAccount
@@ -40,7 +41,7 @@ class SessionNotificationResyncTest {
 
   /** Signs Alice in. */
   private fun signIn() {
-    auth.currentUser.value = UserAccount("alice", "alice@example.com", "Alice", null)
+    auth.currentUser.value = UserAccount("alice", "alice@example.com", "Alice")
   }
 
   /** Builds one of Alice's events, from [start] to [end]. */
