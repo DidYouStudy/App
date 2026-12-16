@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -367,5 +368,101 @@ abstract class TrackedSubjectRepositoryContractTest {
     repository.savePriority(owner, "Analysis I", 3).getOrThrow()
 
     assertEquals(1, emissions.size)
+  }
+
+  /** Deleting removes only the named subjects and leaves the others and their priorities. */
+  @Test
+  fun deleteSubjects_removesOnlyTheNamedSubjects() = runTest {
+    repository
+        .saveDecisions(owner, mapOf("Analysis I" to true, "Physics" to false, "Algebra" to true))
+        .getOrThrow()
+    repository.savePriority(owner, "Algebra", 4).getOrThrow()
+
+    repository.deleteSubjects(owner, listOf("Analysis I", "Physics")).getOrThrow()
+
+    val decisions = current()
+    assertEquals(listOf("Algebra"), decisions.decisions.values.map { it.spelling })
+    assertEquals(SubjectPriority(4), decisions.priorityOf("Algebra"))
+  }
+
+  /** Spelling and case variants delete the same entry. */
+  @Test
+  fun deleteSubjects_matchesSubjectIgnoringCaseAndSpaces() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+
+    repository.deleteSubjects(owner, listOf("  analysis i ")).getOrThrow()
+
+    assertFalse(current().isDecided("Analysis I"))
+  }
+
+  /** A subject added again after being deleted does not get its old priority back. */
+  @Test
+  fun deleteSubjects_forgetsThePriority() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+    repository.savePriority(owner, "Analysis I", 5).getOrThrow()
+
+    repository.deleteSubjects(owner, listOf("Analysis I")).getOrThrow()
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+
+    assertNull(current().priorityOf("Analysis I"))
+  }
+
+  /** Unknown subjects, unknown owners and an empty collection succeed without changing anything. */
+  @Test
+  fun deleteSubjects_nothingToDeleteSucceedsWithoutChanges() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+    val before = current()
+
+    repository.deleteSubjects(owner, listOf("Unknown")).getOrThrow()
+    repository.deleteSubjects(owner, emptyList()).getOrThrow()
+    repository.deleteSubjects("user-without-data", listOf("Analysis I")).getOrThrow()
+
+    assertEquals(before, current())
+    assertTrue(current("user-without-data").decisions.isEmpty())
+  }
+
+  /** Deleting one owner's subject keeps the same subject of another owner. */
+  @Test
+  fun deleteSubjects_isIsolatedPerOwner() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+    repository.saveDecisions(otherOwner, mapOf("Analysis I" to true)).getOrThrow()
+
+    repository.deleteSubjects(owner, listOf("Analysis I")).getOrThrow()
+
+    assertFalse(current(owner).isDecided("Analysis I"))
+    assertTrue(current(otherOwner).isTracked("Analysis I"))
+  }
+
+  /** Invalid owner IDs or a blank subject fail with INVALID_ARGUMENT and delete nothing. */
+  @Test
+  fun deleteSubjects_rejectsInvalidArgumentsWithoutDeleting() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+    val before = current()
+
+    val results =
+        listOf(
+            repository.deleteSubjects(" ", listOf("Analysis I")),
+            repository.deleteSubjects("owner/with/slash", listOf("Analysis I")),
+            repository.deleteSubjects(owner, listOf("Analysis I", " ")),
+        )
+
+    results.forEach { assertEquals(TrackedSubjectError.INVALID_ARGUMENT, it.error()) }
+    assertEquals(before, current())
+  }
+
+  /** Deleting a subject emits the shorter list to observers. */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun deleteSubjects_reEmitsToObservers() = runTest {
+    repository.saveDecisions(owner, mapOf("Analysis I" to true)).getOrThrow()
+    val emissions = mutableListOf<SubjectDecisions>()
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+      repository.observeDecisions(owner).collect { emissions += it.getOrThrow() }
+    }
+
+    repository.deleteSubjects(owner, listOf("Analysis I")).getOrThrow()
+
+    assertEquals(2, emissions.size)
+    assertTrue(emissions.last().decisions.isEmpty())
   }
 }

@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini 4 Neon
 package com.android.sample.model.preferences
 
@@ -13,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -112,7 +114,7 @@ class PreferencesRepositoryFirestoreEmulatorTest {
 
   /**
    * A permission error on read is returned as a failure and is not hidden by the cached copy: the
-   * cache fallback applies only to an unreachable server.
+   * cache fallback applies only to an unreachable or slow server.
    */
   @Test
   fun permissionDeniedReadIsNotMaskedByCache() = runBlocking {
@@ -120,8 +122,11 @@ class PreferencesRepositoryFirestoreEmulatorTest {
     sync()
     // Signed out, the rules (isOwner) refuse the read although the document is cached.
     auth.signOut()
+    // Longer than the test's own limit, so a slow emulator can never cause a cache fallback here.
+    val patientRepository = PreferencesRepositoryFirestore(db, serverReadTimeout = 30.seconds)
 
-    val error = withTimeout(15000.milliseconds) { repository.getPreferences(uid).exceptionOrNull() }
+    val error =
+        withTimeout(15000.milliseconds) { patientRepository.getPreferences(uid).exceptionOrNull() }
 
     assertTrue("Expected a failure, got $error", error is FirebaseFirestoreException)
     assertEquals(
