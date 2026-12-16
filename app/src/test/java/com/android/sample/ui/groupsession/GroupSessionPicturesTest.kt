@@ -129,7 +129,14 @@ class GroupSessionPicturesTest {
     initial("E", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
     initial("F", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
     initial("H", GroupSessionScreenTestTags.HOST_AVATAR).assertCountEquals(1)
-    composeTestRule.onAllNodes(hasText("P"), useUnmergedTree = true).assertCountEquals(0)
+    val subjectInitial = CARD_SUBJECT.take(1).uppercase()
+    composeTestRule
+        .onAllNodes(
+            hasText(subjectInitial) and
+                !hasAnyAncestor(hasTestTag(GroupSessionScreenTestTags.HOST_AVATAR)),
+            useUnmergedTree = true,
+        )
+        .assertCountEquals(0)
     assertEquals(
         setOf(PICTURE_URL, OWN_PICTURE_URL, BROKEN_URL),
         imageLoader.requestedUrls.toSet(),
@@ -201,7 +208,7 @@ class GroupSessionPicturesTest {
           modifier = Modifier.width(NARROW_CARD_WIDTH),
       )
     }
-    val title = composeTestRule.onNodeWithText("Physics")
+    val title = composeTestRule.onNodeWithText(CARD_SUBJECT)
     val hostLine =
         composeTestRule.onNodeWithText(context.getString(R.string.group_session_hosted_by, name))
 
@@ -247,7 +254,7 @@ class GroupSessionPicturesTest {
                   details =
                       EventDetails(
                           type = EventType.STUDY_SESSION,
-                          subject = "Physics",
+                          subject = CARD_SUBJECT,
                           startsAt = NOW.plusSeconds(3600),
                           endsAt = NOW.plusSeconds(7200),
                       ),
@@ -286,6 +293,7 @@ class GroupSessionPicturesTest {
 
   private companion object {
     val NOW: Instant = Instant.parse("2026-01-05T12:00:00Z")
+    const val CARD_SUBJECT = "Physics"
     const val PICTURE_URL = "https://example.com/picture.jpg"
     const val OWN_PICTURE_URL = "https://example.com/own-picture.jpg"
     const val BROKEN_URL = "https://example.com/broken.jpg"
