@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.model.preferences
 
 import com.google.android.gms.tasks.TaskCompletionSource
@@ -14,8 +15,11 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -40,6 +44,8 @@ class PreferencesRepositoryFirestoreTest {
   private lateinit var documentReference: DocumentReference
   private lateinit var cacheQuery: Query
   private lateinit var repository: PreferencesRepositoryFirestore
+  // Virtual time, so nothing really waits. Differs from the default to show the parameter is used.
+  private val serverReadTimeout = 2.seconds
 
   @Before
   fun setUp() {
@@ -53,7 +59,7 @@ class PreferencesRepositoryFirestoreTest {
     // The save barrier selects the user's document by ID, like EventsRepositoryFirestore.
     `when`(collection.whereEqualTo(FieldPath.documentId(), "user123")).thenReturn(cacheQuery)
 
-    repository = PreferencesRepositoryFirestore(firestore)
+    repository = PreferencesRepositoryFirestore(firestore, serverReadTimeout)
   }
 
   @Test
@@ -100,6 +106,100 @@ class PreferencesRepositoryFirestoreTest {
 
     assertTrue(result.isSuccess)
     assertEquals(expectedPrefs, result.getOrNull())
+  }
+
+  /** A server that does not answer in time is not waited for: the cached document is returned. */
+  @Test
+  fun getPreferences_returnsCachedCopy_whenServerIsSlow() = runTest {
+    val documentSnapshot = mock(DocumentSnapshot::class.java)
+    val cachedPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 45)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(documentSnapshot.exists()).thenReturn(true)
+    `when`(documentSnapshot.toObject(UserPreferences::class.java)).thenReturn(cachedPrefs)
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE)).thenReturn(Tasks.forResult(documentSnapshot))
+
+    val result = repository.getPreferences("user123")
+
+    assertEquals(cachedPrefs, result.getOrNull())
+    // The test's virtual clock shows that exactly the time limit passed.
+    assertEquals(serverReadTimeout.inWholeMilliseconds, currentTime)
+    assertFalse(server.task.isComplete)
+  }
+
+  /** With nothing cached, a slow server is still waited for instead of failing the read. */
+  @Test
+  fun getPreferences_keepsWaitingForSlowServer_whenNothingIsCached() = runTest {
+    val documentSnapshot = mock(DocumentSnapshot::class.java)
+    val serverPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 60)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(documentSnapshot.exists()).thenReturn(true)
+    `when`(documentSnapshot.toObject(UserPreferences::class.java)).thenReturn(serverPrefs)
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE))
+        .thenReturn(Tasks.forException(RuntimeException("Cache miss")))
+
+    val read = async { repository.getPreferences("user123") }
+    advanceTimeBy(5_000L)
+    runCurrent()
+    // Well past the time limit, the read is still waiting.
+    assertFalse(read.isCompleted)
+
+    server.setResult(documentSnapshot)
+
+    assertEquals(serverPrefs, read.await().getOrNull())
+  }
+
+  /** A server that answers within the time limit wins over a different cached copy. */
+  @Test
+  fun getPreferences_returnsServerCopy_whenServerAnswersInTime() = runTest {
+    val serverSnapshot = mock(DocumentSnapshot::class.java)
+    val cachedSnapshot = mock(DocumentSnapshot::class.java)
+    val serverPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 60)
+    val cachedPrefs = UserPreferences(userId = "user123", sessionLengthMinutes = 45)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(serverSnapshot.exists()).thenReturn(true)
+    `when`(serverSnapshot.toObject(UserPreferences::class.java)).thenReturn(serverPrefs)
+    `when`(cachedSnapshot.exists()).thenReturn(true)
+    `when`(cachedSnapshot.toObject(UserPreferences::class.java)).thenReturn(cachedPrefs)
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE)).thenReturn(Tasks.forResult(cachedSnapshot))
+
+    val read = async { repository.getPreferences("user123") }
+    advanceTimeBy(500L)
+    runCurrent()
+    // Within the time limit, the cached copy is not returned early.
+    assertFalse(read.isCompleted)
+
+    server.setResult(serverSnapshot)
+
+    assertEquals(serverPrefs, read.await().getOrNull())
+  }
+
+  /** With nothing cached, an error from a slow server is returned unchanged. */
+  @Test
+  fun getPreferences_returnsServerError_whenSlowServerFailsAndNothingIsCached() = runTest {
+    val offline = FirebaseFirestoreException("offline", FirebaseFirestoreException.Code.UNAVAILABLE)
+    val server = TaskCompletionSource<DocumentSnapshot>()
+
+    `when`(documentReference.get()).thenReturn(server.task)
+    `when`(documentReference.get(Source.CACHE))
+        .thenReturn(Tasks.forException(RuntimeException("Cache miss")))
+
+    val read = async { repository.getPreferences("user123") }
+    advanceTimeBy(5_000L)
+    runCurrent()
+    // Well past the time limit, the read is still waiting.
+    assertFalse(read.isCompleted)
+
+    server.setException(offline)
+
+    val result = read.await()
+    assertTrue(result.isFailure)
+    assertSame(offline, result.exceptionOrNull())
   }
 
   /** A permission error is returned as a failure instead of being hidden by cached data. */
