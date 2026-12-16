@@ -13,6 +13,7 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
@@ -34,11 +36,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -810,9 +815,11 @@ class GroupSessionScreenTest {
     composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
 
     repo.failLeave = true
+    val searchPlaceholder = context.getString(R.string.group_session_search_placeholder)
     val leaveText = context.getString(R.string.group_session_action_leave)
     val leaveErrorText = context.getString(R.string.group_session_error_leave)
 
+    composeTestRule.onNodeWithText(searchPlaceholder).performTextInput("exam")
     composeTestRule
         .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
         .performScrollToNode(hasText(leaveText))
@@ -990,6 +997,131 @@ class GroupSessionScreenTest {
 
     composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST).assertIsDisplayed()
     composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.MAP_CONTENT).assertDoesNotExist()
+  }
+
+  /** Verifies that the list viewport extends behind the floating mode switcher without clipping. */
+  @Test
+  fun session_list_extends_behind_floating_view_switcher() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    val listBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+            .getUnclippedBoundsInRoot()
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+
+    assertTrue(
+        "Expected session list bottom (${listBounds.bottom}) to extend behind switcher bottom (${switcherBounds.bottom})",
+        listBounds.bottom >= switcherBounds.bottom,
+    )
+  }
+
+  /**
+   * Verifies that bottom contentPadding lets the last session card scroll completely clear of both
+   * the floating mode switcher and the add FAB.
+   */
+  @Test
+  fun last_session_card_scrolls_above_switcher_and_fab() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    val listNode = composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+    listNode.performScrollToIndex(3)
+    listNode.performTouchInput { swipeUp() }
+
+    val lastCardBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.sessionItem(3))
+            .getUnclippedBoundsInRoot()
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+    val fabBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON)
+            .getUnclippedBoundsInRoot()
+
+    assertTrue(
+        "Expected last card bottom (${lastCardBounds.bottom}) to scroll above switcher top (${switcherBounds.top})",
+        lastCardBounds.bottom <= switcherBounds.top,
+    )
+    assertTrue(
+        "Expected last card bottom (${lastCardBounds.bottom}) to scroll above FAB top (${fabBounds.top})",
+        lastCardBounds.bottom <= fabBounds.top,
+    )
+  }
+
+  /**
+   * Verifies that the floating mode switcher and add FAB share the same horizontal center axis in
+   * list view.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_in_list_view() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Verifies that the floating mode switcher and add FAB share the same horizontal center axis in
+   * map view.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_in_map_view() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        GroupSessionScreen(viewModel = viewModel, initialViewMode = GroupSessionViewMode.MAP)
+      }
+    }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Verifies that the floating mode switcher stays vertically centered with the add FAB even when
+   * large font scaling expands the pill beyond the standard FAB height.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_at_large_font_scale() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        GroupSessionScreen(viewModel = viewModel)
+      }
+    }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Asserts that [GroupSessionScreenTestTags.VIEW_SWITCHER_PILL] and
+   * [GroupSessionScreenTestTags.ADD_BUTTON] share the same vertical center.
+   */
+  private fun assertViewSwitcherCenteredWithFab() {
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+    val fabBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON)
+            .getUnclippedBoundsInRoot()
+
+    val switcherCenterY = (switcherBounds.top.value + switcherBounds.bottom.value) / 2f
+    val fabCenterY = (fabBounds.top.value + fabBounds.bottom.value) / 2f
+    assertEquals(fabCenterY, switcherCenterY, 1f)
   }
 
   @Test
