@@ -36,11 +36,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
@@ -986,6 +988,43 @@ class GroupSessionScreenTest {
     assertTrue(
         "Expected session list bottom (${listBounds.bottom}) to extend behind switcher bottom (${switcherBounds.bottom})",
         listBounds.bottom >= switcherBounds.bottom,
+    )
+  }
+
+  /**
+   * Verifies that bottom contentPadding lets the last session card scroll completely clear of both
+   * the floating mode switcher and the add FAB.
+   */
+  @Test
+  fun last_session_card_scrolls_above_switcher_and_fab() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { viewModel.uiState.value.sessions.size == 4 }
+
+    val listNode = composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.SESSION_LIST)
+    listNode.performScrollToIndex(3)
+    listNode.performTouchInput { swipeUp() }
+
+    val lastCardBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.sessionItem(3))
+            .getUnclippedBoundsInRoot()
+    val switcherBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.VIEW_SWITCHER_PILL)
+            .getUnclippedBoundsInRoot()
+    val fabBounds =
+        composeTestRule
+            .onNodeWithTag(GroupSessionScreenTestTags.ADD_BUTTON)
+            .getUnclippedBoundsInRoot()
+
+    assertTrue(
+        "Expected last card bottom (${lastCardBounds.bottom}) to scroll above switcher top (${switcherBounds.top})",
+        lastCardBounds.bottom <= switcherBounds.top,
+    )
+    assertTrue(
+        "Expected last card bottom (${lastCardBounds.bottom}) to scroll above FAB top (${fabBounds.top})",
+        lastCardBounds.bottom <= fabBounds.top,
     )
   }
 
