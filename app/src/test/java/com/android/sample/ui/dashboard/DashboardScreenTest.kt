@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +33,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.event.EventsRepository
 import com.android.sample.model.event.EventsRepositoryProvider
 import com.android.sample.model.event.GetUserScheduleUseCase
+import com.android.sample.model.event.GroupSession
 import com.android.sample.model.event.InMemoryEventsRepository
 import com.android.sample.model.event.PersonalEvent
 import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
@@ -39,6 +41,7 @@ import com.android.sample.model.groupsession.InMemoryGroupSessionsRepository
 import com.android.sample.model.preferences.PreferencesRepository
 import com.android.sample.model.preferences.PreferencesRepositoryProvider
 import com.android.sample.model.preferences.UserPreferences
+import com.android.sample.model.profile.FakeProfileRepository
 import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.model.studylog.InMemoryStudyLogRepository
@@ -992,5 +995,70 @@ class DashboardScreenTest {
       stored = preferences
       return Result.success(Unit)
     }
+  }
+
+  /** Tapping Retry in the Dashboard roster reads the failed host again and shows their name. */
+  @Test
+  fun participantsRetryButtonLoadsAFailedUsername() {
+    val now = Instant.parse("2026-10-28T13:30:00Z")
+    val clock = Clock.fixed(now, ZoneId.of("Europe/Zurich"))
+    val authRepo =
+        TestAuthRepository().apply {
+          currentUser.value = UserAccount("alice", "alice@example.com", "Alice")
+        }
+    val eventsRepo = InMemoryEventsRepository()
+    val groupRepo = InMemoryGroupSessionsRepository()
+    runBlocking {
+      groupRepo.saveSession(
+          "host-1",
+          GroupSession(
+              id = "gs-1",
+              details =
+                  EventDetails(
+                      type = EventType.STUDY_SESSION,
+                      subject = "Algebra",
+                      startsAt = Instant.parse("2026-10-28T15:00:00Z"),
+                      endsAt = Instant.parse("2026-10-28T16:00:00Z"),
+                  ),
+              createdBy = "host-1",
+              memberIds = listOf("host-1", "alice"),
+              createdAt = now,
+          ),
+      )
+    }
+    val profiles =
+        FakeProfileRepository().apply {
+          enqueue("host-1", Result.failure(RuntimeException("offline")))
+          setUsername("host-1", "Maya")
+          setUsername("alice", "Alice")
+        }
+    val viewModel =
+        DashboardViewModel(
+            authRepository = authRepo,
+            getUserSchedule = GetUserScheduleUseCase(eventsRepo, groupRepo, clock),
+            preferencesRepository = FakePreferencesRepository(),
+            clock = clock,
+            trackedSubjectRepository = InMemoryTrackedSubjectRepository(),
+            studyLogRepository = InMemoryStudyLogRepository(),
+            eventsRepository = eventsRepo,
+            profileRepository = profiles,
+        )
+    composeTestRule.setContent { DashboardScreen(navigationActions = null, viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      viewModel.uiState.value.sessions.isNotEmpty()
+    }
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.sessionParticipantsPill(0))
+        .performClick()
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      viewModel.uiState.value.participantsSheet?.hasError == true
+    }
+
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.RETRY).performClick()
+
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      composeTestRule.onAllNodesWithText("Maya").fetchSemanticsNodes().isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.RETRY).assertDoesNotExist()
   }
 }

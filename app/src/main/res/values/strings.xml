@@ -451,6 +451,7 @@
     <string name="group_session_participants_unavailable">Unavailable</string>
     <string name="group_session_participants_loading">Loading participants&#8230;</string>
     <string name="group_session_participants_error">Some usernames could not be loaded.</string>
+    <string name="group_session_participants_retry">Retry</string>
     <string name="group_session_participants_close">Close participants</string>
     <string name="group_session_loading">Loading sessions&#8230;</string>
     <string name="group_session_empty">No active sessions</string>

@@ -66,6 +66,7 @@ import com.android.sample.model.location.CampusLocationRepository
 import com.android.sample.model.location.CampusLocationType
 import com.android.sample.model.location.Location
 import com.android.sample.model.location.LocationProvider
+import com.android.sample.model.profile.FakeProfileRepository as QueuedProfileRepository
 import com.android.sample.model.profile.ProfileRepository
 import com.android.sample.model.profile.UserProfile
 import com.android.sample.ui.navigation.NavigationTestTags
@@ -206,6 +207,35 @@ class GroupSessionScreenTest {
         .performScrollToNode(hasText("Software Architecture"))
     composeTestRule.onNodeWithText("Software Architecture").assertIsDisplayed()
     composeTestRule.onNodeWithText("Capstone planning").assertDoesNotExist()
+  }
+
+  /** Tapping Retry in the roster reads the failed member again and shows their username. */
+  @Test
+  fun participants_retry_button_loads_a_failed_username() {
+    val profiles =
+        QueuedProfileRepository().apply {
+          setUsername("user-1", "Alice")
+          enqueue("user-2", Result.failure(IllegalStateException("offline")))
+          setUsername("user-2", "Dana")
+        }
+    val viewModel = createViewModel(profiles = profiles)
+    composeTestRule.setContent { GroupSessionScreen(viewModel = viewModel) }
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      viewModel.uiState.value.sessions.isNotEmpty()
+    }
+    composeTestRule
+        .onAllNodesWithTag(GroupSessionScreenTestTags.PARTICIPANTS_PILL)[0]
+        .performClick()
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      viewModel.uiState.value.participantsSheet?.hasError == true
+    }
+
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.RETRY).performClick()
+
+    composeTestRule.waitUntil(timeoutMillis = 2_000) {
+      composeTestRule.onAllNodesWithText("Dana").fetchSemanticsNodes().isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(GroupSessionParticipantsTestTags.RETRY).assertDoesNotExist()
   }
 
   /** The list pill opens the roster and the close button returns to the list. */
@@ -1673,11 +1703,12 @@ class GroupSessionScreenTest {
       locationProvider: LocationProvider = LocationProvider { flowOf(null) },
       campusLocationRepository: CampusLocationRepository? = null,
       connectivityObserver: ConnectivityObserver? = null,
+      profiles: ProfileRepository = profileRepository,
   ): GroupSessionsViewModel =
       GroupSessionsViewModel(
           authRepository = authRepository,
           repository = repository,
-          profileRepository = profileRepository,
+          profileRepository = profiles,
           locationProvider = locationProvider,
           campusLocationRepository = campusLocationRepository,
           connectivityObserver = connectivityObserver,

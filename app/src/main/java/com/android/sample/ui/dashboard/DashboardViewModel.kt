@@ -2,6 +2,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.dashboard
 
 import androidx.compose.runtime.Composable
@@ -279,6 +280,11 @@ class DashboardViewModel(
   /** Opens the participant roster sheet for the group session with [sessionId]. */
   fun openParticipants(sessionId: String) {
     participantsController.open(sessionId)
+  }
+
+  /** Reads again the roster members whose username failed to load. */
+  fun retryParticipants() {
+    participantsController.retryUnavailable()
   }
 
   /** Closes the participant roster sheet. */
