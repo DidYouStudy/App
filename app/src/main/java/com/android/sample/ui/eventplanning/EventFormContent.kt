@@ -3,6 +3,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import androidx.compose.foundation.clickable
@@ -305,7 +306,7 @@ fun EventFormContent(
               ),
           style = MaterialTheme.typography.labelSmall,
           color =
-              if (uiState.description.length > EventTextLimits.DESCRIPTION) {
+              if (uiState.description.length >= EventTextLimits.DESCRIPTION) {
                 MaterialTheme.colorScheme.error
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant

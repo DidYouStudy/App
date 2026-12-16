@@ -3,6 +3,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.sharedComponents
 
 import android.content.res.Configuration
@@ -297,7 +298,8 @@ fun TaskRowItem(
  * A task is submitted either with the keyboard Done action or by tapping the leading "+" button.
  * Both paths share the same submission logic: the text is only reported when the field is [enabled]
  * and not blank, and the field is cleared afterwards. The "+" button is disabled (and reported as
- * such to accessibility services) while there is nothing to submit; its appearance is unchanged.
+ * such to accessibility services) while there is nothing to submit; its appearance is unchanged. A
+ * [TextLimitMessage] shows under the field once it holds [EventTextLimits.TASK] characters.
  *
  * @param onAddTask Called with non-blank text submitted via the keyboard action or the "+" button.
  * @param testTag Test tag applied to the input field.
@@ -328,66 +330,73 @@ fun AddTaskInputField(
     }
   }
 
-  TextField(
-      value = text,
-      onValueChange = {
-        text = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
-      },
-      enabled = enabled,
-      placeholder = {
-        Text(
-            text = stringResource(R.string.event_planning_add_task_placeholder),
-            color =
-                MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                    alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
-                ),
-        )
-      },
-      leadingIcon = {
-        IconButton(
-            onClick = { submitTask() },
-            enabled = canSubmit,
-            modifier = Modifier.testTag(submitButtonTestTag),
-        ) {
-          Icon(
-              imageVector = Icons.Default.Add,
-              contentDescription =
-                  stringResource(R.string.event_planning_add_task_content_description),
-              tint =
-                  if (enabled) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                  } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                        alpha = AlphaTokens.DISABLED
-                    )
-                  },
+  Column {
+    TextField(
+        value = text,
+        onValueChange = {
+          text = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
+        },
+        enabled = enabled,
+        placeholder = {
+          Text(
+              text = stringResource(R.string.event_planning_add_task_placeholder),
+              color =
+                  MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                      alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
+                  ),
           )
-        }
-      },
-      singleLine = true,
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { submitTask() }),
-      colors = formTextFieldColors(),
-      shape = shape,
-      modifier =
-          modifier
-              .fillMaxWidth()
-              .bringIntoViewRequester(bringIntoViewRequester)
-              .onFocusChanged { focusState ->
-                isFocused = focusState.isFocused
-                if (focusState.isFocused) {
-                  coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
-                }
-              }
-              .then(
-                  if (isFocused && enabled) {
-                    Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
-                  } else {
-                    Modifier
+        },
+        leadingIcon = {
+          IconButton(
+              onClick = { submitTask() },
+              enabled = canSubmit,
+              modifier = Modifier.testTag(submitButtonTestTag),
+          ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription =
+                    stringResource(R.string.event_planning_add_task_content_description),
+                tint =
+                    if (enabled) {
+                      MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                          alpha = AlphaTokens.DISABLED
+                      )
+                    },
+            )
+          }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submitTask() }),
+        colors = formTextFieldColors(),
+        shape = shape,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .onFocusChanged { focusState ->
+                  isFocused = focusState.isFocused
+                  if (focusState.isFocused) {
+                    coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
                   }
-              )
-              .testTag(testTag),
-  )
+                }
+                .then(
+                    if (isFocused && enabled) {
+                      Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
+                    } else {
+                      Modifier
+                    }
+                )
+                .testTag(testTag),
+    )
+    TextLimitMessage(
+        length = text.length,
+        limit = EventTextLimits.TASK,
+        modifier = Modifier.padding(top = Spacing.extraSmall),
+    )
+  }
 }
 
 /**
@@ -700,6 +709,11 @@ fun SubjectPickerDialogContent(
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
+        )
+        TextLimitMessage(
+            length = searchQuery.length,
+            limit = EventTextLimits.SUBJECT,
+            modifier = Modifier.padding(top = Spacing.extraSmall),
         )
 
         Spacer(modifier = Modifier.height(Dimens.cornerMedium))

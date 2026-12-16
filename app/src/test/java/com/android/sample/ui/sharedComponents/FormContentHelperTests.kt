@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -388,6 +389,22 @@ class FormContentHelperTests {
     composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(201))
 
     composeTestRule.onNodeWithTag("add_task_tag").assertTextEquals("a".repeat(200))
+  }
+
+  /** A task that fills the field shows the limit message, which goes away once it is added. */
+  @Test
+  fun addTaskInputFieldShowsLimitMessageUntilTaskIsAdded() {
+    setAddTaskInputFieldContent()
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(199))
+    message.assertDoesNotExist()
+    composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a")
+    message.assertIsDisplayed()
+
+    addTaskSubmitButton().performClick()
+
+    message.assertDoesNotExist()
   }
 
   /** When disabled, the add-task field cannot be interacted with. */
@@ -815,6 +832,26 @@ class FormContentHelperTests {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("a".repeat(101))
 
     composeTestRule.onNode(hasSetTextAction()).assertTextEquals("a".repeat(100))
+  }
+
+  /** The subject picker shows the limit message only once the subject has 100 characters. */
+  @Test
+  fun subjectPickerDialogContentShowsLimitMessageAt100Characters() {
+    composeTestRule.setContent {
+      SubjectPickerDialogContent(
+          currentSelection = "",
+          allSubjects = emptyList(),
+          onDismiss = {},
+          onConfirm = {},
+      )
+    }
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("a".repeat(99))
+    message.assertDoesNotExist()
+    composeTestRule.onNode(hasSetTextAction()).performTextInput("a")
+
+    message.assertIsDisplayed()
   }
 
   @Test

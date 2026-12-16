@@ -2,10 +2,14 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,7 +20,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -67,6 +73,45 @@ class EventFormContentTest {
     composeTestRule.onNodeWithText("500/500").assertIsDisplayed()
     description.value = "abc"
     composeTestRule.onNodeWithText("3/500").assertIsDisplayed()
+  }
+
+  /** The description counter turns to the error color exactly when the field is full. */
+  @Test
+  fun eventFormContentDescriptionCounterIsRedAtTheLimit() {
+    val description = mutableStateOf("a".repeat(499))
+    var normalColor = Color.Unspecified
+    var errorColor = Color.Unspecified
+    composeTestRule.setContent {
+      normalColor = MaterialTheme.colorScheme.onSurfaceVariant
+      errorColor = MaterialTheme.colorScheme.error
+      EventFormContent(
+          uiState =
+              EventPlanningUiState(
+                  eventKind = EventKind.GROUP_SESSION,
+                  description = description.value,
+              ),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+      )
+    }
+
+    assertEquals(normalColor, textColorOf("499/500"))
+    description.value = "a".repeat(500)
+    assertEquals(errorColor, textColorOf("500/500"))
+  }
+
+  /** Returns the color [text] is drawn with; unmerged, as the clickable form merges its texts. */
+  private fun textColorOf(text: String): Color {
+    val layouts = mutableListOf<TextLayoutResult>()
+    composeTestRule
+        .onNodeWithText(text, useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    return layouts.single().layoutInput.style.color
   }
 
   /** An over-limit description displays its full length in the shared form counter. */
