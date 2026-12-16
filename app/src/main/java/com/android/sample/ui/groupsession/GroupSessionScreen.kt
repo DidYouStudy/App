@@ -32,9 +32,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -120,7 +120,6 @@ import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.label
-import com.android.sample.ui.theme.onColor
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -322,7 +321,11 @@ fun GroupSessionScreen(
       },
   )
   uiState.participantsSheet?.let { sheet ->
-    GroupSessionParticipantsSheet(state = sheet, onDismiss = viewModel::dismissParticipants)
+    GroupSessionParticipantsSheet(
+        state = sheet,
+        onDismiss = viewModel::dismissParticipants,
+        onRetry = viewModel::retryParticipants,
+    )
   }
   if (showFilterSheet) {
     GroupSessionFilterModal(
@@ -592,7 +595,8 @@ internal fun GroupSessionContent(
       Box(modifier = modifier.fillMaxSize()) {
         Column(
             modifier =
-                Modifier.fillMaxSize().padding(horizontal = Spacing.large, vertical = Spacing.small)
+                Modifier.fillMaxSize()
+                    .padding(start = Spacing.large, top = Spacing.small, end = Spacing.large)
         ) {
           GroupSessionSearchBar(
               query = state.query,
@@ -626,11 +630,9 @@ internal fun GroupSessionContent(
             else ->
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(Spacing.medium),
-                    contentPadding = PaddingValues(bottom = Spacing.small),
+                    contentPadding = PaddingValues(bottom = Dimens.fabClearance),
                     modifier =
-                        Modifier.fillMaxSize()
-                            .padding(bottom = Dimens.groupSessionViewSwitcherClearance)
-                            .testTag(GroupSessionScreenTestTags.SESSION_LIST),
+                        Modifier.fillMaxSize().testTag(GroupSessionScreenTestTags.SESSION_LIST),
                 ) {
                   itemsIndexed(
                       items = state.sessions,
@@ -651,10 +653,10 @@ internal fun GroupSessionContent(
                 }
           }
         }
-        GroupSessionViewSwitcher(
+        FloatingViewSwitcherContainer(
             viewMode = viewMode,
             onViewModeChange = onViewModeChange,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.large),
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
       }
     }
@@ -699,10 +701,10 @@ internal fun GroupSessionContent(
           }
         }
         if (selectedRoom == null) {
-          GroupSessionViewSwitcher(
+          FloatingViewSwitcherContainer(
               viewMode = viewMode,
               onViewModeChange = onViewModeChange,
-              modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.large),
+              modifier = Modifier.align(Alignment.BottomCenter),
           )
         }
       }
@@ -876,6 +878,31 @@ internal fun GroupSessionOfflineIndicator(modifier: Modifier = Modifier) {
   }
 }
 
+/**
+ * Positions [GroupSessionViewSwitcher] inside a slot matching the height of a standard Material 3
+ * FAB ([Dimens.fabSize]) so its vertical center stays aligned with the screen's add FAB.
+ */
+@Composable
+private fun FloatingViewSwitcherContainer(
+    viewMode: GroupSessionViewMode,
+    onViewModeChange: (GroupSessionViewMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Box(
+      modifier =
+          modifier
+              .padding(bottom = Spacing.large)
+              .height(Dimens.fabSize)
+              .wrapContentHeight(unbounded = true),
+      contentAlignment = Alignment.Center,
+  ) {
+    GroupSessionViewSwitcher(
+        viewMode = viewMode,
+        onViewModeChange = onViewModeChange,
+    )
+  }
+}
+
 /** Floating segmented pill control toggling between list and map views of group sessions. */
 @Composable
 internal fun GroupSessionViewSwitcher(
@@ -975,8 +1002,6 @@ internal fun GroupSessionCard(
   val endLabel = sessionTimeLabel(session.details.endsAt)
   val dateLabel = sessionDateLabel(session.details.startsAt, now)
 
-  val subjectFallback = stringResource(R.string.group_session_subject_fallback)
-
   Card(
       modifier = modifier.fillMaxWidth(),
       shape = RoundedCornerShape(Dimens.cornerExtraLarge),
@@ -990,20 +1015,14 @@ internal fun GroupSessionCard(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.Top,
       ) {
-        Box(
-            modifier =
-                Modifier.size(Dimens.avatarSizeLarge)
-                    .clip(CircleShape)
-                    .background(session.details.type.color),
-            contentAlignment = Alignment.Center,
-        ) {
-          Text(
-              text = (session.details.subject ?: subjectFallback).take(1).uppercase(),
-              fontWeight = FontWeight.Bold,
-              style = MaterialTheme.typography.titleLarge,
-              color = session.details.type.onColor,
-          )
-        }
+        UserAvatar(
+            userId = session.createdBy,
+            username = item.hostName,
+            pictureUrl = item.hostPictureUrl,
+            modifier = Modifier.testTag(GroupSessionScreenTestTags.HOST_AVATAR),
+            isHost = true,
+            size = Dimens.avatarSizeLarge,
+        )
 
         Spacer(Modifier.width(Spacing.mediumLarge))
 
@@ -1016,37 +1035,21 @@ internal fun GroupSessionCard(
               style = MaterialTheme.typography.titleMedium,
           )
           Spacer(Modifier.height(Spacing.extraExtraSmall))
-          Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-          ) {
-            // Your own session has no host avatar.
-            if (!item.isCreator) {
-              UserAvatar(
-                  userId = session.createdBy,
-                  username = item.hostName,
-                  pictureUrl = item.hostPictureUrl,
-                  modifier = Modifier.testTag(GroupSessionScreenTestTags.HOST_AVATAR),
-                  isHost = true,
-                  size = Dimens.avatarSizeSmall,
-              )
-            }
-            Text(
-                text =
-                    if (item.isCreator) stringResource(R.string.group_session_host_self)
-                    else
-                        item.hostName?.let { stringResource(R.string.group_session_hosted_by, it) }
-                            ?: stringResource(R.string.group_session_host_unknown),
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    if (item.isCreator) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = if (item.isCreator) FontWeight.Bold else FontWeight.Normal,
-                // A long name is cut off; the participants sheet shows it in full.
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-          }
+          Text(
+              text =
+                  if (item.isCreator) stringResource(R.string.group_session_host_self)
+                  else
+                      item.hostName?.let { stringResource(R.string.group_session_hosted_by, it) }
+                          ?: stringResource(R.string.group_session_host_unknown),
+              style = MaterialTheme.typography.bodyMedium,
+              color =
+                  if (item.isCreator) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              fontWeight = if (item.isCreator) FontWeight.Bold else FontWeight.Normal,
+              // A long name is cut off; the participants sheet shows it in full.
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+          )
         }
 
         Spacer(Modifier.width(Spacing.small))
