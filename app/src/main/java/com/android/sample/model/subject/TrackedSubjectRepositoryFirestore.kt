@@ -85,6 +85,24 @@ class TrackedSubjectRepositoryFirestore(
     awaitLocalWrite(ownerId, docRef.set(encoded, SetOptions.merge()))
   }
 
+  override suspend fun deleteSubjects(
+      ownerId: String,
+      subjects: Collection<String>,
+  ): Result<Unit> = execute {
+    validateOwner(ownerId)
+    requireArgument(subjects.all { it.isNotBlank() })
+    if (subjects.isEmpty()) return@execute
+
+    val docRef = trackedSubjectsDoc(ownerId)
+    val decisions = TrackedSubjectFirestoreMapper.decode(readLocalFirst(docRef).data)
+    // Only stored subjects are removed, so deleting unknown ones never creates the document.
+    val stored = subjects.filter { decisions.isDecided(it) }
+    if (stored.isEmpty()) return@execute
+
+    val encoded = TrackedSubjectFirestoreMapper.encodeDeletion(stored)
+    awaitLocalWrite(ownerId, docRef.set(encoded, SetOptions.merge()))
+  }
+
   /**
    * Reads the tracked subjects document, preferring the local cache so the read also works offline.
    *

@@ -243,6 +243,11 @@ class EventPlanningViewModel(
               subject: String,
               priority: Int,
           ): Result<Unit> = Result.success(Unit)
+
+          override suspend fun deleteSubjects(
+              ownerId: String,
+              subjects: Collection<String>,
+          ): Result<Unit> = Result.success(Unit)
         },
     private val connectivityObserver: ConnectivityObserver? = null,
     private val notificationScheduler: SessionNotificationScheduler? = null,
