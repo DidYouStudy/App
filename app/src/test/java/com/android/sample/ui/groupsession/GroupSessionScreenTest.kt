@@ -13,6 +13,7 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -40,6 +41,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -1009,6 +1011,25 @@ class GroupSessionScreenTest {
     composeTestRule.setContent {
       CompositionLocalProvider(LocalInspectionMode provides true) {
         GroupSessionScreen(viewModel = viewModel, initialViewMode = GroupSessionViewMode.MAP)
+      }
+    }
+
+    assertViewSwitcherCenteredWithFab()
+  }
+
+  /**
+   * Verifies that the floating mode switcher stays vertically centered with the add FAB even when
+   * large font scaling expands the pill beyond the standard FAB height.
+   */
+  @Test
+  fun view_switcher_is_vertically_centered_with_add_fab_at_large_font_scale() {
+    val viewModel = createViewModel()
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        GroupSessionScreen(viewModel = viewModel)
       }
     }
 
