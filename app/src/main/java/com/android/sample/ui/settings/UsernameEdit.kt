@@ -1,10 +1,17 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import androidx.annotation.StringRes
 import com.android.sample.R
 import com.android.sample.model.profile.ProfileError
 import com.android.sample.model.profile.UsernamePolicy
+
+/**
+ * Most characters the username field holds. Higher than [UsernamePolicy.MAX_LENGTH], so a name that
+ * is too long stays visible with its error, while a huge paste is still cut.
+ */
+internal const val MAX_USERNAME_INPUT_LENGTH = 40
 
 /**
  * Reasons the "Edit username" dialog can refuse or fail to save a name.

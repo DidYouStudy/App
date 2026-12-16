@@ -168,17 +168,20 @@ class EditUsernameDialogTest {
         .assertIsNotEnabled()
   }
 
+  /** A name that is too long stays visible, with the reason under it and Save disabled. */
   @Test
-  fun field_limitsInputToMaxLength() {
+  fun tooLongInput_showsErrorAndDisablesSave() {
+    val tooLong = "a".repeat(UsernamePolicy.MAX_LENGTH + 5)
     openDialog()
-    type("a".repeat(UsernamePolicy.MAX_LENGTH + 5))
+    type(tooLong)
 
     composeTestRule
         .onNodeWithTag(SettingsScreenTestTags.EDIT_USERNAME_FIELD)
-        .assertTextContains("a".repeat(UsernamePolicy.MAX_LENGTH))
+        .assertTextContains(tooLong)
+    assertError(UsernameError.TOO_LONG)
     composeTestRule
-        .onNodeWithTag(SettingsScreenTestTags.EDIT_USERNAME_ERROR, useUnmergedTree = true)
-        .assertDoesNotExist()
+        .onNodeWithTag(SettingsScreenTestTags.EDIT_USERNAME_SAVE_BUTTON)
+        .assertIsNotEnabled()
   }
 
   @Test

@@ -179,14 +179,38 @@ class SettingsViewModelUsernameTest {
     assertFalse(vm.edit().canSave)
   }
 
+  /** One character too many is kept in the field, with an error that blocks Save. */
   @Test
-  fun input_isCappedAtMaxLength() = runTest {
+  fun tooLongInput_isKeptWithErrorAndDisablesSave() = runTest {
     val vm = viewModel()
-    vm.type("a".repeat(UsernamePolicy.MAX_LENGTH + 5))
+    val tooLong = "a".repeat(UsernamePolicy.MAX_LENGTH + 1)
+    vm.type(tooLong)
 
-    assertEquals(UsernamePolicy.MAX_LENGTH, vm.edit().input.length)
+    assertEquals(tooLong, vm.edit().input)
+    assertEquals(UsernameError.TOO_LONG, vm.edit().error)
+    assertFalse(vm.edit().canSave)
+  }
+
+  /** Deleting the extra character clears the error and allows saving again. */
+  @Test
+  fun tooLongInput_shortenedToTheLimit_canBeSaved() = runTest {
+    val vm = viewModel()
+    vm.type("a".repeat(UsernamePolicy.MAX_LENGTH + 1))
+    vm.type("a".repeat(UsernamePolicy.MAX_LENGTH))
+
     assertNull(vm.edit().error)
     assertTrue(vm.edit().canSave)
+  }
+
+  /** A very large paste is cut to the field's bound, and is still reported as too long. */
+  @Test
+  fun hugeInput_isBoundedAndStillTooLong() = runTest {
+    val vm = viewModel()
+    vm.type("a".repeat(5_000))
+
+    assertEquals(MAX_USERNAME_INPUT_LENGTH, vm.edit().input.length)
+    assertEquals(UsernameError.TOO_LONG, vm.edit().error)
+    assertFalse(vm.edit().canSave)
   }
 
   @Test

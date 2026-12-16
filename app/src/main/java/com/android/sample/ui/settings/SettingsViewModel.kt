@@ -374,9 +374,9 @@ class SettingsViewModel(
   }
 
   /**
-   * Updates the text typed in the dialog and re-validates it. Leading whitespace is dropped and the
-   * text is capped at [UsernamePolicy.MAX_LENGTH], so spaces never use up the limit. Ignored while
-   * a save is running.
+   * Updates the text typed in the dialog and re-validates it, ignoring leading whitespace. A name
+   * over [UsernamePolicy.MAX_LENGTH] is kept so the dialog can show [UsernameError.TOO_LONG]; text
+   * past [MAX_USERNAME_INPUT_LENGTH] is dropped to keep the field bounded. Ignored while saving.
    */
   fun onUsernameInputChange(input: String) {
     _uiState.update { state ->
@@ -385,7 +385,7 @@ class SettingsViewModel(
       else
           state.copy(
               usernameEdit =
-                  editState(input.trimStart().take(UsernamePolicy.MAX_LENGTH), state.username)
+                  editState(input.trimStart().take(MAX_USERNAME_INPUT_LENGTH), state.username)
           )
     }
   }
