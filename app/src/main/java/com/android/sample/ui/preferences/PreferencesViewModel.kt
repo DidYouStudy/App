@@ -118,32 +118,43 @@ class PreferencesViewModel(
    * entry stays while its subject is untracked, so tracking it again restores the chosen value.
    */
   private val priorityEdits = MutableStateFlow<Map<String, SubjectPriority>>(emptyMap())
+
+  /**
+   * Stored subjects the student deleted, as spelling by subject key; nothing is deleted until Save.
+   * A key stays here if the same name is added again, so the old entry and its priority are still
+   * deleted and the added subject starts fresh.
+   */
+  private val removals = MutableStateFlow<Map<String, String>>(emptyMap())
   private var decisionsJob: Job? = null
 
   /**
-   * Subjects shown on screen (stored decisions plus unsaved edits and priorities), sorted ignoring
-   * case.
+   * Subjects shown on screen (stored decisions without the deleted ones, plus unsaved edits and
+   * priorities), sorted ignoring case.
    */
   val subjects: StateFlow<List<TrackedSubjectItem>> =
-      combine(storedDecisions, edits, priorityEdits) { stored, edited, priorities ->
-            mergeSubjects(stored, edited, priorities).values
+      combine(storedDecisions, edits, priorityEdits, removals) { stored, edited, priorities, removed
+            ->
+            mergeSubjects(stored.without(removed.keys), edited, priorities).values
           }
           .map { items -> items.sortedWith(compareBy { it.spelling.lowercase(Locale.ROOT) }) }
           .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
   /**
-   * True when Save has something to write: an edit of the subject list, a priority picked for a
-   * tracked subject, or a tracked subject with no stored priority yet.
+   * True when Save has something to write: a deleted subject, an edit of the subject list, a
+   * priority picked for a tracked subject, or a tracked subject with no stored priority yet.
    *
    * The last case covers subjects tracked before priorities existed or by a schedule import. Their
    * card shows [DEFAULT_SUBJECT_PRIORITY], which only gets stored on Save, so Save stays enabled
    * until it has been. Untracked subjects never count, as their priority cannot be stored.
    */
   val hasSubjectChanges: StateFlow<Boolean> =
-      combine(storedDecisions, edits, priorityEdits) { stored, edited, priorities ->
-            edited.isNotEmpty() ||
-                mergeSubjects(stored, edited, priorities).any { (key, item) ->
-                  item.tracked && (key in priorities || stored.decisions[key]?.priority == null)
+      combine(storedDecisions, edits, priorityEdits, removals) { stored, edited, priorities, removed
+            ->
+            val kept = stored.without(removed.keys)
+            removed.isNotEmpty() ||
+                edited.isNotEmpty() ||
+                mergeSubjects(kept, edited, priorities).any { (key, item) ->
+                  item.tracked && (key in priorities || kept.decisions[key]?.priority == null)
                 }
           }
           .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -182,11 +193,12 @@ class PreferencesViewModel(
     }
   }
 
-  /** Forgets the subjects of the previous user, including their unsaved edits and priorities. */
+  /** Forgets the subjects of the previous user, including all their unsaved changes. */
   private fun resetSubjects() {
     storedDecisions.value = SubjectDecisions()
     edits.value = emptyMap()
     priorityEdits.value = emptyMap()
+    removals.value = emptyMap()
     _subjectsSaveFailed.value = false
   }
 
@@ -214,6 +226,22 @@ class PreferencesViewModel(
   }
 
   /**
+   * Removes [spelling] from the subject list, along with its unsaved edits and priority; unknown
+   * subjects are ignored. A stored subject is only deleted from storage on Save.
+   *
+   * @param spelling Spelling of the subject to delete, compared ignoring case and whitespace.
+   */
+  fun removeSubject(spelling: String) {
+    val key = SubjectKey.of(spelling)
+    val item = currentSubjects()[key] ?: return
+    // A subject that was only added in the draft has nothing stored to delete.
+    if (key in storedDecisions.value.decisions) removals.update { it + (key to item.spelling) }
+    edits.update { it - key }
+    priorityEdits.update { it - key }
+    _subjectsSaveFailed.value = false
+  }
+
+  /**
    * Sets the priority of the tracked subject [spelling] in the draft; unknown and untracked
    * subjects are ignored. Nothing is stored until Save, and picking the stored priority again drops
    * the edit.
@@ -224,19 +252,21 @@ class PreferencesViewModel(
   fun setSubjectPriority(spelling: String, priority: SubjectPriority) {
     val key = SubjectKey.of(spelling)
     if (currentSubjects()[key]?.tracked != true) return
-    val stored = storedDecisions.value.decisions[key]?.priority
+    val stored = keptDecisions().decisions[key]?.priority
     priorityEdits.update { if (priority == stored) it - key else it + (key to priority) }
     _subjectsSaveFailed.value = false
   }
 
-  /** Current subjects (stored decisions plus unsaved edits and priorities) by subject key. */
-  private fun currentSubjects() =
-      mergeSubjects(storedDecisions.value, edits.value, priorityEdits.value)
+  /** Stored decisions without the subjects the student deleted and has not saved yet. */
+  private fun keptDecisions() = storedDecisions.value.without(removals.value.keys)
+
+  /** Current subjects (kept decisions plus unsaved edits and priorities) by subject key. */
+  private fun currentSubjects() = mergeSubjects(keptDecisions(), edits.value, priorityEdits.value)
 
   /** Records [item] as an edit, or drops the edit when it matches what is stored. */
   private fun stageSubject(item: TrackedSubjectItem) {
     val key = SubjectKey.of(item.spelling)
-    val stored = storedDecisions.value.decisions[key]
+    val stored = keptDecisions().decisions[key]
     // The spelling never changes here (see addSubject), so only the flag tells an edit apart.
     val unchanged = stored != null && stored.tracked == item.tracked
     edits.update { if (unchanged) it - key else it + (key to item) }
@@ -249,7 +279,7 @@ class PreferencesViewModel(
    * priority yet and was not rated. Untracked subjects are left out, as they cannot be rated.
    */
   private fun pendingPriorities(): Map<String, SubjectPriority> {
-    val stored = storedDecisions.value.decisions
+    val stored = keptDecisions().decisions
     val picked = priorityEdits.value
     return currentSubjects()
         .mapNotNull { (key, item) ->
@@ -262,17 +292,27 @@ class PreferencesViewModel(
   }
 
   /**
-   * Writes the unsaved subject edits: first the tracked flags, then the priorities.
+   * Writes the unsaved subject changes: first the deletions, then the tracked flags, then the
+   * priorities.
    *
-   * The order matters because [TrackedSubjectRepository.savePriority] only accepts subjects that
-   * are already tracked. The first failure stops the save and keeps every edit, so Save can be
-   * tried again.
+   * The order matters: a deleted subject may have been added again, so it is deleted before it is
+   * written, and [TrackedSubjectRepository.savePriority] only accepts subjects that are already
+   * tracked. The first failure stops the save and keeps every change, so Save can be tried again.
    *
    * @return true when there was nothing to write or every write succeeded.
    */
   private suspend fun saveSubjectEdits(ownerId: String): Boolean {
+    val removed = removals.value.values
     val pending = edits.value
     val priorities = pendingPriorities()
+    if (removed.isNotEmpty()) {
+      val deleted = trackedSubjectRepository.deleteSubjects(ownerId, removed)
+      deleted.exceptionOrNull()?.let {
+        Log.w(TAG, "Failed to delete subjects", it)
+        _subjectsSaveFailed.value = true
+        return false
+      }
+    }
     if (pending.isNotEmpty()) {
       val decisions = pending.values.associate { it.spelling to it.tracked }
       val saved = trackedSubjectRepository.saveDecisions(ownerId, decisions)
@@ -338,8 +378,8 @@ class PreferencesViewModel(
   }
 
   /**
-   * Saves the unsaved subject edits and priorities and then [updated], and calls [onSuccess] once
-   * everything is persisted.
+   * Saves the unsaved subject deletions, edits and priorities and then [updated], and calls
+   * [onSuccess] once everything is persisted.
    *
    * The tracked flags are written before the priorities, and tracked subjects without a stored
    * priority get [DEFAULT_SUBJECT_PRIORITY]. If the subjects or their priorities cannot be saved
@@ -361,6 +401,7 @@ class PreferencesViewModel(
             .onSuccess {
               edits.value = emptyMap()
               priorityEdits.value = emptyMap()
+              removals.value = emptyMap()
               onboardingStore.setCompletedOnboarding(updated.userId, true)
               _uiState.value = PreferencesUiState.Success(updated)
               onSuccess()
@@ -389,6 +430,9 @@ class PreferencesViewModel(
         previous == null ||
             previous.breakFrequencyMinutes != updated.breakFrequencyMinutes ||
             previous.breakLengthMinutes != updated.breakLengthMinutes
+
+    /** These decisions without the subjects whose key is in [keys]. */
+    fun SubjectDecisions.without(keys: Set<String>) = SubjectDecisions(decisions - keys)
 
     /**
      * Stored decisions overlaid with unsaved [edits], by subject key. Each subject gets the

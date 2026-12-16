@@ -2,6 +2,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.sharedComponents
 
 import android.content.res.Configuration
@@ -241,6 +242,29 @@ fun OutlinedInputField(
   )
 }
 
+/**
+ * Trash can button that deletes one entry of a list. Shared by the task checklist and the tracked
+ * subjects list.
+ *
+ * @param onClick Called when the button is tapped.
+ * @param contentDescription Text read by screen readers, naming what is deleted.
+ * @param modifier Modifier applied to the button.
+ */
+@Composable
+fun DeleteItemButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+  IconButton(onClick = onClick, modifier = modifier) {
+    Icon(
+        imageVector = Icons.Outlined.Delete,
+        contentDescription = contentDescription,
+        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
+  }
+}
+
 /** Single task checklist entry displaying a checkbox, label, and delete action. */
 @Composable
 fun TaskRowItem(
@@ -258,14 +282,12 @@ fun TaskRowItem(
       modifier = Modifier.testTag(itemTag),
       checkboxTag = checkboxTag,
   ) {
-    IconButton(onClick = onDelete, modifier = Modifier.testTag(deleteTag)) {
-      Icon(
-          imageVector = Icons.Outlined.Delete,
-          contentDescription =
-              stringResource(R.string.event_planning_delete_task_content_description),
-          tint = MaterialTheme.colorScheme.onSecondaryContainer,
-      )
-    }
+    DeleteItemButton(
+        onClick = onDelete,
+        contentDescription =
+            stringResource(R.string.event_planning_delete_task_content_description),
+        modifier = Modifier.testTag(deleteTag),
+    )
   }
 }
 
