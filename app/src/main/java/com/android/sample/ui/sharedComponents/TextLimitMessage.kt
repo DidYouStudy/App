@@ -21,15 +21,23 @@ object TextLimitMessageTestTags {
 
 /**
  * Message for under a text field that stops accepting text at [limit] characters, so the user knows
- * why typing no longer works. Shows nothing while the text is shorter than [limit].
+ * why typing no longer works. Shows nothing while the text is shorter than [limit], unless the last
+ * edit was cut.
  *
  * @param length Current number of characters in the field.
  * @param limit Most characters the field accepts.
  * @param modifier Modifier applied to the message.
+ * @param wasCut Whether the last edit was cut. An emoji that does not fit is dropped whole, which
+ *   can leave the text one character below [limit].
  */
 @Composable
-fun TextLimitMessage(length: Int, limit: Int, modifier: Modifier = Modifier) {
-  if (length < limit) return
+fun TextLimitMessage(
+    length: Int,
+    limit: Int,
+    modifier: Modifier = Modifier,
+    wasCut: Boolean = false,
+) {
+  if (length < limit && !wasCut) return
   Text(
       text = pluralStringResource(R.plurals.text_limit_reached, limit, limit),
       style = MaterialTheme.typography.bodySmall,

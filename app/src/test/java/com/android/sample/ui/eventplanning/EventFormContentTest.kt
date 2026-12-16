@@ -22,7 +22,10 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -31,6 +34,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.FormContentTestTags
+import com.android.sample.ui.sharedComponents.TextLimitMessageTestTags
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -103,6 +107,50 @@ class EventFormContentTest {
     assertEquals(normalColor, textColorOf("499/500"))
     description.value = "a".repeat(500)
     assertEquals(errorColor, textColorOf("500/500"))
+  }
+
+  /** An emoji refused at 499 characters shows the message and a red counter until the next edit. */
+  @Test
+  fun eventFormContentDescriptionShowsLimitMessageWhenAnEmojiIsCut() {
+    val description = mutableStateOf("a".repeat(499))
+    var normalColor = Color.Unspecified
+    var errorColor = Color.Unspecified
+    composeTestRule.setContent {
+      normalColor = MaterialTheme.colorScheme.onSurfaceVariant
+      errorColor = MaterialTheme.colorScheme.error
+      EventFormContent(
+          uiState =
+              EventPlanningUiState(
+                  eventKind = EventKind.GROUP_SESSION,
+                  description = description.value,
+              ),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = { description.value = it },
+      )
+    }
+    val input = composeTestRule.onNodeWithTag(FormContentTestTags.DESCRIPTION_INPUT)
+    // Unmerged, as the clickable form merges its texts.
+    val message =
+        composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE, useUnmergedTree = true)
+    message.assertDoesNotExist()
+
+    input.performScrollTo().performTextInputSelection(TextRange(499))
+    input.performTextInput("😀")
+    message.performScrollTo().assertIsDisplayed()
+    assertEquals(errorColor, textColorOf("499/500"))
+
+    // Moving the cursor does not change the text, so the message stays.
+    input.performTextInputSelection(TextRange(0))
+    message.assertExists()
+
+    input.performTextReplacement("a".repeat(498))
+    message.assertDoesNotExist()
+    assertEquals(normalColor, textColorOf("498/500"))
   }
 
   /** Returns the color [text] is drawn with; unmerged, as the clickable form merges its texts. */

@@ -69,9 +69,15 @@ internal fun TrackedSubjectsSection(
   val focusManager = LocalFocusManager.current
   // Survives rotation, like the draft held by the ViewModel.
   var name by rememberSaveable { mutableStateOf("") }
+  var wasCut by rememberSaveable { mutableStateOf(false) }
   val limitReached = subjects.size >= MAX_SUBJECTS
   // Shared by the Add button and the keyboard's Done key; blank input is ignored.
-  val submit = { if (name.isNotBlank() && !limitReached && onAdd(name)) name = "" }
+  val submit = {
+    if (name.isNotBlank() && !limitReached && onAdd(name)) {
+      name = ""
+      wasCut = false
+    }
+  }
 
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
     SectionLabel(stringResource(R.string.preferences_subjects_label), Tags.SUBJECTS_LABEL)
@@ -89,7 +95,10 @@ internal fun TrackedSubjectsSection(
       OutlinedTextField(
           value = name,
           onValueChange = {
-            name = applyTextLimit(current = name, newValue = it, limit = MAX_SUBJECT_LENGTH)
+            val limited = applyTextLimit(current = name, newValue = it, limit = MAX_SUBJECT_LENGTH)
+            // After a cut, moving the cursor can report the same text again: keep the message.
+            if (it != name) wasCut = limited != it
+            name = limited
           },
           // A label (not a placeholder) so TalkBack still reads it once the student has typed.
           label = { Text(stringResource(R.string.preferences_subjects_input_hint)) },
@@ -107,7 +116,7 @@ internal fun TrackedSubjectsSection(
         Text(stringResource(R.string.preferences_subjects_add_button))
       }
     }
-    TextLimitMessage(length = name.length, limit = MAX_SUBJECT_LENGTH)
+    TextLimitMessage(length = name.length, limit = MAX_SUBJECT_LENGTH, wasCut = wasCut)
 
     if (limitReached) {
       Text(

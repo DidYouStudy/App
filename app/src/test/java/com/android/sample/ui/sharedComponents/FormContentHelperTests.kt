@@ -38,8 +38,11 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -400,6 +403,26 @@ class FormContentHelperTests {
     composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a".repeat(199))
     message.assertDoesNotExist()
     composeTestRule.onNodeWithTag("add_task_tag").performTextInput("a")
+    message.assertIsDisplayed()
+
+    addTaskSubmitButton().performClick()
+
+    message.assertDoesNotExist()
+  }
+
+  /** An emoji that does not fit shows the message one character early, until the task is added. */
+  @Test
+  fun addTaskInputFieldShowsLimitMessageWhenAnEmojiIsCut() {
+    setAddTaskInputFieldContent()
+    val input = composeTestRule.onNodeWithTag("add_task_tag")
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    input.performTextInput("a".repeat(199))
+    input.performTextInput("😀")
+    message.assertIsDisplayed()
+
+    // Moving the cursor does not change the text, so the message stays.
+    input.performTextInputSelection(TextRange(0))
     message.assertIsDisplayed()
 
     addTaskSubmitButton().performClick()
@@ -852,6 +875,34 @@ class FormContentHelperTests {
     composeTestRule.onNode(hasSetTextAction()).performTextInput("a")
 
     message.assertIsDisplayed()
+  }
+
+  /** Pasted emoji cut to 99 characters show the limit message until the text is changed. */
+  @Test
+  fun subjectPickerDialogContentShowsLimitMessageWhenAnEmojiIsCut() {
+    composeTestRule.setContent {
+      SubjectPickerDialogContent(
+          currentSelection = "",
+          allSubjects = emptyList(),
+          onDismiss = {},
+          onConfirm = {},
+      )
+    }
+    val input = composeTestRule.onNode(hasSetTextAction())
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    input.performTextInput("a" + "😀".repeat(80))
+    input.assertTextEquals("a" + "😀".repeat(49))
+    message.assertIsDisplayed()
+
+    // One more emoji is refused; moving the cursor does not change the text, so the message stays.
+    input.performTextInput("😀")
+    input.performTextInputSelection(TextRange(0))
+    message.assertIsDisplayed()
+
+    input.performTextReplacement("a")
+
+    message.assertDoesNotExist()
   }
 
   @Test

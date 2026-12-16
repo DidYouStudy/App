@@ -23,6 +23,8 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
@@ -210,6 +212,26 @@ class PreferencesScreenSubjectsTest {
         .onNodeWithTag(Tags.subjectCard("a".repeat(MAX_SUBJECT_LENGTH)))
         .performScrollTo()
         .assertIsOn()
+  }
+
+  /** An emoji that does not fit shows the message one character early, until the name is added. */
+  @Test
+  fun subjectName_whenAnEmojiIsCut_showsAMessageUntilAdded() {
+    launch()
+    val input = composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT)
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    input.performScrollTo().performTextInput("a".repeat(MAX_SUBJECT_LENGTH - 1))
+    input.performTextInput("😀")
+    message.performScrollTo().assertIsDisplayed()
+
+    // Moving the cursor does not change the text, so the message stays.
+    input.performTextInputSelection(TextRange(0))
+    message.assertExists()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).activate()
+
+    message.assertDoesNotExist()
   }
 
   @Test

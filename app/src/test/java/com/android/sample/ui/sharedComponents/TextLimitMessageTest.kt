@@ -43,6 +43,14 @@ class TextLimitMessageTest {
     message().assertDoesNotExist()
   }
 
+  /** The message also shows below the limit when the last edit was cut. */
+  @Test
+  fun message_showsBelowTheLimitWhenTheEditWasCut() {
+    composeTestRule.setContent { TextLimitMessage(length = 99, limit = 100, wasCut = true) }
+
+    message().assertIsDisplayed()
+  }
+
   /** The message names the limit, also for stored text that is already over it. */
   @Test
   fun message_namesTheLimitForOverLimitText() {
