@@ -117,6 +117,8 @@ class InMemoryTrackedSubjectRepository : TrackedSubjectRepository {
     if (ownerId.isBlank() || '/' in ownerId || subjects.any { it.isBlank() }) {
       return Result.failure(TrackedSubjectException(TrackedSubjectError.INVALID_ARGUMENT))
     }
+    if (subjects.isEmpty()) return Result.success(Unit)
+
     val keys = subjects.map { SubjectKey.of(it) }.toSet()
     data.update { byOwner ->
       val current = byOwner[ownerId]?.decisions ?: return@update byOwner
