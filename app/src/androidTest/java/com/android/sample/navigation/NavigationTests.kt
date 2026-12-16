@@ -588,8 +588,7 @@ class NavigationTests {
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
 
-    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-    composeTestRule.waitForIdle()
+    pressBackToDismissDialog(ConfirmDeleteEventDialogTestTags.DIALOG)
 
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
@@ -646,6 +645,22 @@ class NavigationTests {
   /** Taps "Delete" in the delete confirmation dialog. */
   private fun confirmDelete() {
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CONFIRM_BUTTON).performClick()
+  }
+
+  /**
+   * Sends a hardware Back key event to dismiss the open dialog and waits for it to leave the
+   * semantics tree. Waiting for the host activity to lose window focus first ensures WindowManager
+   * has transferred input focus to the dialog window before dispatching `KEYCODE_BACK`, avoiding
+   * dropped back events on slow CI emulators.
+   */
+  private fun pressBackToDismissDialog(dialogTag: String) {
+    composeTestRule.waitUntil(timeoutMillis = 5_000) { !composeTestRule.activity.hasWindowFocus() }
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    instrumentation.waitForIdleSync()
+    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithTag(dialogTag).fetchSemanticsNodes().isEmpty()
+    }
   }
 
   /** Taps "Cancel" in the delete confirmation dialog. */
