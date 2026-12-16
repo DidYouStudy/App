@@ -87,12 +87,7 @@ class SettingsViewModelTest {
   @Test
   fun currentUserEmitsNull_resetsUiStateToDefault() = runTest {
     val userAccount =
-        UserAccount(
-            uid = "user123",
-            email = "test@example.com",
-            displayName = "Google Name",
-            photoUrl = "http://google.photo",
-        )
+        UserAccount(uid = "user123", email = "test@example.com", displayName = "Google Name")
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(null))
 
     currentUserFlow.value = userAccount
@@ -121,12 +116,7 @@ class SettingsViewModelTest {
   @Test
   fun init_loadsUserProfile_fromFirestore_whenCustomValuesExist() = runTest {
     val userAccount =
-        UserAccount(
-            uid = "user123",
-            email = "test@example.com",
-            displayName = "Google Name",
-            photoUrl = "http://google.photo",
-        )
+        UserAccount(uid = "user123", email = "test@example.com", displayName = "Google Name")
     val customProfile =
         UserProfile(
             uid = "user123",
@@ -151,14 +141,9 @@ class SettingsViewModelTest {
   }
 
   @Test
-  fun init_fallsBackToGoogleNameButNotPhoto_whenFirestoreValuesAreBlank() = runTest {
+  fun init_fallsBackToGoogleNameAndNoPicture_whenFirestoreValuesAreBlank() = runTest {
     val userAccount =
-        UserAccount(
-            uid = "user123",
-            email = "test@example.com",
-            displayName = "Google Name",
-            photoUrl = "http://google.photo",
-        )
+        UserAccount(uid = "user123", email = "test@example.com", displayName = "Google Name")
     val emptyProfile = UserProfile(uid = "user123", username = "", profilePictureUrl = " ")
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(emptyProfile))
 
@@ -180,12 +165,7 @@ class SettingsViewModelTest {
   @Test
   fun init_fallsBackToEmailHandle_whenDisplayNameAndCustomUsernameAreNullOrBlank() = runTest {
     val userAccount =
-        UserAccount(
-            uid = "user123",
-            email = "john.doe@example.com",
-            displayName = null,
-            photoUrl = null,
-        )
+        UserAccount(uid = "user123", email = "john.doe@example.com", displayName = null)
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(null))
 
     currentUserFlow.value = userAccount
@@ -205,8 +185,7 @@ class SettingsViewModelTest {
 
   @Test
   fun init_leavesUsernameNull_whenNoNameOrEmailAvailable() = runTest {
-    val userAccount =
-        UserAccount(uid = "user123", email = null, displayName = null, photoUrl = null)
+    val userAccount = UserAccount(uid = "user123", email = null, displayName = null)
     `when`(profileRepository.getProfile("user123")).thenReturn(Result.success(null))
 
     currentUserFlow.value = userAccount
@@ -296,12 +275,7 @@ class SettingsViewModelTest {
   @Test
   fun init_handlesProfileRepositoryFailure_fallsBackToGoogleAuth() = runTest {
     val userAccount =
-        UserAccount(
-            uid = "user123",
-            email = "test@example.com",
-            displayName = "Google Name",
-            photoUrl = null,
-        )
+        UserAccount(uid = "user123", email = "test@example.com", displayName = "Google Name")
     `when`(profileRepository.getProfile("user123"))
         .thenReturn(Result.failure(RuntimeException("Firestore error")))
 
@@ -419,8 +393,7 @@ class SettingsViewModelTest {
         currentUrl = OLD_PICTURE_URL,
         saved = Result.failure(ProfileException(ProfileError.FIRESTORE_FAILURE)),
     )
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     val viewModel = createViewModel()
 
     viewModel.onPictureSelected(PICKED_URI)
@@ -440,8 +413,7 @@ class SettingsViewModelTest {
                 UserProfile(uid = USER_ID, username = "Name", profilePictureUrl = OLD_PICTURE_URL)
             )
         )
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     stubPictureSteps(currentUrl = OLD_PICTURE_URL)
     val viewModel = createViewModel()
 
@@ -455,8 +427,7 @@ class SettingsViewModelTest {
   @Test
   fun onPictureSelected_outdatedScreen_passesTheUrlReadFromTheProfile() = runTest {
     stubPictureSteps(currentUrl = OLD_PICTURE_URL)
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     val viewModel = createViewModel()
     assertEquals(OLD_PICTURE_URL, viewModel.uiState.value.profilePictureUrl)
     stubPictureSteps(currentUrl = SECOND_PICTURE_URL)
@@ -543,8 +514,7 @@ class SettingsViewModelTest {
     val compression = CompletableDeferred<Result<ByteArray>>()
     val viewModel = startPendingPictureChange(compression)
 
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = "Renamed", photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = "Renamed")
 
     assertTrue(viewModel.uiState.value.isUploadingPicture)
     compression.complete(Result.success(JPEG_BYTES))
@@ -778,8 +748,7 @@ class SettingsViewModelTest {
                 UserProfile(uid = USER_ID, username = "Name", profilePictureUrl = OLD_PICTURE_URL)
             )
         )
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     `when`(profilePictureRepository.deleteProfilePictures(USER_ID)).thenReturn(deleted)
     `when`(profileRepository.updateProfilePictureUrl(USER_ID, null)).thenReturn(cleared)
     return createViewModel(observer)
@@ -813,8 +782,7 @@ class SettingsViewModelTest {
                 UserProfile(uid = USER_ID, username = "Name", profilePictureUrl = OLD_PICTURE_URL)
             )
         )
-    currentUserFlow.value =
-        UserAccount(uid = USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = USER_ID, email = null, displayName = null)
     stubPictureSteps(currentUrl = OLD_PICTURE_URL)
     whenever(imageCompressor.compress(PICKED_URI)).doSuspendableAnswer { compression.await() }
     val viewModel = createViewModel(connectivityObserver)
@@ -836,8 +804,7 @@ class SettingsViewModelTest {
                 )
             )
         )
-    currentUserFlow.value =
-        UserAccount(uid = OTHER_USER_ID, email = null, displayName = null, photoUrl = null)
+    currentUserFlow.value = UserAccount(uid = OTHER_USER_ID, email = null, displayName = null)
   }
 
   /**

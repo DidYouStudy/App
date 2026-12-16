@@ -1,6 +1,7 @@
 // Co-authored-by: OpenAI Codex
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 // Co-authored-by: OpenAI Codex <noreply@openai.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.android.sample.ui.groupsession
 
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,15 +53,25 @@ object GroupSessionParticipantsTestTags {
   const val AVATAR = "groupSessionParticipantAvatar"
   const val SEARCH = "groupSessionParticipantsSearch"
   const val DRAG_HANDLE = "groupSessionParticipantsDragHandle"
+  const val RETRY = "groupSessionParticipantsRetry"
 }
 
-/** Presents the live roster above either group sessions view. */
+/**
+ * Presents the live roster above either group sessions view.
+ *
+ * @param state the roster to show.
+ * @param onDismiss closes the sheet.
+ * @param modifier applied to the sheet.
+ * @param onRetry reads again the usernames that failed to load, from the Retry button shown next to
+ *   the error message.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupSessionParticipantsSheet(
     state: GroupSessionParticipantsSheetState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
 ) {
   var query by rememberSaveable { mutableStateOf("") }
   val search = query.trim()
@@ -122,10 +134,7 @@ internal fun GroupSessionParticipantsSheet(
         Text(stringResource(R.string.group_session_participants_loading))
       }
       if (state.hasError) {
-        Text(
-            text = stringResource(R.string.group_session_participants_error),
-            color = MaterialTheme.colorScheme.error,
-        )
+        ParticipantsErrorLine(onRetry = onRetry)
       }
       if (search.isNotEmpty() && matchingParticipants.isEmpty() && !state.isLoading) {
         Text(stringResource(R.string.group_session_participants_no_matches))
@@ -144,6 +153,27 @@ internal fun GroupSessionParticipantsSheet(
           )
         }
       }
+    }
+  }
+}
+
+/** Says that some usernames could not be loaded, with a button to read them again. */
+@Composable
+private fun ParticipantsErrorLine(onRetry: () -> Unit) {
+  Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+        text = stringResource(R.string.group_session_participants_error),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.weight(1f),
+    )
+    TextButton(
+        onClick = onRetry,
+        modifier = Modifier.testTag(GroupSessionParticipantsTestTags.RETRY),
+    ) {
+      Text(stringResource(R.string.group_session_participants_retry))
     }
   }
 }

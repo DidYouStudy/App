@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.groupsession
 
 import android.content.Context
@@ -472,7 +473,7 @@ class GroupSessionScreenOfflineTest {
   /** Builds a ViewModel for a signed-in student whose repository already holds the sessions. */
   private fun createViewModel(connectivity: FakeConnectivityObserver): GroupSessionsViewModel {
     val authRepository = TestAuthRepository()
-    authRepository.currentUser.value = UserAccount(STUDENT, null, "Student", null)
+    authRepository.currentUser.value = UserAccount(STUDENT, null, "Student")
     val repository = InMemoryGroupSessionsRepository()
     runBlocking { cachedSessions().forEach { repository.saveSession(it.createdBy, it) } }
     return GroupSessionsViewModel(

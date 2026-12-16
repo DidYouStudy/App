@@ -55,8 +55,7 @@ import org.mockito.kotlin.whenever
 class SessionCommentViewModelTest {
 
   private val testDispatcher = UnconfinedTestDispatcher()
-  private val currentUser =
-      MutableStateFlow<UserAccount?>(UserAccount(SAMPLE_OWNER_ID, null, null, null))
+  private val currentUser = MutableStateFlow<UserAccount?>(UserAccount(SAMPLE_OWNER_ID, null, null))
   private lateinit var authRepository: AuthRepository
   private lateinit var eventsRepository: EventsRepository
   private lateinit var studyLogRepository: InMemoryStudyLogRepository
