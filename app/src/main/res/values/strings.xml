@@ -10,6 +10,11 @@
     <string name="profile_picture_content_type" translatable="false">image/jpeg</string>
     <string name="button_go_back">Back</string>
     <string name="offline_banner_text">You\'re offline</string>
+    <!-- Shown under a text field that is full; %1$d: most characters the field accepts -->
+    <plurals name="text_limit_reached">
+        <item quantity="one">Maximum of %1$d character reached.</item>
+        <item quantity="other">Maximum of %1$d characters reached.</item>
+    </plurals>
     <string name="not_implemented">(Not implemented)</string>
     <string name="toast_not_implemented">Not implemented yet</string>
     <string name="nav_tab_dashboard">Dashboard</string>

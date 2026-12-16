@@ -35,6 +35,7 @@ import com.android.sample.model.subject.TrackedSubjectException
 import com.android.sample.model.subject.TrackedSubjectRepository
 import com.android.sample.ui.auth.TestAuthRepository
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.TextLimitMessageTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -187,6 +188,28 @@ class PreferencesScreenSubjectsTest {
     input.performTextInput("Algebra")
 
     composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).assertIsEnabled()
+  }
+
+  /** A name that fills the field shows the limit message, which goes away once it is added. */
+  @Test
+  fun subjectName_atTheLengthLimit_showsAMessageUntilAdded() {
+    launch()
+    val input = composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT)
+    val message = composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE)
+
+    input.performScrollTo().performTextInput("a".repeat(MAX_SUBJECT_LENGTH - 1))
+    message.assertDoesNotExist()
+    input.performTextInput("aa")
+    message.performScrollTo().assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_ADD_BUTTON).activate()
+
+    message.assertDoesNotExist()
+    // The extra character was dropped, so the added subject has exactly the longest allowed name.
+    composeTestRule
+        .onNodeWithTag(Tags.subjectCard("a".repeat(MAX_SUBJECT_LENGTH)))
+        .performScrollTo()
+        .assertIsOn()
   }
 
   @Test

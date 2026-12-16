@@ -38,6 +38,7 @@ import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.DeleteItemButton
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
+import com.android.sample.ui.sharedComponents.TextLimitMessage
 import com.android.sample.ui.theme.Spacing
 
 /**
@@ -106,6 +107,7 @@ internal fun TrackedSubjectsSection(
         Text(stringResource(R.string.preferences_subjects_add_button))
       }
     }
+    TextLimitMessage(length = name.length, limit = MAX_SUBJECT_LENGTH)
 
     if (limitReached) {
       Text(
