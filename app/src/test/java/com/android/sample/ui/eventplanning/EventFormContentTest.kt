@@ -108,9 +108,11 @@ class EventFormContentTest {
   /** Returns the color [text] is drawn with; unmerged, as the clickable form merges its texts. */
   private fun textColorOf(text: String): Color {
     val layouts = mutableListOf<TextLayoutResult>()
-    composeTestRule
-        .onNodeWithText(text, useUnmergedTree = true)
-        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    composeTestRule.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
+        SemanticsActions.GetTextLayoutResult
+    ) {
+      it(layouts)
+    }
     return layouts.single().layoutInput.style.color
   }
 
