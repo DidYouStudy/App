@@ -735,6 +735,11 @@ class GroupSessionsViewModel(
     participantsController.open(sessionId)
   }
 
+  /** Reads again the roster members whose username failed to load. */
+  fun retryParticipants() {
+    participantsController.retryUnavailable()
+  }
+
   /** Closes the roster and discards its missing or failed profile results. */
   fun dismissParticipants() {
     participantsController.dismiss()

@@ -330,7 +330,11 @@ fun GroupSessionScreen(
       },
   )
   uiState.participantsSheet?.let { sheet ->
-    GroupSessionParticipantsSheet(state = sheet, onDismiss = viewModel::dismissParticipants)
+    GroupSessionParticipantsSheet(
+        state = sheet,
+        onDismiss = viewModel::dismissParticipants,
+        onRetry = viewModel::retryParticipants,
+    )
   }
   if (showFilterSheet) {
     GroupSessionFilterModal(
