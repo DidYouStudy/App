@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -132,8 +133,7 @@ class PreferencesScreenLocationsTest {
   fun draftFavorites_surviveRotation() {
     val restoration = StateRestorationTester(composeRule)
     val repository = FakePreferencesRepository(UserPreferences(userId = userId))
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     viewModel =
         PreferencesViewModel(
             repository,
@@ -170,8 +170,7 @@ class PreferencesScreenLocationsTest {
   fun openDialog_survivesRotation() {
     val restoration = StateRestorationTester(composeRule)
     val repository = FakePreferencesRepository(UserPreferences(userId = userId))
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     viewModel =
         PreferencesViewModel(
             repository,
@@ -202,8 +201,7 @@ class PreferencesScreenLocationsTest {
       edit: Boolean = false,
   ) {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     viewModel =
         PreferencesViewModel(
             repository,

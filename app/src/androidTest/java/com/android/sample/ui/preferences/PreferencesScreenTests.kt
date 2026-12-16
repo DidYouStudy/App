@@ -52,8 +52,7 @@ private class FakePreferencesRepository(
 }
 
 private class FakeAuthRepository(private val userId: String) : AuthRepository {
-  override val currentUser: Flow<UserAccount?> =
-      MutableStateFlow(UserAccount(userId, null, null, null))
+  override val currentUser: Flow<UserAccount?> = MutableStateFlow(UserAccount(userId, null, null))
   override val isAuthenticated: Boolean
     get() = true
 

@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.dashboard
 
 import androidx.lifecycle.ViewModelProvider
@@ -332,7 +333,7 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(listOf("alice"), preferencesRepository.userIds)
     viewModel.retry()
     assertEquals(listOf("alice", "alice"), preferencesRepository.userIds)
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(listOf("alice", "alice", "bob"), preferencesRepository.userIds)
   }
 
@@ -474,7 +475,7 @@ class DashboardViewModelCurrentSessionsTest {
         )
     val viewModel = createViewModel(switchSchedule)
     assertEquals(1, viewModel.uiState.value.currentSessions.size)
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     ticks.emit(Unit)
     assertTrue(viewModel.uiState.value.currentSessions.isEmpty())
   }
@@ -492,7 +493,7 @@ class DashboardViewModelCurrentSessionsTest {
     assertEquals(RingMode.STUDYING, viewModel.uiState.value.currentSessions[0].ring.mode)
     val pendingPreferences = CompletableDeferred<Result<UserPreferences?>>()
     preferencesRepository.pendingResult = pendingPreferences
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions[0].ring.mode)
   }
 
@@ -505,7 +506,7 @@ class DashboardViewModelCurrentSessionsTest {
     preferencesRepository.pendingResults["alice"] = alicePreferences
     eventsRepository.saveEvent(personal("bob-session", start, end, ownerId = "bob"))
     val viewModel = createViewModel()
-    authRepository.currentUser.value = UserAccount("bob", null, null, null)
+    authRepository.currentUser.value = UserAccount("bob", null, null)
     assertEquals(RingMode.BREAK, viewModel.uiState.value.currentSessions[0].ring.mode)
     alicePreferences.complete(
         Result.success(UserPreferences("alice", breakFrequencyMinutes = 30, breakLengthMinutes = 5))
@@ -1873,7 +1874,7 @@ class DashboardViewModelCurrentSessionsTest {
       )
 
   private fun signIn() {
-    authRepository.currentUser.value = UserAccount("alice", null, null, null)
+    authRepository.currentUser.value = UserAccount("alice", null, null)
   }
 
   private fun personal(

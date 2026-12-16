@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import android.app.Activity
@@ -51,7 +52,7 @@ class ScheduleImportLauncherTest {
 
   private fun viewModel(): ScheduleImportViewModel {
     val auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount("user-1", null, null, null)
+    auth.currentUser.value = UserAccount("user-1", null, null)
     return ScheduleImportViewModel(
         ScheduleImporter(InMemoryEventsRepository()),
         auth,

@@ -155,7 +155,7 @@ class EventDetailsCommentScreenTest {
     val event = samplePersonalEvent()
     val authRepository: AuthRepository = mock()
     whenever(authRepository.currentUser)
-        .thenReturn(MutableStateFlow<UserAccount?>(UserAccount(SAMPLE_OWNER_ID, null, null, null)))
+        .thenReturn(MutableStateFlow<UserAccount?>(UserAccount(SAMPLE_OWNER_ID, null, null)))
     val eventsRepository: EventsRepository = mock()
     runBlocking {
       whenever(eventsRepository.getEvent(SAMPLE_OWNER_ID, SAMPLE_EVENT_ID))

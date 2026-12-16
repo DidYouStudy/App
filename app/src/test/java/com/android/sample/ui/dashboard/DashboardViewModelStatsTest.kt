@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.dashboard
 
 import com.android.sample.model.auth.UserAccount
@@ -57,7 +58,7 @@ class DashboardViewModelStatsTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(UnconfinedTestDispatcher())
-    auth.currentUser.value = UserAccount(OWNER, "alice@epfl.ch", "Alice", null)
+    auth.currentUser.value = UserAccount(OWNER, "alice@epfl.ch", "Alice")
   }
 
   @After

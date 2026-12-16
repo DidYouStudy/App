@@ -76,8 +76,7 @@ class SessionCommentFlowTest {
   /** Signs in, seeds one event of last week, and opens its Details from the Calendar. */
   @Before
   fun openPastEventDetails() {
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     val preferences = mock<PreferencesRepository>()
     val events = InMemoryEventsRepository()
     runBlocking {

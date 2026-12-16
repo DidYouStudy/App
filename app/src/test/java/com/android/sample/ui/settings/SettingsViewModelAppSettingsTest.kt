@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.settings
 
 import com.android.sample.model.auth.AuthRepository
@@ -164,7 +165,7 @@ class SettingsViewModelAppSettingsTest {
   @Test
   fun signedInUserEmailIsExposed() = runTest {
     whenever(profileRepository.getProfile(USER_ID)).thenReturn(Result.success(null))
-    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice")
 
     val viewModel = createViewModel()
 
@@ -174,7 +175,7 @@ class SettingsViewModelAppSettingsTest {
   @Test
   fun signedInUserWithoutEmailHasNoEmail() = runTest {
     whenever(profileRepository.getProfile(USER_ID)).thenReturn(Result.success(null))
-    currentUser.value = UserAccount(USER_ID, null, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, null, "Alice")
 
     val viewModel = createViewModel()
 
@@ -185,10 +186,10 @@ class SettingsViewModelAppSettingsTest {
   fun emailFollowsTheAccountAndDisappearsAtSignOut() = runTest {
     whenever(profileRepository.getProfile(USER_ID)).thenReturn(Result.success(null))
     whenever(profileRepository.getProfile(OTHER_USER_ID)).thenReturn(Result.success(null))
-    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice")
     val viewModel = createViewModel()
 
-    currentUser.value = UserAccount(OTHER_USER_ID, OTHER_EMAIL, "Bob", null)
+    currentUser.value = UserAccount(OTHER_USER_ID, OTHER_EMAIL, "Bob")
     assertEquals(OTHER_EMAIL, viewModel.uiState.value.email)
 
     currentUser.value = null
@@ -203,10 +204,10 @@ class SettingsViewModelAppSettingsTest {
     whenever(profileRepository.getProfile(OTHER_USER_ID)).doSuspendableAnswer {
       pendingProfile.await()
     }
-    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice")
     val viewModel = createViewModel()
 
-    currentUser.value = UserAccount(OTHER_USER_ID, OTHER_EMAIL, "Bob", null)
+    currentUser.value = UserAccount(OTHER_USER_ID, OTHER_EMAIL, "Bob")
 
     assertEquals(OTHER_EMAIL, viewModel.uiState.value.email)
 
@@ -219,7 +220,7 @@ class SettingsViewModelAppSettingsTest {
     whenever(profileRepository.getProfile(USER_ID)).doSuspendableAnswer {
       throw IllegalStateException("Profile lookup failed")
     }
-    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice")
 
     val viewModel = createViewModel()
 
@@ -230,7 +231,7 @@ class SettingsViewModelAppSettingsTest {
   @Test
   fun signOutKeepsTheAppSettings() = runTest {
     whenever(profileRepository.getProfile(USER_ID)).thenReturn(Result.success(null))
-    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice", null)
+    currentUser.value = UserAccount(USER_ID, EMAIL, "Alice")
     val viewModel = createViewModel()
     viewModel.onThemeModeChange(ThemeMode.DARK)
     viewModel.onReminderLeadMinutesChange(15)

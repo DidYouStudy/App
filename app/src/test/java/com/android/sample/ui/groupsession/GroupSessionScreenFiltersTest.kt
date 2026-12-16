@@ -670,7 +670,7 @@ class GroupSessionScreenFiltersTest {
 
   private class FakeAuthRepository : AuthRepository {
     override val currentUser =
-        MutableStateFlow<UserAccount?>(UserAccount("filter-user", null, "Filter User", null))
+        MutableStateFlow<UserAccount?>(UserAccount("filter-user", null, "Filter User"))
     override val isAuthenticated: Boolean
       get() = true
 
@@ -678,7 +678,7 @@ class GroupSessionScreenFiltersTest {
       get() = "filter-user"
 
     override suspend fun signInWithGoogle(idToken: String) =
-        UserAccount("filter-user", null, "Filter User", null)
+        UserAccount("filter-user", null, "Filter User")
 
     override suspend fun signOut() = Unit
   }

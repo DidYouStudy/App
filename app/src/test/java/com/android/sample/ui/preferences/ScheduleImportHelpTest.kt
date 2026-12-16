@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import android.content.Context
@@ -348,8 +349,7 @@ class ScheduleImportHelpTest {
   }
 
   private fun createViewModel(repository: PreferencesRepository): PreferencesViewModel {
-    val auth =
-        TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null, null) }
+    val auth = TestAuthRepository().apply { currentUser.value = UserAccount(userId, null, null) }
     return PreferencesViewModel(repository, auth, InMemoryTrackedSubjectRepository())
   }
 

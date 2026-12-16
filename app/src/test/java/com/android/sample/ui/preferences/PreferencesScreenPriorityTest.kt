@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.preferences
 
 import android.content.Context
@@ -101,7 +102,7 @@ class PreferencesScreenPriorityTest {
       `when`(preferences.savePreferences(any())).thenReturn(Result.success(Unit))
     }
     val auth = TestAuthRepository()
-    auth.currentUser.value = UserAccount(userId, null, null, null)
+    auth.currentUser.value = UserAccount(userId, null, null)
     val viewModel = PreferencesViewModel(preferences, auth, subjects)
     composeTestRule.setContent {
       PreferencesScreen(

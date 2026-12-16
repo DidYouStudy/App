@@ -1,5 +1,6 @@
 // Co-authored-by: Gemini 3.6 Flash
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.dashboard
 
 /** Test tags for the dashboard content, shared by the UI and its tests. */
@@ -41,6 +42,9 @@ object DashboardContentTestTags {
   const val END_EVENT_DIALOG = "dashboard_endEventDialog"
   const val END_EVENT_DIALOG_CONFIRM = "dashboard_endEventDialogConfirm"
   const val END_EVENT_DIALOG_CANCEL = "dashboard_endEventDialogCancel"
+  const val START_NOW_DIALOG = "dashboard_startNowDialog"
+  const val START_NOW_DIALOG_CONFIRM = "dashboard_startNowDialogConfirm"
+  const val START_NOW_DIALOG_CANCEL = "dashboard_startNowDialogCancel"
   const val UNTRACKED_HELPER_TEXT = "dashboard_untrackedHelperText"
   const val TASKS_CONTAINER = "dashboard_tasksContainer"
 
@@ -52,8 +56,23 @@ object DashboardContentTestTags {
    */
   fun sessionItem(index: Int) = "dashboard_sessionItem_$index"
 
-  /** Tag for the time range text within the session row at [index]. */
+  /** Tag for the time column within the session row at [index]. */
   fun sessionTime(index: Int) = "dashboard_sessionTime_$index"
+
+  /** Tag for the start time text within the session row at [index]. */
+  fun sessionStartTime(index: Int) = "dashboard_sessionStartTime_$index"
+
+  /** Tag for the end time text within the session row at [index]. */
+  fun sessionEndTime(index: Int) = "dashboard_sessionEndTime_$index"
+
+  /** Tag for the vertical timeline rail and dot within the session row at [index]. */
+  fun sessionTimelineRail(index: Int) = "dashboard_sessionTimelineRail_$index"
+
+  /** Tag for the optional group session participants pill within the session row at [index]. */
+  fun sessionParticipantsPill(index: Int) = "dashboard_sessionParticipantsPill_$index"
+
+  /** Tag for the optional "Start now" button within the session row at [index]. */
+  fun sessionStartNowButton(index: Int) = "dashboard_sessionStartNowButton_$index"
 
   /** Tag for the optional location text within the session row at [index]. */
   fun sessionLocation(index: Int) = "dashboard_sessionLocation_$index"

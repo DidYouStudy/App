@@ -75,7 +75,7 @@ class EventDetailsViewModelTest {
   private val zone = ZoneId.of("Europe/Berlin")
   private val now = Instant.parse("2026-11-02T10:00:00Z")
   private val clock = Clock.fixed(now, zone)
-  private val user = UserAccount("user123", "user@example.com", "Test User", null)
+  private val user = UserAccount("user123", "user@example.com", "Test User")
 
   private val sampleDetails =
       EventDetails(
