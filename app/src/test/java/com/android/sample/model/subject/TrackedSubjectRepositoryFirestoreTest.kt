@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import com.android.sample.model.event.SubjectCatalogFirestoreMapper
@@ -11,6 +12,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.EventListener
 import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
@@ -564,6 +566,99 @@ class TrackedSubjectRepositoryFirestoreTest {
     val result = repository.savePriority("user-1", "Analysis I", 3)
 
     assertEquals(TrackedSubjectError.PERMISSION_DENIED, error(result))
+  }
+
+  private fun expectedDeletionPayload(vararg subjects: String) =
+      mapOf(
+          "subjects" to
+              subjects.associate { SubjectCatalogFirestoreMapper.key(it) to FieldValue.delete() }
+      )
+
+  /** Only the stored subjects among the requested ones are removed, with one merging write. */
+  @Test
+  fun deleteSubjects_storedSubjects_writesTheirRemovalWithMerge() = runTest {
+    stubCacheRead(snapshotOf("Analysis I" to true, "Physics" to false, "Algebra" to true))
+    stubWriteAndBarrier()
+
+    val result = repository.deleteSubjects("user-1", listOf("Analysis I", "Physics", "Unknown"))
+
+    assertTrue(result.isSuccess)
+    verify(trackedSubjectsDoc)
+        .set(eq(expectedDeletionPayload("Analysis I", "Physics")), eq(SetOptions.merge()))
+  }
+
+  /** Unknown subjects cause no write, so deleting them never creates the document. */
+  @Test
+  fun deleteSubjects_unknownSubjects_succeedsWithoutWriting() = runTest {
+    val missing = mock(DocumentSnapshot::class.java)
+    `when`(missing.data).thenReturn(null)
+    stubCacheRead(missing)
+
+    val result = repository.deleteSubjects("user-1", listOf("Analysis I"))
+
+    assertTrue(result.isSuccess)
+    verify(trackedSubjectsDoc, never()).set(any(), any())
+  }
+
+  /** An empty collection succeeds without contacting Firestore. */
+  @Test
+  fun deleteSubjects_emptyCollection_succeedsWithoutFirestoreInteraction() = runTest {
+    val result = repository.deleteSubjects("user-1", emptyList())
+
+    assertTrue(result.isSuccess)
+    verifyNoInteractions(db)
+  }
+
+  /** Blank or malformed owner IDs and blank subjects are rejected before touching storage. */
+  @Test
+  fun deleteSubjects_rejectsInvalidArguments() = runTest {
+    val results =
+        listOf(
+            repository.deleteSubjects(" ", listOf("Analysis I")),
+            repository.deleteSubjects("owner/slash", listOf("Analysis I")),
+            repository.deleteSubjects("user-1", listOf("Analysis I", " ")),
+        )
+
+    results.forEach { assertEquals(TrackedSubjectError.INVALID_ARGUMENT, error(it)) }
+    verifyNoInteractions(trackedSubjectsDoc)
+  }
+
+  /** Deleting for an owner other than the signed-in user is denied before touching storage. */
+  @Test
+  fun deleteSubjects_ownerMismatch_returnsPermissionDenied() = runTest {
+    val result = repository.deleteSubjects("other-user", listOf("Analysis I"))
+
+    assertEquals(TrackedSubjectError.PERMISSION_DENIED, error(result))
+    verifyNoInteractions(trackedSubjectsDoc)
+  }
+
+  /** A stored document that cannot be decoded fails with INVALID_DATA and nothing is written. */
+  @Test
+  fun deleteSubjects_corruptStoredData_returnsInvalidData() = runTest {
+    val corrupt = mock(DocumentSnapshot::class.java)
+    `when`(corrupt.data).thenReturn(mapOf("invalid" to "schema"))
+    stubCacheRead(corrupt)
+
+    val result = repository.deleteSubjects("user-1", listOf("Analysis I"))
+
+    assertEquals(TrackedSubjectError.INVALID_DATA, error(result))
+    verify(trackedSubjectsDoc, never()).set(any(), any())
+  }
+
+  /** A deletion that storage already rejected surfaces as STORAGE_FAILURE. */
+  @Test
+  fun deleteSubjects_rejectedWrite_returnsStorageFailure() = runTest {
+    stubCacheRead(snapshotOf("Analysis I" to true))
+    stubWriteAndBarrier()
+    val failedTask =
+        Tasks.forException<Void>(
+            FirebaseFirestoreException("Storage", FirebaseFirestoreException.Code.UNAVAILABLE)
+        )
+    `when`(trackedSubjectsDoc.set(any(), eq(SetOptions.merge()))).thenReturn(failedTask)
+
+    val result = repository.deleteSubjects("user-1", listOf("Analysis I"))
+
+    assertEquals(TrackedSubjectError.STORAGE_FAILURE, error(result))
   }
 
   /** Cancellation while reading is rethrown instead of becoming a failed result. */

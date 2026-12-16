@@ -1,15 +1,21 @@
 // Co-authored-by: Claude Opus 5.5
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.ui.preferences
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -73,7 +79,10 @@ class PreferencesScreenSubjectsTest {
   }
 
   /** Opens the screen in edit mode, where Save only enables once something changed. */
-  private fun launch(subjects: TrackedSubjectRepository = tracked) {
+  private fun launch(
+      subjects: TrackedSubjectRepository = tracked,
+      restorationTester: StateRestorationTester? = null,
+  ) {
     val preferences = mock(PreferencesRepository::class.java)
     runBlocking {
       `when`(preferences.getPreferences(userId))
@@ -83,7 +92,7 @@ class PreferencesScreenSubjectsTest {
     val auth = TestAuthRepository()
     auth.currentUser.value = UserAccount(userId, null, null)
     val viewModel = PreferencesViewModel(preferences, auth, subjects)
-    composeTestRule.setContent {
+    val screen: @Composable () -> Unit = {
       PreferencesScreen(
           viewModel = viewModel,
           onImportClick = {},
@@ -91,6 +100,8 @@ class PreferencesScreenSubjectsTest {
           onBack = {},
       )
     }
+    if (restorationTester == null) composeTestRule.setContent(screen)
+    else restorationTester.setContent(screen)
   }
 
   /**
@@ -263,6 +274,106 @@ class PreferencesScreenSubjectsTest {
         .assertTextEquals(context.getString(R.string.preferences_subjects_save_failed))
     composeTestRule.onNodeWithTag(Tags.subjectCard("Chemistry")).assertExists()
     assertEquals(0, saved)
+  }
+
+  /** Stores each of [subjects] as tracked with a priority, so Save starts disabled. */
+  private suspend fun seedRated(vararg subjects: String) {
+    tracked.saveDecisions(userId, subjects.associateWith { true })
+    subjects.forEach { tracked.savePriority(userId, it, 3) }
+  }
+
+  // Tapping the trash can removes only that card and enables Save, without writing yet.
+  @Test
+  fun trashCan_removesTheCardAndEnablesSaveWithoutWriting() = runTest {
+    seedRated("Algebra", "Biology")
+    launch()
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsNotEnabled()
+
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Algebra")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Biology")).assertIsOn()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(1, 1))
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
+    assertTrue(tracked.observeDecisions(userId).first().getOrThrow().isTracked("Algebra"))
+  }
+
+  // Saving after a deletion removes the subject from storage and leaves the screen.
+  @Test
+  fun save_afterDeleting_removesTheSubjectFromStorage() = runTest {
+    seedRated("Algebra")
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Algebra")).activate()
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).performClick()
+
+    assertFalse(tracked.observeDecisions(userId).first().getOrThrow().isDecided("Algebra"))
+    assertEquals(1, saved)
+  }
+
+  // Unticked cards have a trash can too, and deleting the last card removes the counter.
+  @Test
+  fun trashCan_onTheOnlyUntickedSubject_leavesAnEmptyList() = runTest {
+    tracked.saveDecisions(userId, mapOf("Algebra" to false))
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Algebra")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertDoesNotExist()
+  }
+
+  // Screen readers hear which subject a trash can deletes.
+  @Test
+  fun trashCan_isDescribedWithTheSubjectName() = runTest {
+    seedRated("Algebra")
+    launch()
+
+    composeTestRule
+        .onNodeWithTag(Tags.subjectDeleteButton("Algebra"))
+        .assertContentDescriptionEquals(
+            context.getString(R.string.preferences_subjects_delete_description, "Algebra")
+        )
+  }
+
+  // Deleting takes focus away from the name field, as deleting a task does.
+  @Test
+  fun trashCan_clearsTheFocusOfTheNameField() = runTest {
+    seedRated("Algebra")
+    launch()
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).performScrollTo().performTextInput("Bio")
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).assertIsFocused()
+
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Algebra")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECT_INPUT).assertIsNotFocused()
+  }
+
+  // At the subject limit, deleting one lets the student add again.
+  @Test
+  fun trashCan_atTheLimit_removesTheLimitMessage() = runTest {
+    tracked.saveDecisions(userId, (1..MAX_SUBJECTS).associate { "Subject $it" to true })
+    launch()
+
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Subject 7")).activate()
+
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_LIMIT_MESSAGE).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.SUBJECTS_COUNTER).assertTextEquals(counter(49, 49))
+  }
+
+  // A deletion that is not saved yet survives a configuration change.
+  @Test
+  fun pendingDeletion_survivesStateRestoration() = runTest {
+    seedRated("Algebra", "Biology")
+    val restorationTester = StateRestorationTester(composeTestRule)
+    launch(restorationTester = restorationTester)
+    composeTestRule.onNodeWithTag(Tags.subjectDeleteButton("Algebra")).activate()
+
+    restorationTester.emulateSavedInstanceStateRestore()
+
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Algebra")).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(Tags.subjectCard("Biology")).assertExists()
+    composeTestRule.onNodeWithTag(Tags.SAVE_BUTTON).assertIsEnabled()
   }
 
   @Test

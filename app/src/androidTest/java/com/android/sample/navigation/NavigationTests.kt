@@ -7,8 +7,9 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.navigation
 
-import android.view.KeyEvent
+import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -23,7 +24,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
-import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.espresso.Espresso
+import androidx.test.espresso.UiController
+import androidx.test.espresso.ViewAction
+import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import com.android.sample.DidYouStudyApp
 import com.android.sample.MainActivity
 import com.android.sample.model.auth.AuthRepository
@@ -64,6 +69,7 @@ import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import org.hamcrest.Matcher
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
@@ -588,8 +594,7 @@ class NavigationTests {
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.DELETE_BUTTON).performClick()
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertIsDisplayed()
 
-    InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-    composeTestRule.waitForIdle()
+    pressBackToDismissDialog(ConfirmDeleteEventDialogTestTags.DIALOG)
 
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.DIALOG).assertDoesNotExist()
     composeTestRule.onNodeWithTag(EventDetailsScreenTestTags.SUBJECT).assertIsDisplayed()
@@ -646,6 +651,38 @@ class NavigationTests {
   /** Taps "Delete" in the delete confirmation dialog. */
   private fun confirmDelete() {
     composeTestRule.onNodeWithTag(ConfirmDeleteEventDialogTestTags.CONFIRM_BUTTON).performClick()
+  }
+
+  /**
+   * Dispatches a back press directly to the open dialog's
+   * [androidx.activity.OnBackPressedDispatcher] and waits for the dialog to leave the semantics
+   * tree.
+   *
+   * Unlike `Instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)` or `Espresso.pressBack()`,
+   * targeting the dialog root with [isDialog] does not depend on `WindowManager` system focus,
+   * which headless CI emulators can fail to grant to dialog windows.
+   */
+  private fun pressBackToDismissDialog(dialogTag: String) {
+    Espresso.onView(isRoot())
+        .inRoot(isDialog())
+        .perform(
+            object : ViewAction {
+              override fun getConstraints(): Matcher<View> = isRoot()
+
+              override fun getDescription(): String = "Dispatch back press to dialog"
+
+              override fun perform(uiController: UiController, view: View) {
+                val owner =
+                    checkNotNull(view.findViewTreeOnBackPressedDispatcherOwner()) {
+                      "Dialog root has no OnBackPressedDispatcherOwner"
+                    }
+                owner.onBackPressedDispatcher.onBackPressed()
+              }
+            }
+        )
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithTag(dialogTag).fetchSemanticsNodes().isEmpty()
+    }
   }
 
   /** Taps "Cancel" in the delete confirmation dialog. */

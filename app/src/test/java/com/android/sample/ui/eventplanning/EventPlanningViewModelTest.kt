@@ -1395,6 +1395,7 @@ class EventPlanningViewModelTest : EventPlanningViewModelTestBase() {
     val trackedRepo = trackedField.get(vm) as TrackedSubjectRepository
     assertTrue(trackedRepo.saveDecisions("u1", mapOf("A" to true)).isSuccess)
     assertTrue(trackedRepo.savePriority("u1", "A", 1).isSuccess)
+    assertTrue(trackedRepo.deleteSubjects("u1", listOf("A")).isSuccess)
   }
 
   // factory tests

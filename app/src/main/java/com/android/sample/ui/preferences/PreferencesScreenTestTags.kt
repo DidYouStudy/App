@@ -81,6 +81,9 @@ object PreferencesScreenTestTags {
   /** Test tag of the card of the subject spelled [spelling]. */
   fun subjectCard(spelling: String) = "subjectCard_$spelling"
 
+  /** Test tag of the trash can button on the card of the subject spelled [spelling]. */
+  fun subjectDeleteButton(spelling: String) = "subjectDeleteButton_$spelling"
+
   /** Test tag of the "Not tracked" label on the card of the subject spelled [spelling]. */
   fun subjectNotTrackedLabel(spelling: String) = "subjectNotTracked_$spelling"
 
