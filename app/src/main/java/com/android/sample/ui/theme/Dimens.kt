@@ -43,6 +43,7 @@ object Dimens {
   val groupSessionCardElevation = 0.dp
 
   // Dashboard "Your day" timeline dimensions
+  val yourDayEmptyMinHeight = 80.dp
   val sessionTimelineTimeMinWidth = 44.dp
   val sessionTimelineRailWidth = 12.dp
   val sessionTimelineDotSize = 11.dp

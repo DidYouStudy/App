@@ -515,19 +515,75 @@ class DashboardContentTest {
     assertNull(clickedId)
   }
 
+  // Checks that an empty day shows the non-clickable empty container with title above helper text.
   @Test
   fun emptySessionsShowLocalizedEmptyDayWithoutSessionItemsOrTimelineRail() {
     val context = ApplicationProvider.getApplicationContext<Context>()
+    val emptyTitle = context.getString(R.string.dashboard_no_sessions)
+    val emptyHint = context.getString(R.string.dashboard_no_sessions_hint)
     composeTestRule.setContent { DashboardContent(sessions = emptyList()) }
 
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
         .assertIsDisplayed()
-        .assertTextEquals(context.getString(R.string.dashboard_no_sessions))
+        .assertHasNoClickAction()
+        .assert(
+            hasAnyDescendant(hasText(emptyTitle, substring = false))
+                .and(hasAnyDescendant(hasText(emptyHint, substring = false)))
+        )
+    val titleNode = composeTestRule.onNodeWithText(emptyTitle, useUnmergedTree = true)
+    val hintNode = composeTestRule.onNodeWithText(emptyHint, useUnmergedTree = true)
+    titleNode.assertIsDisplayed()
+    hintNode.assertIsDisplayed()
+    assertTrue(
+        "Empty day title must appear above helper text",
+        titleNode.getUnclippedBoundsInRoot().bottom <= hintNode.getUnclippedBoundsInRoot().top,
+    )
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertDoesNotExist()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
         .assertDoesNotExist()
+  }
+
+  // Checks that the empty day container expands without clipping under a large font scale.
+  @Test
+  fun emptyDayContainerExpandsWithoutClippingUnderLargeFontScale() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val emptyTitle = context.getString(R.string.dashboard_no_sessions)
+    val emptyHint = context.getString(R.string.dashboard_no_sessions_hint)
+    composeTestRule.setContent {
+      val currentDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides androidx.compose.ui.unit.Density(currentDensity.density, 2f)
+      ) {
+        DashboardDayCard(sessions = emptyList())
+      }
+    }
+
+    val containerBounds =
+        composeTestRule
+            .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val titleBounds =
+        composeTestRule
+            .onNodeWithText(emptyTitle, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+    val hintBounds =
+        composeTestRule
+            .onNodeWithText(emptyHint, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+    assertTrue(
+        "Title must stay inside the empty day container",
+        titleBounds.top >= containerBounds.top && titleBounds.bottom <= containerBounds.bottom,
+    )
+    assertTrue(
+        "Helper text must stay inside the empty day container",
+        hintBounds.top >= containerBounds.top && hintBounds.bottom <= containerBounds.bottom,
+    )
   }
 
   @Test
@@ -551,6 +607,12 @@ class DashboardContentTest {
     composeTestRule.setContent { DashboardContent(sessions = sessions) }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertDoesNotExist()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_no_sessions))
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.dashboard_no_sessions_hint))
+        .assertDoesNotExist()
     sessions.forEachIndexed { index, session ->
       val itemTag = DashboardContentTestTags.sessionItem(index)
       val itemNode = composeTestRule.onNodeWithTag(itemTag, useUnmergedTree = true)
