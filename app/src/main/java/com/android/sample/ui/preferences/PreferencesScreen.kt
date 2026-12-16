@@ -3,7 +3,7 @@
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: OpenAI Codex
 // Co-authored-by: Gemini 4 Neon
-// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Copilot
 package com.android.sample.ui.preferences
 
 import androidx.compose.foundation.background
@@ -173,6 +173,7 @@ fun PreferencesScreen(
                 onSubjectAdd = viewModel::addSubject,
                 onSubjectToggle = viewModel::toggleSubject,
                 onSubjectPriorityChange = viewModel::setSubjectPriority,
+                onSubjectDelete = viewModel::removeSubject,
                 subjectsSaveFailed = subjectsSaveFailed,
                 onTrackedEventTypeToggle = { eventType ->
                   draft =
@@ -227,6 +228,7 @@ fun PreferencesScreen(
  * @param onSubjectPriorityChange Called with a tracked subject's spelling and the priority button
  *   (1 to 5) the student tapped.
  * @param subjectsSaveFailed Whether saving the subjects or their priorities failed.
+ * @param onSubjectDelete Called with a subject's spelling when its trash can is tapped.
  * @param saveEnabled Whether the Save button accepts taps (false while saving or when the current
  *   selection cannot be saved). The pinned Save area is opaque and absorbs touches in both states,
  *   so scrolled content never shows through it nor receives taps meant for it.
@@ -254,6 +256,7 @@ fun PreferenceScreenStateless(
     onSubjectToggle: (String) -> Unit = {},
     onSubjectPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
     subjectsSaveFailed: Boolean = false,
+    onSubjectDelete: (String) -> Unit = {},
 ) {
   var showImportHelp by rememberSaveable { mutableStateOf(false) }
 
@@ -382,6 +385,7 @@ fun PreferenceScreenStateless(
             onAdd = onSubjectAdd,
             onToggle = onSubjectToggle,
             onPriorityChange = onSubjectPriorityChange,
+            onDelete = onSubjectDelete,
         )
 
         // Keeps the last row clear of the pinned Save button

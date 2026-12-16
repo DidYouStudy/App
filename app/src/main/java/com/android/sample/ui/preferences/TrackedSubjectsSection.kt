@@ -18,11 +18,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -34,13 +36,14 @@ import com.android.sample.R
 import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.preferences.PreferencesScreenTestTags as Tags
+import com.android.sample.ui.sharedComponents.DeleteItemButton
 import com.android.sample.ui.sharedComponents.SegmentedChoiceRow
 import com.android.sample.ui.theme.Spacing
 
 /**
  * The "Choose subjects to track" section of the Preferences screen: an add field, a counter and one
- * card per subject. A tracked subject's card also shows its priority and a row of buttons to change
- * it.
+ * card per subject. Every card has a trash can to delete its subject. A tracked subject's card also
+ * shows its priority and a row of buttons to change it.
  *
  * It only displays [subjects] and reports taps; the owner keeps the unsaved draft.
  *
@@ -51,6 +54,7 @@ import com.android.sample.ui.theme.Spacing
  * @param onPriorityChange Called with a tracked subject's spelling and the priority button the
  *   student tapped.
  * @param modifier Modifier applied to the section.
+ * @param onDelete Called with a subject's spelling when its trash can is tapped.
  */
 @Composable
 internal fun TrackedSubjectsSection(
@@ -59,7 +63,9 @@ internal fun TrackedSubjectsSection(
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
     onPriorityChange: (String, SubjectPriority) -> Unit = { _, _ -> },
+    onDelete: (String) -> Unit = {},
 ) {
+  val focusManager = LocalFocusManager.current
   // Survives rotation, like the draft held by the ViewModel.
   var name by rememberSaveable { mutableStateOf("") }
   val limitReached = subjects.size >= MAX_SUBJECTS
@@ -127,73 +133,103 @@ internal fun TrackedSubjectsSection(
           style = MaterialTheme.typography.bodyMedium,
           modifier = Modifier.testTag(Tags.SUBJECTS_COUNTER),
       )
-      subjects.forEach { SubjectCard(it, onToggle, onPriorityChange) }
+      subjects.forEach { item ->
+        key(item.spelling) {
+          SubjectCard(
+              item = item,
+              onToggle = onToggle,
+              onPriorityChange = onPriorityChange,
+              onDelete = {
+                focusManager.clearFocus()
+                onDelete(it)
+              },
+          )
+        }
+      }
     }
   }
 }
 
 /**
  * One subject: a checkbox, its name (two lines at most) and, on the right, "Priority N of 5" when
- * tracked or "Not tracked" when unticked. A tracked subject also shows a row of buttons, one per
- * [SubjectPriority.ALL], below the header; an unticked one hides them.
+ * tracked or "Not tracked" when unticked, followed by a trash can. A tracked subject also shows a
+ * row of buttons, one per [SubjectPriority.ALL], below the header; an unticked one hides them.
  *
  * @param item Subject to show.
  * @param onToggle Called with the subject's spelling when the header is tapped.
  * @param onPriorityChange Called with the subject's spelling and the tapped priority.
+ * @param onDelete Called with the subject's spelling when the trash can is tapped.
  */
 @Composable
 private fun SubjectCard(
     item: TrackedSubjectItem,
     onToggle: (String) -> Unit,
     onPriorityChange: (String, SubjectPriority) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
   Card(
       shape = MaterialTheme.shapes.large,
       modifier = Modifier.fillMaxWidth(),
   ) {
     // The header is the checkbox, so the name and the box act as one control for TalkBack. The
-    // priority buttons sit outside it, so tapping one never flips the checkbox.
+    // trash can and the priority buttons sit outside it, so tapping one never flips the checkbox.
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.small),
-        modifier =
-            Modifier.fillMaxWidth()
-                .testTag(Tags.subjectCard(item.spelling))
-                .toggleable(
-                    value = item.tracked,
-                    role = Role.Checkbox,
-                    onValueChange = { onToggle(item.spelling) },
-                )
-                .padding(horizontal = Spacing.medium, vertical = Spacing.small),
+        modifier = Modifier.fillMaxWidth().padding(end = Spacing.extraSmall),
     ) {
-      Checkbox(checked = item.tracked, onCheckedChange = null)
-      Text(
-          text = item.spelling,
-          style = MaterialTheme.typography.bodyLarge,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-      )
-      if (item.tracked) {
+      Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+          modifier =
+              Modifier.weight(1f)
+                  .testTag(Tags.subjectCard(item.spelling))
+                  .toggleable(
+                      value = item.tracked,
+                      role = Role.Checkbox,
+                      onValueChange = { onToggle(item.spelling) },
+                  )
+                  .padding(
+                      start = Spacing.medium,
+                      end = Spacing.extraSmall,
+                      top = Spacing.medium,
+                      bottom = Spacing.medium,
+                  ),
+      ) {
+        Checkbox(checked = item.tracked, onCheckedChange = null)
         Text(
-            text =
-                stringResource(
-                    R.string.preferences_subjects_priority_label,
-                    item.priority.value,
-                    SubjectPriority.MAX,
-                ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag(Tags.subjectPriorityLabel(item.spelling)),
+            text = item.spelling,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
-      } else {
-        Text(
-            text = stringResource(R.string.preferences_subjects_not_tracked),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag(Tags.subjectNotTrackedLabel(item.spelling)),
-        )
+        if (item.tracked) {
+          Text(
+              text =
+                  stringResource(
+                      R.string.preferences_subjects_priority_label,
+                      item.priority.value,
+                      SubjectPriority.MAX,
+                  ),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.testTag(Tags.subjectPriorityLabel(item.spelling)),
+          )
+        } else {
+          Text(
+              text = stringResource(R.string.preferences_subjects_not_tracked),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.testTag(Tags.subjectNotTrackedLabel(item.spelling)),
+          )
+        }
       }
+      DeleteItemButton(
+          onClick = { onDelete(item.spelling) },
+          contentDescription =
+              stringResource(R.string.preferences_subjects_delete_description, item.spelling),
+          modifier = Modifier.testTag(Tags.subjectDeleteButton(item.spelling)),
+      )
     }
     if (item.tracked) {
       SegmentedChoiceRow(
