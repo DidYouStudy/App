@@ -1,4 +1,5 @@
 // Co-authored-by: Gemini 3.6 Flash
+// Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
 import kotlinx.coroutines.flow.Flow
@@ -57,4 +58,19 @@ interface TrackedSubjectRepository {
    *   tracked; nothing is written in that case.
    */
   suspend fun savePriority(ownerId: String, subject: String, priority: Int): Result<Unit>
+
+  /**
+   * Permanently removes the stored decisions, and priorities, of [subjects] for the owner.
+   *
+   * A deleted subject becomes undecided again, as if it had never been added. Other subjects are
+   * left as they are. Subject comparison ignores case and surrounding whitespace. Subjects without
+   * a stored decision are ignored, and passing an empty collection succeeds without writing.
+   *
+   * @param ownerId user ID, must not be blank or contain a slash ('/').
+   * @param subjects spellings of the subjects to delete.
+   * @return [Result.success] on success, or [Result.failure] with
+   *   [TrackedSubjectError.INVALID_ARGUMENT] if [ownerId] is blank or contains a slash ('/') or any
+   *   subject spelling is blank; nothing is written in that case.
+   */
+  suspend fun deleteSubjects(ownerId: String, subjects: Collection<String>): Result<Unit>
 }

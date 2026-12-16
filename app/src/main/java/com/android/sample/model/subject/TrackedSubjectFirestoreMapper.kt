@@ -3,6 +3,8 @@
 // Co-authored-by: Claude Sonnet 5.5
 package com.android.sample.model.subject
 
+import com.google.firebase.firestore.FieldValue
+
 /** Maps Firestore document data for tracked subjects. */
 internal object TrackedSubjectFirestoreMapper {
 
@@ -48,6 +50,15 @@ internal object TrackedSubjectFirestoreMapper {
       mapOf(
           FIELD_SUBJECTS to mapOf(SubjectKey.of(subject) to mapOf(FIELD_PRIORITY to priority.value))
       )
+
+  /**
+   * Encodes the removal of [subjects] as Firestore document fields.
+   *
+   * Each subject's whole entry is marked for deletion, so a merging write removes it and leaves
+   * every other subject untouched.
+   */
+  fun encodeDeletion(subjects: Collection<String>): Map<String, Any> =
+      mapOf(FIELD_SUBJECTS to subjects.associate { SubjectKey.of(it) to FieldValue.delete() })
 
   /**
    * Decodes Firestore document fields into [SubjectDecisions].

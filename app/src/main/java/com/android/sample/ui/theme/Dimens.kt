@@ -50,10 +50,10 @@ object Dimens {
   val sessionTimelineDotGap = 2.dp
   val sessionParticipantsPillHeight = 30.dp
   val fabClearance = 88.dp
+  /** Standard Material 3 floating action button size, used to align sibling floating controls. */
+  val fabSize = 56.dp
   val statsFocusRingSize = 68.dp
   val statsFocusRingStroke = 7.dp
-  val groupSessionViewSwitcherHeight = 48.dp
-  val groupSessionViewSwitcherClearance = groupSessionViewSwitcherHeight + Spacing.large
   val signInLogoSize = 200.dp
   val signInTopSpacing = 125.dp
   val signInLogoToTitleSpacing = 75.dp
