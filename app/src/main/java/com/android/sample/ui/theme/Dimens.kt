@@ -174,6 +174,12 @@ object Dimens {
   val mapMarkerDotDiameter = 12.dp
   val mapFilterRadiusStrokeWidth = 1.5.dp
   val mapFilterRadiusCameraPadding = 48.dp
+  /** Elevation for floating session cards displayed over the map. */
+  val mapSessionCardElevation = 8.dp
+  /**
+   * Bottom content padding applied to GoogleMap while a session card is open so pins stay visible.
+   */
+  val mapSelectedCardBottomPadding = 260.dp
   val datePickerInputHeight = 260.dp
   val datePickerCalendarHeight = 512.dp
   val datePickerMaxLandscapeHeight = 120.dp
