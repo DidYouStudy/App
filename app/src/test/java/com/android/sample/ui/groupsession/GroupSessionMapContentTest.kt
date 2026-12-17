@@ -13,13 +13,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -554,6 +558,51 @@ class GroupSessionMapContentTest {
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithText("Physics").assertIsDisplayed()
+  }
+
+  /** Switching to another multi-session room resets the carousel back to the first session. */
+  @Test
+  fun switchingSelectedRoom_resetsCarouselToFirstSession() {
+    val biology = item("s6", "Biology")
+    val multiSessionRooms =
+        listOf(
+            RoomSessions(aab, listOf(maths, physics)),
+            RoomSessions(cm, listOf(chemistry, biology)),
+        )
+    var selectedRoom by mutableStateOf<String?>(aab.name)
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        GroupSessionMapContent(
+            rooms = multiSessionRooms,
+            now = now,
+            onJoin = {},
+            onLeave = {},
+            onEdit = {},
+            selectedRoom = selectedRoom,
+            onSelectedRoomChange = { selectedRoom = it },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Maths").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Physics").assertIsDisplayed()
+
+    selectedRoom = cm.name
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Chemistry").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Biology").assertIsNotDisplayed()
+    val dots =
+        composeTestRule
+            .onNodeWithTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR)
+            .onChildren()
+    dots[0].assertIsSelected()
+    dots[1].assertIsNotSelected()
   }
 
   /** Leave and participants interactions work on cards inside the horizontal carousel. */
