@@ -16,4 +16,12 @@ object GroupSessionsRepositoryProvider {
   fun setRepository(newRepository: GroupSessionsRepository?) {
     instance = newRepository
   }
+
+  /** Installs a repository from [factory] only when no repository has been set yet. */
+  @Synchronized
+  fun installIfUnset(factory: () -> GroupSessionsRepository) {
+    if (instance == null) {
+      instance = factory()
+    }
+  }
 }

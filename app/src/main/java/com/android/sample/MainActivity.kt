@@ -38,6 +38,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import com.android.sample.model.auth.AuthRepositoryProvider
+import com.android.sample.model.groupsession.DemoGroupSessionsRepository
+import com.android.sample.model.groupsession.GroupSessionsRepositoryFirestore
+import com.android.sample.model.groupsession.GroupSessionsRepositoryProvider
+import com.android.sample.model.profile.DemoProfileRepository
+import com.android.sample.model.profile.ProfileRepositoryFirestore
+import com.android.sample.model.profile.ProfileRepositoryProvider
 import com.android.sample.model.settings.AppSettingsRepositoryProvider
 import com.android.sample.ui.app.AppUiState
 import com.android.sample.ui.app.AppViewModel
@@ -73,6 +79,10 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    GroupSessionsRepositoryProvider.installIfUnset {
+      DemoGroupSessionsRepository(GroupSessionsRepositoryFirestore())
+    }
+    ProfileRepositoryProvider.installIfUnset { DemoProfileRepository(ProfileRepositoryFirestore()) }
     setContent {
       // The chosen theme mode is read here, at the root, so that changing it in Settings restyles
       // the whole app immediately.
