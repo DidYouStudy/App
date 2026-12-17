@@ -666,6 +666,41 @@ private fun CurrentSessionTasksSection(
   }
 }
 
+/**
+ * Empty state of the "Your day" card: a rounded surface box saying that no events are planned and
+ * hinting at the "+" button. Grows vertically with large font scales instead of clipping.
+ */
+@Composable
+private fun DashboardEmptyDayBox(modifier: Modifier = Modifier) {
+  Column(
+      modifier =
+          modifier
+              .fillMaxWidth()
+              .heightIn(min = Dimens.yourDayEmptyMinHeight)
+              .clip(RoundedCornerShape(Dimens.cornerMedium))
+              .background(MaterialTheme.colorScheme.surfaceContainer)
+              .padding(Spacing.medium)
+              .testTag(DashboardContentTestTags.EMPTY_DAY),
+      verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall, Alignment.CenterVertically),
+      horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+        text = stringResource(R.string.dashboard_no_sessions),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag(DashboardContentTestTags.EMPTY_DAY_TITLE),
+    )
+    Text(
+        text = stringResource(R.string.dashboard_no_sessions_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag(DashboardContentTestTags.EMPTY_DAY_HINT),
+    )
+  }
+}
+
 /** Displays the planned sessions for the day in a vertical timeline layout. */
 @Composable
 internal fun DashboardDayCard(
@@ -677,15 +712,9 @@ internal fun DashboardDayCard(
 ) {
   DashboardCard(testTag = DashboardContentTestTags.YOUR_DAY_CARD, modifier = modifier) {
     DashboardCardTitle(R.string.dashboard_your_day, DashboardContentTestTags.YOUR_DAY_TITLE)
-    // Empty day: a centred message instead of timeline rows.
+    // Empty day: a rounded info box instead of timeline rows.
     if (sessions.isEmpty()) {
-      Text(
-          text = stringResource(R.string.dashboard_no_sessions),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().testTag(DashboardContentTestTags.EMPTY_DAY),
-      )
+      DashboardEmptyDayBox()
     } else {
       // Inter-row spacing lives on non-last cards so the vertical timeline rail stays continuous.
       Column(modifier = Modifier.fillMaxWidth()) {
@@ -1545,4 +1574,16 @@ private val yourDayPreviewSessions =
 @Composable
 private fun DashboardDayCardPreview() {
   DidYouStudyTheme(dynamicColor = false) { DashboardDayCard(sessions = yourDayPreviewSessions) }
+}
+
+/** Previews the empty "Your day" card in light and dark mode. */
+@Preview(name = "Your day empty – Light", showBackground = true)
+@Preview(
+    name = "Your day empty – Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+internal fun DashboardDayCardEmptyPreview() {
+  DidYouStudyTheme(dynamicColor = false) { DashboardDayCard(sessions = emptyList()) }
 }

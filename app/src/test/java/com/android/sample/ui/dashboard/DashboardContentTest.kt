@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
@@ -520,10 +521,15 @@ class DashboardContentTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     composeTestRule.setContent { DashboardContent(sessions = emptyList()) }
 
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_TITLE)
         .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.dashboard_no_sessions))
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_HINT)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_no_sessions_hint))
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertDoesNotExist()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
@@ -551,6 +557,8 @@ class DashboardContentTest {
     composeTestRule.setContent { DashboardContent(sessions = sessions) }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_TITLE).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_HINT).assertDoesNotExist()
     sessions.forEachIndexed { index, session ->
       val itemTag = DashboardContentTestTags.sessionItem(index)
       val itemNode = composeTestRule.onNodeWithTag(itemTag, useUnmergedTree = true)
@@ -1974,6 +1982,7 @@ class DashboardContentTest {
   fun previewFunctionsExecuteCleanly() {
     composeTestRule.setContent {
       Column {
+        DashboardDayCardEmptyPreview()
         DashboardCurrentSessionStudyPreview()
         DashboardCurrentSessionBreakPreview()
         DashboardCurrentSessionUntrackedPreview()
