@@ -8,10 +8,16 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.Collections
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * Generates 80 deterministic dummy group sessions spread across the EPFL campus (excluding STCC)
@@ -23,6 +29,18 @@ import kotlinx.coroutines.flow.update
  */
 object DemoGroupSessionCatalog {
   private const val ANALYSIS_I = "Analysis I"
+
+  /** Synthetic UID for the demo student "Bob" who joins newly created group sessions. */
+  const val DEMO_BOB_USER_ID = "demo-user-bob"
+
+  /** Delay before Bob joins the pre-filled group session during a live demo. */
+  const val DEFAULT_BOB_JOIN_DELAY_MILLIS = 3_000L
+
+  /** Subject of the pre-filled demo group session that Bob automatically joins. */
+  const val PREFILLED_GROUP_SESSION_SUBJECT = ANALYSIS_I
+
+  /** Location of the pre-filled demo group session that Bob automatically joins. */
+  const val PREFILLED_GROUP_SESSION_LOCATION = "STCC 0 7326"
 
   /** Deterministic dummy student profiles keyed by UID so host and member names display cleanly. */
   val demoUsernames: Map<String, String> =
@@ -47,9 +65,10 @@ object DemoGroupSessionCatalog {
           "demo-user-18" to "Elena",
           "demo-user-19" to "Romain",
           "demo-user-20" to "Zoé",
+          DEMO_BOB_USER_ID to "Bob",
       )
 
-  private val demoUserIds: List<String> = demoUsernames.keys.toList()
+  private val demoUserIds: List<String> = demoUsernames.keys.filterNot { it == DEMO_BOB_USER_ID }
 
   /**
    * 17 rooms for Analysis I: index 0 is in AAC (within 350 m of STCC); indices 1..16 are all in
@@ -281,21 +300,30 @@ object DemoGroupSessionCatalog {
 
 /**
  * Decorator around a real [GroupSessionsRepository] that merges the 80 in-memory demo sessions into
- * [observeSessions] and handles [getSession], [joinSession], and [leaveSession] for them locally
- * without writing dummy records to Firestore.
+ * [observeSessions], handles [getSession], [joinSession], and [leaveSession] for them locally
+ * without writing dummy records to Firestore, and has the demo user "Bob" automatically join newly
+ * created group sessions after [bobJoinDelayMillis].
  */
 class DemoGroupSessionsRepository(
     private val delegate: GroupSessionsRepository,
     clock: Clock = Clock.systemDefaultZone(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val bobJoinDelayMillis: Long = DemoGroupSessionCatalog.DEFAULT_BOB_JOIN_DELAY_MILLIS,
 ) : GroupSessionsRepository {
   private val demoSessions =
       MutableStateFlow(DemoGroupSessionCatalog.buildSessions(clock).associateBy { it.id })
+  private val extraMembersBySessionId = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+  private val scheduledBobSessionIds = Collections.synchronizedSet(mutableSetOf<String>())
 
   override fun observeSessions(endingAfter: Instant): Flow<Result<List<GroupSession>>> =
-      combine(delegate.observeSessions(endingAfter), demoSessions) { remoteResult, demos ->
+      combine(delegate.observeSessions(endingAfter), demoSessions, extraMembersBySessionId) {
+          remoteResult,
+          demos,
+          extras ->
         val activeDemos = demos.values.filter { it.details.endsAt.isAfter(endingAfter) }
         remoteResult.map { remoteSessions ->
-          (remoteSessions + activeDemos).sortedWith(
+          val enrichedRemote = remoteSessions.map { withExtraMembers(it, extras) }
+          (enrichedRemote + activeDemos).sortedWith(
               compareBy<GroupSession> { it.details.startsAt }
                   .thenBy { it.details.endsAt }
                   .thenBy { it.id }
@@ -306,13 +334,53 @@ class DemoGroupSessionsRepository(
   override fun newSessionId(): String = delegate.newSessionId()
 
   override suspend fun getSession(sessionId: String): Result<GroupSession> =
-      demoSessions.value[sessionId]?.let { Result.success(it) } ?: delegate.getSession(sessionId)
+      demoSessions.value[sessionId]?.let { Result.success(it) }
+          ?: delegate.getSession(sessionId).map {
+            withExtraMembers(it, extraMembersBySessionId.value)
+          }
 
-  override suspend fun saveSession(userId: String, session: GroupSession): Result<Unit> =
-      delegate.saveSession(userId, session)
+  override suspend fun saveSession(userId: String, session: GroupSession): Result<Unit> {
+    val result = delegate.saveSession(userId, session)
+    if (
+        result.isSuccess &&
+            session.createdAt == session.updatedAt &&
+            isPrefilledGroupSession(session) &&
+            scheduledBobSessionIds.add(session.id)
+    ) {
+      scope.launch {
+        delay(bobJoinDelayMillis)
+        if (session.id in scheduledBobSessionIds) {
+          extraMembersBySessionId.update { current ->
+            val members = current[session.id].orEmpty() + DemoGroupSessionCatalog.DEMO_BOB_USER_ID
+            current + (session.id to members)
+          }
+        }
+      }
+    }
+    return result
+  }
 
-  override suspend fun deleteSession(userId: String, sessionId: String): Result<Unit> =
-      delegate.deleteSession(userId, sessionId)
+  /** Returns whether [session] matches the pre-filled demo group session preset. */
+  private fun isPrefilledGroupSession(session: GroupSession): Boolean =
+      session.details.subject == DemoGroupSessionCatalog.PREFILLED_GROUP_SESSION_SUBJECT &&
+          session.details.location == DemoGroupSessionCatalog.PREFILLED_GROUP_SESSION_LOCATION
+
+  override suspend fun deleteSession(userId: String, sessionId: String): Result<Unit> {
+    val result = delegate.deleteSession(userId, sessionId)
+    if (result.isSuccess) {
+      scheduledBobSessionIds.remove(sessionId)
+      extraMembersBySessionId.update { it - sessionId }
+    }
+    return result
+  }
+
+  private fun withExtraMembers(
+      session: GroupSession,
+      extras: Map<String, Set<String>>,
+  ): GroupSession {
+    val extraIds = extras[session.id] ?: return session
+    return session.copy(memberIds = (session.memberIds + extraIds).distinct())
+  }
 
   override suspend fun joinSession(userId: String, sessionId: String): Result<Unit> {
     if (sessionId !in demoSessions.value) return delegate.joinSession(userId, sessionId)

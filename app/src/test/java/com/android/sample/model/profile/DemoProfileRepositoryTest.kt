@@ -18,9 +18,12 @@ class DemoProfileRepositoryTest {
     val repo = DemoProfileRepository(delegate)
 
     val profile = repo.getProfile("demo-user-01").getOrThrow()
+    val bob = repo.getProfile("demo-user-bob").getOrThrow()
 
     assertEquals(UserProfile(uid = "demo-user-01", username = "Alex"), profile)
+    assertEquals(UserProfile(uid = "demo-user-bob", username = "Bob"), bob)
     verify(delegate, never()).getProfile("demo-user-01")
+    verify(delegate, never()).getProfile("demo-user-bob")
   }
 
   /** Non-demo getProfile and all write operations delegate to the underlying repository. */

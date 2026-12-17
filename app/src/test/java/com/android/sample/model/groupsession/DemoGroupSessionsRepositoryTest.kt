@@ -9,15 +9,19 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DemoGroupSessionsRepositoryTest {
   private val zone = ZoneId.of("Europe/Zurich")
   private val fixedInstant = Instant.parse("2026-12-17T10:00:00Z")
@@ -172,5 +176,110 @@ class DemoGroupSessionsRepositoryTest {
     assertFalse("guest-1" in delegate.getSession(id).getOrThrow().memberIds)
     assertTrue(repo.deleteSession("host-1", id).isSuccess)
     assertTrue(delegate.getSession(id).isFailure)
+  }
+
+  /** Creating a new group session causes Bob to join after 3 seconds in observe and getSession. */
+  @Test
+  fun saveSession_newSession_bobJoinsAfterThreeSeconds() = runTest {
+    val delegate = InMemoryGroupSessionsRepository()
+    val repo = DemoGroupSessionsRepository(delegate, fixedClock, scope = this)
+    val id = repo.newSessionId()
+    val start = Instant.parse("2026-12-18T12:00:00Z")
+    val session =
+        GroupSession(
+            id = id,
+            createdBy = "host-1",
+            memberIds = listOf("host-1"),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Analysis I",
+                    startsAt = start,
+                    endsAt = start.plusSeconds(3600),
+                    location = "STCC 0 7326",
+                ),
+            createdAt = fixedInstant,
+            updatedAt = fixedInstant,
+        )
+
+    assertTrue(repo.saveSession("host-1", session).isSuccess)
+
+    advanceTimeBy(2_999L)
+    runCurrent()
+    assertFalse(
+        DemoGroupSessionCatalog.DEMO_BOB_USER_ID in repo.getSession(id).getOrThrow().memberIds
+    )
+
+    advanceTimeBy(1L)
+    runCurrent()
+    assertTrue(
+        DemoGroupSessionCatalog.DEMO_BOB_USER_ID in repo.getSession(id).getOrThrow().memberIds
+    )
+    val observed = repo.observeSessions(fixedInstant).first().getOrThrow().first { it.id == id }
+    assertTrue(DemoGroupSessionCatalog.DEMO_BOB_USER_ID in observed.memberIds)
+  }
+
+  /** Non-prefilled or edited sessions do not schedule Bob, and deleting cancels a pending join. */
+  @Test
+  fun saveSession_nonPrefilledOrEditDoesNotScheduleBob_andDeleteCancelsPendingJoin() = runTest {
+    val delegate = InMemoryGroupSessionsRepository()
+    val repo = DemoGroupSessionsRepository(delegate, fixedClock, scope = this)
+    val start = Instant.parse("2026-12-18T14:00:00Z")
+    val edited =
+        GroupSession(
+            id = "edited-1",
+            createdBy = "host-1",
+            memberIds = listOf("host-1"),
+            details =
+                EventDetails(
+                    type = EventType.STUDY_SESSION,
+                    subject = "Analysis I",
+                    startsAt = start,
+                    endsAt = start.plusSeconds(3600),
+                    location = "STCC 0 7326",
+                ),
+            createdAt = fixedInstant,
+            updatedAt = fixedInstant.plusSeconds(60),
+        )
+    assertTrue(repo.saveSession("host-1", edited).isSuccess)
+
+    val otherSubject =
+        edited.copy(
+            id = "other-subject-1",
+            details = edited.details.copy(subject = "Algorithms"),
+            createdAt = fixedInstant,
+            updatedAt = fixedInstant,
+        )
+    assertTrue(repo.saveSession("host-1", otherSubject).isSuccess)
+
+    val otherLocation =
+        edited.copy(
+            id = "other-location-1",
+            details = edited.details.copy(location = "CO 021"),
+            createdAt = fixedInstant,
+            updatedAt = fixedInstant,
+        )
+    assertTrue(repo.saveSession("host-1", otherLocation).isSuccess)
+
+    val deleted = edited.copy(id = "deleted-1", createdAt = fixedInstant, updatedAt = fixedInstant)
+    assertTrue(repo.saveSession("host-1", deleted).isSuccess)
+    advanceTimeBy(1_000L)
+    runCurrent()
+    assertTrue(repo.deleteSession("host-1", "deleted-1").isSuccess)
+
+    advanceTimeBy(3_000L)
+    runCurrent()
+    assertFalse(
+        DemoGroupSessionCatalog.DEMO_BOB_USER_ID in
+            repo.getSession("edited-1").getOrThrow().memberIds
+    )
+    assertFalse(
+        DemoGroupSessionCatalog.DEMO_BOB_USER_ID in
+            repo.getSession("other-subject-1").getOrThrow().memberIds
+    )
+    assertFalse(
+        DemoGroupSessionCatalog.DEMO_BOB_USER_ID in
+            repo.getSession("other-location-1").getOrThrow().memberIds
+    )
   }
 }
