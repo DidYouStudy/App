@@ -73,10 +73,10 @@ object DemoGroupSessionCatalog {
           "BS 150", // BS (531m)
           "PPH 022", // PPH (545m)
           "Auditoire BCH2", // BCH (655m)
-          "ODY -1 0020", // ODY (698m)
+          "BC 02", // BC (489m)
       )
 
-  /** 63 rooms across 63 distinct non-STCC buildings spread across the entire EPFL campus. */
+  /** 63 rooms across non-STCC buildings spread across the entire EPFL campus. */
   private val otherRooms: List<String> =
       listOf(
           "AAB 0 26",
@@ -84,9 +84,9 @@ object DemoGroupSessionCatalog {
           "AAD 0 01",
           "AI 0111",
           "AN 0 109",
-          "ART C0 120",
-          "BAC 003",
-          "BAP 007",
+          "BC 03",
+          "BC 04",
+          "Auditoire CM2",
           "BC 010",
           "BI A0 398",
           "BM 0128",
@@ -126,12 +126,12 @@ object DemoGroupSessionCatalog {
           "MXE 010",
           "Auditoire MXF1",
           "MXH 012",
-          "ODY -1 0021",
+          "Auditoire CM3",
           "PH A0 392",
           "PH H3 31",
-          "PPB 019",
+          "AAC 0 14",
           "PPH 033",
-          "QIE 0 108.1",
+          "AAC 0 20",
           "QIG 0 103",
           "RLC E1 240",
           "Auditoire SG1",
@@ -139,8 +139,8 @@ object DemoGroupSessionCatalog {
           "SOS2 0 112",
           "SV 0513",
           "TCV 027",
-          "TRIC 7.01",
-          "TRIH 0 06",
+          "GC A0 001",
+          "GC A0 002",
           "ZP 0 DEM",
       )
 
