@@ -296,8 +296,17 @@ class EventPlanningViewModel(
               }
               sessionLengthMinutes =
                   preferences?.sessionLengthMinutes ?: PreferenceDefaults.DEFAULT_SESSION_MINUTES
-              _uiState.update {
-                it.copy(preferredLocations = preferences?.preferredLocations.orEmpty())
+              _uiState.update { state ->
+                val updatedEndTime =
+                    if (!state.hasSetCustomEndTime && state.startTime != null) {
+                      state.startTime.plusMinutes(sessionLengthMinutes.toLong())
+                    } else {
+                      state.endTime
+                    }
+                state.copy(
+                    endTime = updatedEndTime,
+                    preferredLocations = preferences?.preferredLocations.orEmpty(),
+                )
               }
             }
             .flatMapLatest { user ->
@@ -381,6 +390,34 @@ class EventPlanningViewModel(
       return
     }
     resetForm(kind)
+  }
+
+  /**
+   * Pre-fills the create form with demo defaults for [kind], leaving
+   * [EventPlanningUiState.hasSetCustomEndTime] false so the end time autocompletes from user
+   * preferences.
+   */
+  fun applyDemoDefaults(kind: EventKind) {
+    if (_uiState.value.isEditing || _uiState.value.subjectTrackingPrompt != null) {
+      return
+    }
+    val preset = DemoEventDefaults.presetFor(kind, clock)
+    val computedEndTime = preset.startTime.plusMinutes(sessionLengthMinutes.toLong())
+    _uiState.update {
+      it.withoutResults()
+          .copy(
+              eventKind = kind,
+              type = preset.type,
+              subject = preset.subject,
+              date = preset.date,
+              startTime = preset.startTime,
+              endTime = computedEndTime,
+              hasSetCustomEndTime = false,
+              location = preset.location,
+              description = preset.description,
+              tasks = preset.tasks,
+          )
+    }
   }
 
   /** Updates the event activity kind. */
