@@ -4,6 +4,7 @@ package com.android.sample.ui.stats
 
 import android.content.Context
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -241,6 +242,79 @@ class SubjectStatsDetailScreenTest {
         .assertIsDisplayed()
   }
 
+  /** Each card is clickable and reports the id of its own session, not of another one. */
+  @Test
+  fun tappingASessionCardReportsItsEventId() {
+    val clicked = mutableListOf<String>()
+    setContent(state(sessions = listOf(perfect, half)), onEventClick = { clicked += it })
+
+    listOf("half", "perfect").forEach {
+      composeTestRule
+          .onNodeWithTag(SubjectStatsDetailTestTags.sessionCard(it))
+          .performScrollTo()
+          .assertHasClickAction()
+          .performClick()
+    }
+
+    assertEquals(listOf("half", "perfect"), clicked)
+  }
+
+  /** The summary row and the feedback have their own semantics nodes but still open the event. */
+  @Test
+  fun tappingTheSummaryOrTheFeedbackOfACardReportsItsEventId() {
+    val clicked = mutableListOf<String>()
+    setContent(state(), onEventClick = { clicked += it })
+
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionRing("perfect"))
+        .performScrollTo()
+        .performClick()
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .performScrollTo()
+        .performClick()
+
+    assertEquals(listOf("perfect", "perfect"), clicked)
+  }
+
+  /** The stateful screen passes the tapped session on to its caller. */
+  @Test
+  fun screenForwardsTheTappedSessionToItsCaller() {
+    val clock = Clock.fixed(Instant.parse("2026-10-28T12:00:00Z"), ZoneId.of("Europe/Zurich"))
+    val auth = TestAuthRepository()
+    auth.currentUser.value = UserAccount("alice", "alice@epfl.ch", "Alice")
+    val events = InMemoryEventsRepository()
+    val logs = InMemoryStudyLogRepository()
+    val subjects = InMemoryTrackedSubjectRepository()
+    runBlocking {
+      subjects.saveDecisions("alice", mapOf("Algebra" to true))
+      saveRecorded(events, logs, "now", "2026-10-26T08:00:00Z")
+    }
+    val viewModel =
+        SubjectStatsDetailViewModel(
+            subject = "Algebra",
+            authRepository = auth,
+            preferencesRepository = NoPreferences,
+            trackedSubjectRepository = subjects,
+            studyLogRepository = logs,
+            eventsRepository = events,
+            clock = clock,
+            minuteTicks = kotlinx.coroutines.flow.emptyFlow(),
+        )
+    val clicked = mutableListOf<String>()
+    composeTestRule.setContent {
+      SubjectStatsDetailScreen("Algebra", {}, viewModel, onEventClick = { clicked += it })
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(SubjectStatsDetailTestTags.sessionCard("now"))
+        .performScrollTo()
+        .performClick()
+
+    assertEquals(listOf("now"), clicked)
+  }
+
   @Test
   fun lightPreviewRenders() {
     composeTestRule.setContent { SubjectStatsDetailLightPreview() }
@@ -322,6 +396,7 @@ class SubjectStatsDetailScreenTest {
       onBackClick: () -> Unit = {},
       onSelectWeek: (LocalDate) -> Unit = {},
       onRetry: () -> Unit = {},
+      onEventClick: (String) -> Unit = {},
   ) {
     composeTestRule.setContent {
       SubjectStatsDetailContent(
@@ -330,6 +405,7 @@ class SubjectStatsDetailScreenTest {
           onSelectWeek = onSelectWeek,
           onRetry = onRetry,
           zoneId = ZoneId.of("UTC"),
+          onEventClick = onEventClick,
       )
     }
   }
