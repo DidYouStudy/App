@@ -17,6 +17,7 @@ import com.android.sample.model.connectivity.ConnectivityObserver
 import com.android.sample.model.connectivity.ConnectivityObserverProvider
 import com.android.sample.model.connectivity.collectWhileObserved
 import com.android.sample.model.connectivity.runOnlineWrite
+import com.android.sample.model.event.applyTextLimit
 import com.android.sample.model.profile.AndroidImageCompressor
 import com.android.sample.model.profile.ImageCompressor
 import com.android.sample.model.profile.ProfileException
@@ -374,19 +375,24 @@ class SettingsViewModel(
   }
 
   /**
-   * Updates the text typed in the dialog and re-validates it. Leading whitespace is dropped and the
-   * text is capped at [UsernamePolicy.MAX_LENGTH], so spaces never use up the limit. Ignored while
-   * a save is running.
+   * Updates the text typed in the dialog and re-validates it, ignoring leading whitespace. A name
+   * over [UsernamePolicy.MAX_LENGTH] is kept so the dialog can show [UsernameError.TOO_LONG]; text
+   * past [MAX_USERNAME_INPUT_LENGTH] is dropped to keep the field bounded, without splitting an
+   * emoji. Ignored while saving.
    */
   fun onUsernameInputChange(input: String) {
     _uiState.update { state ->
       val edit = state.usernameEdit
       if (edit == null || edit.isSaving) state
-      else
-          state.copy(
-              usernameEdit =
-                  editState(input.trimStart().take(UsernamePolicy.MAX_LENGTH), state.username)
-          )
+      else {
+        val bounded =
+            applyTextLimit(
+                current = edit.input,
+                newValue = input.trimStart(),
+                limit = MAX_USERNAME_INPUT_LENGTH,
+            )
+        state.copy(usernameEdit = editState(bounded, state.username))
+      }
     }
   }
 
