@@ -21,9 +21,6 @@
     <!-- Polling interval when waiting for map projection, in milliseconds. -->
     <integer name="map_projection_poll_interval_ms">50</integer>
 
-    <!-- Largest share of the screen height taken by the list of sessions opened from a pin. -->
-    <item name="map_session_list_max_height_fraction" type="dimen" format="float">0.45</item>
-
     <!-- Angles, in degrees, used to draw the pin's outline. -->
     <integer name="map_quarter_turn_degrees">90</integer>
     <integer name="map_full_turn_degrees">360</integer>

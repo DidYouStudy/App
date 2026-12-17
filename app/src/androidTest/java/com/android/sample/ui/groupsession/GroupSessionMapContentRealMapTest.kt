@@ -284,10 +284,16 @@ class GroupSessionMapContentRealMapTest {
   @Test
   fun filterRadius_tappingInsideCircleClosesOpenSessionList() {
     val userLocation = Location(46.5191, 6.5668)
+    val focusZoom = ResourcesCompat.getFloat(targetContext.resources, R.dimen.map_focus_zoom)
     showContent(userLocation = userLocation, filterRadiusMeters = 500)
     waitForCircleInView(userLocation, 500)
 
     map.tapPinUntil(aab.location.toLatLng()) { listIsShown() }
+    // Wait until the pin-focus zoom finishes before tapping north of the pin; at the zoomed-out
+    // circle view, 0.0003° north is only a few dp away and can land on the pin itself.
+    composeTestRule.waitUntil(MapTestDriver.TIMEOUT_MS) {
+      !camera.isMoving && camera.position.zoom >= focusZoom - 0.05f
+    }
     map.waitForCameraStill()
 
     // Tap inside the circle north of the pin, in the half of the screen the list does not cover.

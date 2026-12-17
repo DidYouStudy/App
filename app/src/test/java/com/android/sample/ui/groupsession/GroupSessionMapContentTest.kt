@@ -7,22 +7,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,6 +76,8 @@ class GroupSessionMapContentTest {
       isCreator: Boolean = false,
       isMember: Boolean = false,
       isActionInProgress: Boolean = false,
+      description: String? = null,
+      location: String? = null,
   ) =
       GroupSessionItem(
           session =
@@ -81,6 +90,8 @@ class GroupSessionMapContentTest {
                       EventDetails(
                           type = EventType.STUDY_SESSION,
                           subject = subject,
+                          description = description,
+                          location = location,
                           startsAt = now.plusSeconds(3600),
                           endsAt = now.plusSeconds(7200),
                       ),
@@ -113,10 +124,12 @@ class GroupSessionMapContentTest {
       onJoin: (String) -> Unit = {},
       onLeave: (String) -> Unit = {},
       onEdit: (String) -> Unit = {},
+      onParticipantsClick: (String) -> Unit = {},
       initialSelectedRoom: String? = null,
       userLocation: Location? = null,
       cameraDestination: CameraDestination? = null,
       hasLocationPermission: Boolean = false,
+      actionsEnabled: Boolean = true,
       filterRadiusMeters: Int? = null,
       roomsToShow: List<RoomSessions> = rooms,
   ) {
@@ -130,10 +143,12 @@ class GroupSessionMapContentTest {
             onJoin = onJoin,
             onLeave = onLeave,
             onEdit = onEdit,
+            onParticipantsClick = onParticipantsClick,
             initialSelectedRoom = initialSelectedRoom,
             userLocation = userLocation,
             cameraDestination = cameraDestination,
             hasLocationPermission = hasLocationPermission,
+            actionsEnabled = actionsEnabled,
             filterRadiusMeters = filterRadiusMeters,
         )
       }
@@ -374,7 +389,10 @@ class GroupSessionMapContentTest {
   fun tappingTheMap_closesTheList() {
     setContent(initialSelectedRoom = "AAB 0 26")
 
-    composeTestRule.onNodeWithText(MAP_TITLE).performClick()
+    // Tap the exposed map area above the floating session card.
+    composeTestRule.onNodeWithText(MAP_TITLE).performTouchInput {
+      click(Offset(centerX, top + 16f))
+    }
 
     composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).assertDoesNotExist()
   }
@@ -395,7 +413,9 @@ class GroupSessionMapContentTest {
       }
     }
     // Closing the list changes the selection away from its initial value.
-    composeTestRule.onNodeWithText(MAP_TITLE).performClick()
+    composeTestRule.onNodeWithText(MAP_TITLE).performTouchInput {
+      click(Offset(centerX, top + 16f))
+    }
 
     restoration.emulateSavedInstanceStateRestore()
 
@@ -493,6 +513,124 @@ class GroupSessionMapContentTest {
     composeTestRule.onNodeWithText(EDIT_LABEL).performClick()
 
     assertEquals("s4", edited)
+  }
+
+  /** A single session card displays all of its content directly without a pager indicator. */
+  @Test
+  fun singleSessionCard_displaysFullContentWithoutIndicator() {
+    val fullSession =
+        item(
+            id = "full-1",
+            subject = "Discrete Maths",
+            description = "Solving past exam sheets together",
+            location = cm.name,
+        )
+    setContent(
+        initialSelectedRoom = cm.name,
+        roomsToShow = listOf(RoomSessions(cm, listOf(fullSession))),
+    )
+
+    composeTestRule.onNodeWithText("Discrete Maths").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Solving past exam sheets together").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.LOCATION_PILL).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.PARTICIPANTS_PILL).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(GroupSessionScreenTestTags.joinButton("full-1"))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR)
+        .assertDoesNotExist()
+  }
+
+  /** Multiple sessions in the same room swipe horizontally and show a pager indicator. */
+  @Test
+  fun multipleSessionsInRoom_swipeHorizontallyAndShowIndicator() {
+    setContent(initialSelectedRoom = aab.name)
+
+    composeTestRule
+        .onNodeWithTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithText("Maths").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Physics").assertIsDisplayed()
+  }
+
+  /** Switching to another multi-session room resets the carousel back to the first session. */
+  @Test
+  fun switchingSelectedRoom_resetsCarouselToFirstSession() {
+    val biology = item("s6", "Biology")
+    val multiSessionRooms =
+        listOf(
+            RoomSessions(aab, listOf(maths, physics)),
+            RoomSessions(cm, listOf(chemistry, biology)),
+        )
+    var selectedRoom by mutableStateOf<String?>(aab.name)
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalInspectionMode provides true) {
+        GroupSessionMapContent(
+            rooms = multiSessionRooms,
+            now = now,
+            onJoin = {},
+            onLeave = {},
+            onEdit = {},
+            selectedRoom = selectedRoom,
+            onSelectedRoomChange = { selectedRoom = it },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Maths").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(GroupSessionMapTestTags.SESSION_LIST).performTouchInput {
+      swipeLeft()
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Physics").assertIsDisplayed()
+
+    selectedRoom = cm.name
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithText("Chemistry").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Biology").assertIsNotDisplayed()
+    val dots =
+        composeTestRule
+            .onNodeWithTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR)
+            .onChildren()
+    dots[0].assertIsSelected()
+    dots[1].assertIsNotSelected()
+  }
+
+  /** Leave and participants interactions work on cards inside the horizontal carousel. */
+  @Test
+  fun leaveAndParticipantsOnCarouselCard_reportSessionId() {
+    var left: String? = null
+    var participantsOpened: String? = null
+    val joinedSession = item("s-joined", "Algorithms", isMember = true)
+    setContent(
+        onLeave = { left = it },
+        onParticipantsClick = { participantsOpened = it },
+        initialSelectedRoom = cm.name,
+        roomsToShow = listOf(RoomSessions(cm, listOf(joinedSession))),
+    )
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.PARTICIPANTS_PILL).performClick()
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.leaveButton("s-joined")).performClick()
+
+    assertEquals("s-joined", participantsOpened)
+    assertEquals("s-joined", left)
+  }
+
+  /** Action buttons in the horizontal carousel are disabled while offline. */
+  @Test
+  fun carouselCard_disablesActionsWhenOffline() {
+    setContent(initialSelectedRoom = cm.name, actionsEnabled = false)
+
+    composeTestRule.onNodeWithTag(GroupSessionScreenTestTags.joinButton("s3")).assertIsNotEnabled()
   }
 
   /** The bounds of the [dropletPath] of [size], with the turns in degrees. */
