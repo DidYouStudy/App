@@ -183,8 +183,6 @@ object DemoGroupSessionCatalog {
 
   private val startTimes: List<LocalTime> =
       listOf(
-          LocalTime.of(8, 30),
-          LocalTime.of(9, 0),
           LocalTime.of(10, 0),
           LocalTime.of(11, 0),
           LocalTime.of(13, 15),
