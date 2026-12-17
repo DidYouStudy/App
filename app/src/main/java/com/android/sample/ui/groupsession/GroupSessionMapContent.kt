@@ -179,6 +179,8 @@ fun GroupSessionMapContent(
         hasLocationPermission = hasLocationPermission,
         campusCenter = campusCenter,
         filterRadiusMeters = filterRadiusMeters,
+        bottomContentPadding =
+            if (selected != null) Dimens.mapSelectedCardBottomPadding else Dimens.noPadding,
     )
     if (selected != null) {
       SessionCardCarousel(
