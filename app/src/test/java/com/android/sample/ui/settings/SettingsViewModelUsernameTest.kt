@@ -213,6 +213,17 @@ class SettingsViewModelUsernameTest {
     assertFalse(vm.edit().canSave)
   }
 
+  /** An emoji cut by the field's bound is dropped whole, not split in half. */
+  @Test
+  fun emojiAtTheBound_isNotSplit() = runTest {
+    val vm = viewModel()
+    val letters = "a".repeat(MAX_USERNAME_INPUT_LENGTH - 1)
+    vm.type(letters + "😀")
+
+    assertEquals(letters, vm.edit().input)
+    assertEquals(UsernameError.TOO_LONG, vm.edit().error)
+  }
+
   @Test
   fun leadingWhitespace_isDroppedAndDoesNotUseUpTheLimit() = runTest {
     val vm = viewModel()
