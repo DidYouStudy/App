@@ -39,7 +39,7 @@ import com.android.sample.ui.sharedComponents.ConfirmDeleteEventDialogTestTags a
 import com.android.sample.ui.stats.SubjectStatsDetailTestTags as StatsTags
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -165,8 +165,10 @@ class SubjectStatsEventNavigationTest {
   @Test
   fun dashboardDayCardOpensEventDetails() {
     // A time that does not cover now, so the event is only listed in "Your day".
-    val hour = if (LocalTime.now().hour < 12) 20 else 2
-    val today = event("today-event", LocalDate.now(), "Today's session", hour)
+    // Read the clock once, so the date and the hour cannot fall on two sides of midnight.
+    val now = LocalDateTime.now()
+    val hour = if (now.hour < 12) 20 else 2
+    val today = event("today-event", now.toLocalDate(), "Today's session", hour)
     runBlocking { events.saveEvent(today).getOrThrow() }
 
     composeRule

@@ -484,10 +484,7 @@ private fun SessionCard(
           color =
               if (feedback == null) MaterialTheme.colorScheme.onSurfaceVariant
               else MaterialTheme.colorScheme.onSurface,
-          // Kept as its own semantics node, so the clickable card does not absorb it.
-          modifier =
-              Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId))
-                  .semantics(mergeDescendants = true) {},
+          modifier = Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
       )
     }
   }

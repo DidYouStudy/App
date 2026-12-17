@@ -212,11 +212,17 @@ class SubjectStatsDetailScreenTest {
     )
 
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .onNodeWithTag(
+            SubjectStatsDetailTestTags.sessionFeedback("perfect"),
+            useUnmergedTree = true,
+        )
         .performScrollTo()
         .assertTextEquals("Great focus")
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("half"))
+        .onNodeWithTag(
+            SubjectStatsDetailTestTags.sessionFeedback("half"),
+            useUnmergedTree = true,
+        )
         .performScrollTo()
         .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
   }
@@ -230,10 +236,16 @@ class SubjectStatsDetailScreenTest {
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .onNodeWithTag(
+            SubjectStatsDetailTestTags.sessionFeedback("perfect"),
+            useUnmergedTree = true,
+        )
         .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("half"))
+        .onNodeWithTag(
+            SubjectStatsDetailTestTags.sessionFeedback("half"),
+            useUnmergedTree = true,
+        )
         .performScrollTo()
         .assertTextEquals(context.getString(R.string.subject_stats_feedback_placeholder))
     composeTestRule
@@ -259,7 +271,7 @@ class SubjectStatsDetailScreenTest {
     assertEquals(listOf("half", "perfect"), clicked)
   }
 
-  /** The summary row and the feedback have their own semantics nodes but still open the event. */
+  /** Tapping the summary row or the feedback text, not only the card's node, opens the event. */
   @Test
   fun tappingTheSummaryOrTheFeedbackOfACardReportsItsEventId() {
     val clicked = mutableListOf<String>()
@@ -270,7 +282,10 @@ class SubjectStatsDetailScreenTest {
         .performScrollTo()
         .performClick()
     composeTestRule
-        .onNodeWithTag(SubjectStatsDetailTestTags.sessionFeedback("perfect"))
+        .onNodeWithTag(
+            SubjectStatsDetailTestTags.sessionFeedback("perfect"),
+            useUnmergedTree = true,
+        )
         .performScrollTo()
         .performClick()
 
