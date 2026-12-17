@@ -4,20 +4,15 @@
 // Co-authored-by: OpenAI Codex
 package com.android.sample.ui.groupsession
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +32,7 @@ import com.android.sample.model.event.EventType
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.location.CampusLocationRepositoryProvider
 import com.android.sample.model.location.Location
+import com.android.sample.ui.sharedComponents.PagerIndicator
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -249,37 +244,12 @@ private fun SessionCardCarousel(
         )
       }
       if (room.items.size > 1) {
-        SessionCarouselIndicator(
+        PagerIndicator(
             pageCount = room.items.size,
             currentPage = pagerState.currentPage,
             modifier = Modifier.testTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR),
         )
       }
-    }
-  }
-}
-
-/** Page indicator dots showing which session is active in the map carousel. */
-@Composable
-private fun SessionCarouselIndicator(
-    pageCount: Int,
-    currentPage: Int,
-    modifier: Modifier = Modifier,
-) {
-  Row(
-      modifier = modifier,
-      horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-      verticalAlignment = Alignment.CenterVertically,
-  ) {
-    repeat(pageCount) { page ->
-      val isSelected = page == currentPage
-      val size =
-          if (isSelected) Dimens.pagerIndicatorActiveDotSize
-          else Dimens.pagerIndicatorInactiveDotSize
-      val color =
-          if (isSelected) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.outlineVariant
-      Box(modifier = Modifier.size(size).clip(CircleShape).background(color))
     }
   }
 }
