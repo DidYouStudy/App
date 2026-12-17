@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Gemini 3.6 Flash
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Gemini 4 Neon
@@ -9,6 +10,8 @@ object DashboardContentTestTags {
   const val YOUR_DAY_CARD = "dashboard_yourDayCard"
   const val YOUR_DAY_TITLE = "dashboard_yourDayTitle"
   const val EMPTY_DAY = "dashboard_emptyDay"
+  const val EMPTY_DAY_TITLE = "dashboard_emptyDayTitle"
+  const val EMPTY_DAY_HINT = "dashboard_emptyDayHint"
   const val STATS_CARD = "dashboard_statsCard"
   const val STATS_TITLE = "dashboard_statsTitle"
   const val ADD_BUTTON = "dashboard_addButton"

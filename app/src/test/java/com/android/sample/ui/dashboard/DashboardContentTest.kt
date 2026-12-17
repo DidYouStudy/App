@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: Gemini <noreply@google.com>
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -53,6 +55,8 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.Dimens
+import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.labelRes
 import com.android.sample.ui.theme.pluralLabelRes
@@ -523,11 +527,40 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
         .assertIsDisplayed()
+        .assertHeightIsAtLeast(Dimens.yourDayEmptyMinHeight)
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_TITLE)
+        .assertIsDisplayed()
         .assertTextEquals(context.getString(R.string.dashboard_no_sessions))
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_HINT)
+        .assertIsDisplayed()
+        .assertTextEquals(context.getString(R.string.dashboard_no_sessions_hint))
     composeTestRule.onNodeWithTag(DashboardContentTestTags.sessionItem(0)).assertDoesNotExist()
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
         .assertDoesNotExist()
+  }
+
+  /** At a 2x font scale the empty day box grows past its minimum height and clips neither text. */
+  @Test
+  fun emptyDayBox_expandsWithoutClippingTextAtLargeFontScale() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DashboardContent(sessions = emptyList())
+      }
+    }
+
+    assertFullTextVisible(context.getString(R.string.dashboard_no_sessions))
+    assertFullTextVisible(context.getString(R.string.dashboard_no_sessions_hint))
+    // Both texts wrap on several lines at 2x, so the box must exceed its minimum height.
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
+        .assertHeightIsAtLeast(Dimens.yourDayEmptyMinHeight + Spacing.extraSmall)
   }
 
   @Test
@@ -551,6 +584,8 @@ class DashboardContentTest {
     composeTestRule.setContent { DashboardContent(sessions = sessions) }
 
     composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_TITLE).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_HINT).assertDoesNotExist()
     sessions.forEachIndexed { index, session ->
       val itemTag = DashboardContentTestTags.sessionItem(index)
       val itemNode = composeTestRule.onNodeWithTag(itemTag, useUnmergedTree = true)
@@ -1974,6 +2009,7 @@ class DashboardContentTest {
   fun previewFunctionsExecuteCleanly() {
     composeTestRule.setContent {
       Column {
+        DashboardDayCardEmptyPreview()
         DashboardCurrentSessionStudyPreview()
         DashboardCurrentSessionBreakPreview()
         DashboardCurrentSessionUntrackedPreview()

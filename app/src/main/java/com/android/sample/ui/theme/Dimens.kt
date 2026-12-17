@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude AI Agent
@@ -49,6 +50,7 @@ object Dimens {
   val sessionTimelineLineWidth = 2.dp
   val sessionTimelineDotGap = 2.dp
   val sessionParticipantsPillHeight = 30.dp
+  val yourDayEmptyMinHeight = 80.dp
   val fabClearance = 88.dp
   /** Standard Material 3 floating action button size, used to align sibling floating controls. */
   val fabSize = 56.dp
