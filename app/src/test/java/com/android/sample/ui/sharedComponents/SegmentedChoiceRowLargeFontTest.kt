@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.ui.sharedComponents
 
 import android.content.Context
@@ -56,7 +57,7 @@ class SegmentedChoiceRowLargeFontTest {
   private val typeLabels =
       listOf(
           R.string.group_session_filter_type_study,
-          R.string.group_session_filter_type_course,
+          R.string.group_session_filter_type_lecture,
           R.string.group_session_filter_type_exercise,
           R.string.group_session_filter_type_lab,
           R.string.group_session_filter_type_project,
@@ -182,16 +183,26 @@ class SegmentedChoiceRowLargeFontTest {
     heights.forEach { assertEquals(expectedHeight, it, 0.5f) }
   }
 
-  /** Checks that fixed-width session-type chips remain 85 dp wide at the default font scale. */
+  /**
+   * Checks that session-type chips stay at least 85 dp wide at the default font scale, keeping the
+   * 85 dp default for short labels and expanding for "Study session" so it stays readable.
+   */
   @Test
   fun fixedWidthSessionTypeChipsKeepTheirDefaultWidth() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val studySessionLabel = context.getString(R.string.group_session_filter_type_study)
     val labels = labelsFor(typeLabels)
     renderRow(labels, fontScale = 1f, itemWidth = Dimens.groupSessionFilterTypeChipWidth)
 
     val expectedWidth = 85f
     labels.forEach { label ->
       val widthInDp = chipWidthInDp(label, scroll = true)
-      assertEquals(expectedWidth, widthInDp, 0.5f)
+      if (label == studySessionLabel) {
+        assertTrue(widthInDp > expectedWidth)
+        assertReadable(label)
+      } else {
+        assertEquals(expectedWidth, widthInDp, 0.5f)
+      }
     }
   }
 
