@@ -106,12 +106,14 @@ private const val FULL_PERCENT = 100f
  * @param onBackClick called when the user taps the back button.
  * @param viewModel ViewModel providing the screen state, scoped to the navigation entry so the
  *   selected week survives rotation.
+ * @param onEventClick called with the event id of the tapped session card.
  */
 @Composable
 fun SubjectStatsDetailScreen(
     subject: String,
     onBackClick: () -> Unit,
     viewModel: SubjectStatsDetailViewModel = subjectStatsDetailViewModel(subject),
+    onEventClick: (String) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   SubjectStatsDetailContent(
@@ -120,6 +122,7 @@ fun SubjectStatsDetailScreen(
       onSelectWeek = viewModel::selectWeek,
       onRetry = viewModel::retry,
       isOffline = rememberIsOffline(),
+      onEventClick = onEventClick,
   )
 }
 
@@ -140,8 +143,8 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
 
 /**
  * Stateless subject detail statistics screen: a top bar with the subject, the week chips, the
- * overview of the selected week, and one card per session with its focus ring and the student's
- * text feedback, or a placeholder when none was left.
+ * overview of the selected week, and one clickable card per session with its focus ring and the
+ * student's text feedback, or a placeholder when none was left.
  *
  * @param uiState what to show.
  * @param onBackClick called when the user taps the back button.
@@ -149,6 +152,7 @@ private const val SUBJECT_VIEW_MODEL_KEY_PREFIX = "subject_stats_detail_"
  * @param onRetry called when the user taps Retry after a load error.
  * @param isOffline whether to show the offline banner under the top bar.
  * @param zoneId time zone used to show the day of each session.
+ * @param onEventClick called with the event id of the tapped session card.
  */
 @Composable
 fun SubjectStatsDetailContent(
@@ -158,6 +162,7 @@ fun SubjectStatsDetailContent(
     onRetry: () -> Unit,
     isOffline: Boolean = false,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    onEventClick: (String) -> Unit = {},
 ) {
   Scaffold(
       topBar = {
@@ -188,7 +193,7 @@ fun SubjectStatsDetailContent(
             if (uiState.sessions.isNotEmpty() && !uiState.isLoading) {
               WeeklyOverviewCard(uiState.sessions)
             }
-            SessionsSection(uiState, zoneId)
+            SessionsSection(uiState, zoneId, onEventClick)
           }
         }
       },
@@ -276,11 +281,15 @@ private const val DAY_MONTH_PATTERN = "d MMM"
 private const val DAY_WITH_NAME_PATTERN = "EEE d MMM"
 private const val DAYS_TO_SUNDAY = 6L
 
-/** The loading indicator, the empty-week message, or the session cards of the selected week. */
+/**
+ * The loading indicator, the empty-week message, or the session cards of the selected week. Tapping
+ * a card calls [onEventClick] with its event id.
+ */
 @Composable
 private fun SessionsSection(
     uiState: SubjectStatsDetailUiState,
     zoneId: ZoneId,
+    onEventClick: (String) -> Unit,
 ) {
   Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
     Text(
@@ -308,7 +317,12 @@ private fun SessionsSection(
               verticalArrangement = Arrangement.spacedBy(Spacing.medium),
           ) {
             uiState.sessions.forEach {
-              SessionCard(it, uiState.sessionFeedback[it.eventId], zoneId)
+              SessionCard(
+                  session = it,
+                  feedback = uiState.sessionFeedback[it.eventId],
+                  zoneId = zoneId,
+                  onClick = { onEventClick(it.eventId) },
+              )
             }
           }
     }
@@ -384,10 +398,15 @@ internal fun overviewPercent(studied: Duration, planned: Duration): Int =
 /**
  * One session: its ring, day, actual and planned focus and event type, then its feedback block
  * below a divider. The feedback is the student's text [feedback], or a placeholder when none was
- * left.
+ * left. Tapping anywhere on the card calls [onClick].
  */
 @Composable
-private fun SessionCard(session: SessionFocusStat, feedback: String?, zoneId: ZoneId) {
+private fun SessionCard(
+    session: SessionFocusStat,
+    feedback: String?,
+    zoneId: ZoneId,
+    onClick: () -> Unit,
+) {
   val locale = LocalConfiguration.current.locales[0]
   val day =
       DateTimeFormatter.ofPattern(DAY_WITH_NAME_PATTERN, locale)
@@ -403,6 +422,7 @@ private fun SessionCard(session: SessionFocusStat, feedback: String?, zoneId: Zo
       stringResource(R.string.subject_stats_ring_description, session.focusScorePercent, day, focus)
   val color = eventColor(session.eventType)
   OutlinedCard(
+      onClick = onClick,
       modifier =
           Modifier.fillMaxWidth().testTag(SubjectStatsDetailTestTags.sessionCard(session.eventId)),
       shape = RoundedCornerShape(Dimens.subjectStatsCardCorner),
@@ -464,7 +484,10 @@ private fun SessionCard(session: SessionFocusStat, feedback: String?, zoneId: Zo
           color =
               if (feedback == null) MaterialTheme.colorScheme.onSurfaceVariant
               else MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId)),
+          // Kept as its own semantics node, so the clickable card does not absorb it.
+          modifier =
+              Modifier.testTag(SubjectStatsDetailTestTags.sessionFeedback(session.eventId))
+                  .semantics(mergeDescendants = true) {},
       )
     }
   }
