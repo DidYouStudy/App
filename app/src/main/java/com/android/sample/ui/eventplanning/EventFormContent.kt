@@ -3,6 +3,7 @@
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import com.android.sample.ui.sharedComponents.OutlinedInputField
 import com.android.sample.ui.sharedComponents.SectionLabel
 import com.android.sample.ui.sharedComponents.SelectorFieldPill
 import com.android.sample.ui.sharedComponents.TaskRowItem
+import com.android.sample.ui.sharedComponents.TextLimitMessage
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.label
@@ -111,6 +113,9 @@ fun EventFormContent(
   val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
   var showTypeMenu by rememberSaveable { mutableStateOf(false) }
   var pillWidth by remember { mutableStateOf(Dimens.noPadding) }
+  // What was kept of a description edit that did not fit; null again after the next edit.
+  var cutDescription by rememberSaveable { mutableStateOf<String?>(null) }
+  val isDescriptionCut = cutDescription == uiState.description
 
   val isDateMissing = isValidationError && uiState.date == null
   val isStartTimeMissing = isValidationError && uiState.startTime == null
@@ -288,14 +293,24 @@ fun EventFormContent(
     )
     OutlinedInputField(
         value = uiState.description,
-        onValueChange = onDescriptionChange,
+        onValueChange = {
+          if (it != uiState.description) cutDescription = null
+          onDescriptionChange(it)
+        },
         placeholder = stringResource(R.string.event_planning_description_placeholder),
         testTag = FormContentTestTags.DESCRIPTION_INPUT,
+        onCut = { cutDescription = it },
     )
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = Spacing.extraSmall),
         horizontalArrangement = Arrangement.End,
     ) {
+      TextLimitMessage(
+          length = uiState.description.length,
+          limit = EventTextLimits.DESCRIPTION,
+          modifier = Modifier.weight(1f).padding(end = Spacing.small),
+          wasCut = isDescriptionCut,
+      )
       Text(
           text =
               stringResource(
@@ -305,7 +320,7 @@ fun EventFormContent(
               ),
           style = MaterialTheme.typography.labelSmall,
           color =
-              if (uiState.description.length > EventTextLimits.DESCRIPTION) {
+              if (isDescriptionCut || uiState.description.length >= EventTextLimits.DESCRIPTION) {
                 MaterialTheme.colorScheme.error
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
