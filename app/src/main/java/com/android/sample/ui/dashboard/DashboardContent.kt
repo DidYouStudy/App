@@ -646,10 +646,11 @@ private fun DashboardEmptyDayBox(modifier: Modifier = Modifier) {
           modifier
               .fillMaxWidth()
               .heightIn(min = Dimens.yourDayEmptyMinHeight)
+              // Tagged before the padding so the node covers the whole box, not just its content.
+              .testTag(DashboardContentTestTags.EMPTY_DAY)
               .clip(RoundedCornerShape(Dimens.cornerMedium))
               .background(MaterialTheme.colorScheme.surfaceContainer)
-              .padding(Spacing.medium)
-              .testTag(DashboardContentTestTags.EMPTY_DAY),
+              .padding(Spacing.medium),
       verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall, Alignment.CenterVertically),
       horizontalAlignment = Alignment.CenterHorizontally,
   ) {

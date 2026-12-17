@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -54,6 +55,7 @@ import com.android.sample.model.session.RingMode
 import com.android.sample.model.session.RingState
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.theme.DidYouStudyTheme
+import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.labelRes
 import com.android.sample.ui.theme.pluralLabelRes
@@ -521,7 +523,10 @@ class DashboardContentTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     composeTestRule.setContent { DashboardContent(sessions = emptyList()) }
 
-    composeTestRule.onNodeWithTag(DashboardContentTestTags.EMPTY_DAY).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
+        .assertIsDisplayed()
+        .assertHeightIsAtLeast(Dimens.yourDayEmptyMinHeight)
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY_TITLE)
         .assertIsDisplayed()
