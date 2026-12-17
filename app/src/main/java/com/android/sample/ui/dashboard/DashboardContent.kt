@@ -71,7 +71,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -89,6 +88,7 @@ import com.android.sample.model.session.RingState
 import com.android.sample.model.subject.SubjectPriority
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.sharedComponents.CompactParticipantsPill
+import com.android.sample.ui.sharedComponents.PagerIndicator
 import com.android.sample.ui.sharedComponents.TaskCheckRow
 import com.android.sample.ui.theme.CardTitleTextStyle
 import com.android.sample.ui.theme.DidYouStudyTheme
@@ -296,37 +296,6 @@ private fun DashboardCurrentEventSection(
           modifier =
               Modifier.align(Alignment.CenterHorizontally)
                   .testTag(DashboardContentTestTags.CURRENT_EVENT_PAGER_INDICATOR),
-      )
-    }
-  }
-}
-
-/** Page indicator dots for the current session carousel. */
-@Composable
-private fun PagerIndicator(
-    pageCount: Int,
-    currentPage: Int,
-    modifier: Modifier = Modifier,
-) {
-  Row(
-      modifier = modifier,
-      horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-      verticalAlignment = Alignment.CenterVertically,
-  ) {
-    repeat(pageCount) { page ->
-      val isSelected = page == currentPage
-      Box(
-          modifier =
-              Modifier.size(
-                      if (isSelected) Dimens.pagerIndicatorActiveDotSize
-                      else Dimens.pagerIndicatorInactiveDotSize
-                  )
-                  .clip(CircleShape)
-                  .background(
-                      if (isSelected) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.outlineVariant
-                  )
-                  .semantics { selected = isSelected }
       )
     }
   }
