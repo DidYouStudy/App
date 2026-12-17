@@ -5,8 +5,11 @@ package com.android.sample.model.event
 
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -82,6 +85,25 @@ class GroupSessionTest {
 
     assertThrows(IllegalArgumentException::class.java) {
       session().copy(memberIds = members + listOf("creator", "extra"))
+    }
+  }
+
+  /** A session defaults to public, and a stored hash makes it private. */
+  @Test
+  fun passwordHash_nullIsPublicAndNonNullIsPrivate() {
+    assertNull(session().passwordHash)
+    assertFalse(session().isPrivate)
+
+    val hash = "a".repeat(EventTextLimits.GROUP_SESSION_PASSWORD_HASH)
+    assertEquals(hash, session().copy(passwordHash = hash).passwordHash)
+    assertTrue(session().copy(passwordHash = hash).isPrivate)
+  }
+
+  /** A blank or over-limit password hash is rejected. */
+  @Test
+  fun passwordHash_blankOrTooLongIsRejected() {
+    for (bad in listOf("", "   ", "a".repeat(EventTextLimits.GROUP_SESSION_PASSWORD_HASH + 1))) {
+      assertThrows(IllegalArgumentException::class.java) { session().copy(passwordHash = bad) }
     }
   }
 

@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
 
 import com.android.sample.model.event.EventDetails
@@ -240,6 +241,24 @@ class GroupSessionsRepositoryFirestoreTest {
                 GroupSessionFirestoreMapper.UPDATED_AT to FieldValue.serverTimestamp(),
             )
     assertEquals(expected, written.firstValue)
+  }
+
+  /** A new private session writes its password hash, and an edit of it never sends the hash. */
+  @Test
+  fun passwordHashIsWrittenOnCreateButNeverOnEdit() = runTest {
+    val hash = "ab".repeat(32)
+    val created = runTransactionsWith(storedData = null)
+    repository.saveSession("owner", session("id").copy(passwordHash = hash)).getOrThrow()
+    val createdFields = argumentCaptor<Map<String, Any?>>()
+    verify(created).set(eq(document), createdFields.capture())
+    assertEquals(hash, createdFields.firstValue[GroupSessionFirestoreMapper.PASSWORD_HASH])
+
+    val stored = session("id").copy(passwordHash = hash)
+    val edited = runTransactionsWith(GroupSessionFirestoreMapper.encode(stored))
+    repository.saveSession("owner", stored.copy(passwordHash = "cd".repeat(32))).getOrThrow()
+    val editedFields = argumentCaptor<Map<String, Any>>()
+    verify(edited).update(eq(document), editedFields.capture())
+    assertFalse(editedFields.firstValue.containsKey(GroupSessionFirestoreMapper.PASSWORD_HASH))
   }
 
   /** An edit sends only editable fields, with the server's time as the edit time. */

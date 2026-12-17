@@ -1,18 +1,25 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.event
 
 /**
  * Character limits shared by event text fields and their ViewModel.
  *
- * `firestore.rules` enforces the same [SUBJECT], [LOCATION] and [DESCRIPTION] limits for group
- * sessions; change both files together.
+ * `firestore.rules` enforces the same [SUBJECT], [LOCATION], [DESCRIPTION] and
+ * [GROUP_SESSION_PASSWORD_HASH] limits for group sessions; change both files together.
  */
 object EventTextLimits {
   const val DESCRIPTION = 500
   const val SUBJECT = 100
   const val LOCATION = 100
   const val TASK = 200
+
+  /** Maximum length of a raw group session password typed by the host. */
+  const val GROUP_SESSION_PASSWORD = 32
+
+  /** Length of a stored group session password hash (a SHA-256 hex digest). */
+  const val GROUP_SESSION_PASSWORD_HASH = 64
 }
 
 /**

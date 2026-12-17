@@ -81,6 +81,10 @@ service cloud.firestore {
     function maxDescriptionLength() {
       return 500;
     }
+    // EventTextLimits.GROUP_SESSION_PASSWORD_HASH (a SHA-256 hex digest)
+    function maxPasswordHashLength() {
+      return 64;
+    }
 
     // Top-level schema checks complement the domain mapper's nested task validation.
     function optionalText(data, field, nonblank) {
@@ -249,8 +253,10 @@ service cloud.firestore {
       return d.keys().hasAll(['createdBy', 'memberIds', 'type', 'startsAt', 'endsAt',
                               'createdAt', 'updatedAt'])
         && d.keys().hasOnly(['createdBy', 'memberIds', 'type', 'subject', 'startsAt',
-                             'endsAt', 'createdAt', 'updatedAt', 'location', 'description'])
+                             'endsAt', 'createdAt', 'updatedAt', 'location', 'description',
+                             'passwordHash'])
         && optionalText(d, 'createdBy', true)
+        && optionalText(d, 'passwordHash', true)
         && d.memberIds is list
         && d.memberIds.size() >= 1 && d.memberIds.size() <= maxMembers()
         && d.memberIds.toSet().size() == d.memberIds.size()
@@ -272,7 +278,15 @@ service cloud.firestore {
       let d = request.resource.data;
       return boundedText(d, 'subject', true, maxSubjectLength())
         && boundedText(d, 'location', true, maxLocationLength())
-        && boundedText(d, 'description', false, maxDescriptionLength());
+        && boundedText(d, 'description', false, maxDescriptionLength())
+        && boundedText(d, 'passwordHash', true, maxPasswordHashLength());
+    }
+
+    // The password hash is set at creation and can never be added, removed or changed. A missing
+    // field and an explicit null both count as "no password".
+    function unchangedPasswordHash() {
+      return request.resource.data.get('passwordHash', null)
+        == resource.data.get('passwordHash', null);
     }
 
     // Allows a non-creator to toggle only their own membership without touching other data.
@@ -313,6 +327,7 @@ service cloud.firestore {
             && request.resource.data.memberIds == resource.data.memberIds
             && request.resource.data.createdBy == resource.data.createdBy
             && request.resource.data.createdAt == resource.data.createdAt
+            && unchangedPasswordHash()
             && request.resource.data.updatedAt == request.time)
           || canChangeOwnMembership(request.auth.uid)
         );

@@ -1,6 +1,7 @@
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude Opus 5.5
 // Co-authored-by: GitHub Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
 
 import com.android.sample.model.event.EventsError
@@ -52,8 +53,8 @@ class InMemoryGroupSessionsRepository : GroupSessionsRepository {
   }
 
   /**
-   * Creates a creator-owned session or updates one without changing its stored membership or
-   * creation time.
+   * Creates a creator-owned session or updates one without changing its stored membership, creation
+   * time or password hash.
    *
    * Invalid arguments fail with INVALID_ARGUMENT; unauthorized writes fail with PERMISSION_DENIED.
    */
@@ -68,7 +69,12 @@ class InMemoryGroupSessionsRepository : GroupSessionsRepository {
         if (userId != existing.createdBy || session.createdBy != existing.createdBy) {
           return@withLock permissionDenied()
         }
-        val updated = session.copy(memberIds = existing.memberIds, createdAt = existing.createdAt)
+        val updated =
+            session.copy(
+                memberIds = existing.memberIds,
+                createdAt = existing.createdAt,
+                passwordHash = existing.passwordHash,
+            )
         sessions.value = sessions.value + (session.id to updated)
       }
       Result.success(Unit)

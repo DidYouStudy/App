@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
 
 import com.android.sample.model.event.EventDetails
@@ -82,10 +83,48 @@ class GroupSessionFirestoreMapperTest {
             "updatedAt",
             "location",
             "description",
+            "passwordHash",
         ),
         data.keys,
     )
     assertFalse(data.containsKey("id"))
+  }
+
+  /** A private session's password hash survives encoding and decoding. */
+  @Test
+  fun roundTripsPasswordHash() {
+    val session = minimalSession().copy(passwordHash = HASH)
+
+    val data = GroupSessionFirestoreMapper.encode(session)
+
+    assertEquals(HASH, data["passwordHash"])
+    assertEquals(session, GroupSessionFirestoreMapper.decode(session.id, data))
+  }
+
+  /** A public session encodes a null hash, and legacy documents without the field decode public. */
+  @Test
+  fun publicAndLegacySessionsDecodeWithoutPasswordHash() {
+    assertNull(GroupSessionFirestoreMapper.encode(minimalSession())["passwordHash"])
+
+    val legacy = GroupSessionFirestoreMapper.decode("session", validData())
+    val explicitNull =
+        GroupSessionFirestoreMapper.decode("session", validData() + ("passwordHash" to null))
+
+    assertNull(legacy.passwordHash)
+    assertFalse(legacy.isPrivate)
+    assertNull(explicitNull.passwordHash)
+  }
+
+  /** A stored hash that is not a nonblank bounded string is rejected as invalid event data. */
+  @Test
+  fun rejectsMalformedPasswordHash() {
+    listOf(42, "", "   ", "a".repeat(65)).forEach { bad ->
+      val error =
+          assertThrows(EventsException::class.java) {
+            GroupSessionFirestoreMapper.decode("session", validData() + ("passwordHash" to bad))
+          }
+      assertEquals(EventsError.INVALID_EVENT_DATA, error.error)
+    }
   }
 
   /** Encoded timestamps match Firestore's microsecond precision. */
@@ -202,4 +241,9 @@ class GroupSessionFirestoreMapperTest {
 
   /** Converts UTC instants to Firestore timestamps. */
   private fun timestamp(value: Instant) = Timestamp(value.epochSecond, value.nano)
+
+  private companion object {
+    /** A valid 64-character lowercase hex digest. */
+    val HASH = "ab".repeat(32)
+  }
 }

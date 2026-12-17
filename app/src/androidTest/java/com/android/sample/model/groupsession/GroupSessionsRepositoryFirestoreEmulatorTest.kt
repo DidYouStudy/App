@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
 
 import androidx.test.core.app.ApplicationProvider
@@ -170,6 +171,29 @@ class GroupSessionsRepositoryFirestoreEmulatorTest {
     assertEquals(storedCreatedAt, stored.createdAt)
     assertTrue(stored.updatedAt > storedCreatedAt)
     assertTrue(stored.updatedAt < edited.updatedAt)
+  }
+
+  /** The password hash is stored on create and survives creator edits that try to change it. */
+  @Test
+  fun passwordHashIsPersistedOnCreateAndPreservedOnEdit() = runBlocking {
+    val hash = "ab".repeat(32)
+    val original = session(creator, uniqueId()).copy(passwordHash = hash)
+    creator.repository.saveSession(creator.uid, original).getOrThrow()
+    sync(creator)
+    assertEquals(hash, serverData(outsider, original.id)["passwordHash"])
+
+    val edited =
+        original.copy(
+            passwordHash = "cd".repeat(32),
+            details = original.details.copy(subject = "Physics"),
+            updatedAt = now().plusSeconds(1),
+        )
+    creator.repository.saveSession(creator.uid, edited).getOrThrow()
+    sync(creator)
+
+    val stored = outsider.repository.getSession(original.id).getOrThrow()
+    assertEquals(hash, stored.passwordHash)
+    assertEquals("Physics", stored.details.subject)
   }
 
   /** Clearing optional details through a save persists no location or description value. */

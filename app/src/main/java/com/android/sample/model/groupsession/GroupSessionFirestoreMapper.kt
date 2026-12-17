@@ -22,6 +22,9 @@ internal object GroupSessionFirestoreMapper {
   /** Member list field; joining and leaving change only this one. */
   const val MEMBER_IDS = "memberIds"
 
+  /** Optional password hash field; `firestore.rules` forbids changing it after creation. */
+  const val PASSWORD_HASH = "passwordHash"
+
   /** Encodes a session without storing its document ID. */
   fun encode(session: GroupSession): Map<String, Any?> =
       with(session) {
@@ -31,6 +34,7 @@ internal object GroupSessionFirestoreMapper {
                 MEMBER_IDS to memberIds,
                 CREATED_AT to EventFirestoreMapper.timestamp(createdAt),
                 UPDATED_AT to EventFirestoreMapper.timestamp(updatedAt),
+                PASSWORD_HASH to passwordHash,
             )
       }
 
@@ -45,6 +49,8 @@ internal object GroupSessionFirestoreMapper {
           details = decodeDetails(data),
           createdAt = instant(data[CREATED_AT]),
           updatedAt = instant(data[UPDATED_AT]),
+          // Sessions stored before passwords existed have no field and stay public.
+          passwordHash = data[PASSWORD_HASH] as String?,
       )
     }
   }

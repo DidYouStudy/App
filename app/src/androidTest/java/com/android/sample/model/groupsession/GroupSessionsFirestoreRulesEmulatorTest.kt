@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.android.sample.model.groupsession
 
 import androidx.test.core.app.ApplicationProvider
@@ -673,6 +674,72 @@ class GroupSessionsFirestoreRulesEmulatorTest {
         denied { edit(document(actor, id), mapOf(field to value)) }
       }
     }
+  }
+
+  /** Create accepts an omitted, null or non-blank password hash up to the 64-character limit. */
+  @Test
+  fun createAcceptsOmittedNullAndBoundedPasswordHash() = runBlocking {
+    val hashes =
+        listOf(null, "ab".repeat(32), "a", "a".repeat(EventTextLimits.GROUP_SESSION_PASSWORD_HASH))
+
+    hashes.forEach { hash ->
+      val id = uniqueId()
+      set(document(creator, id), sessionData(creator) + ("passwordHash" to hash))
+      assertEquals(hash, readData(outsider, id)["passwordHash"])
+    }
+  }
+
+  /** Create rejects blank, non-string and over-long password hashes. */
+  @Test
+  fun createRejectsInvalidPasswordHash() = runBlocking {
+    val invalid = listOf("", "   ", 42, "a".repeat(EventTextLimits.GROUP_SESSION_PASSWORD_HASH + 1))
+
+    invalid.forEach { hash ->
+      denied { set(document(creator, uniqueId()), sessionData(creator) + ("passwordHash" to hash)) }
+    }
+  }
+
+  /** Nobody can add, change or remove a password hash after creation, including the creator. */
+  @Test
+  fun passwordHashCannotChangeAfterCreation() = runBlocking {
+    val hash = "ab".repeat(32)
+    val privateId = uniqueId()
+    set(document(creator, privateId), sessionData(creator) + ("passwordHash" to hash))
+    val publicId = createSession()
+
+    listOf(creator, member).forEach { actor ->
+      denied { edit(document(actor, privateId), mapOf("passwordHash" to "cd".repeat(32))) }
+      denied { edit(document(actor, privateId), mapOf("passwordHash" to FieldValue.delete())) }
+      denied { edit(document(actor, publicId), mapOf("passwordHash" to hash)) }
+    }
+    assertEquals(hash, readData(outsider, privateId)["passwordHash"])
+    assertEquals(null, readData(outsider, publicId)["passwordHash"])
+  }
+
+  /** A creator edit that leaves the password hash untouched still works on a private session. */
+  @Test
+  fun creatorCanEditPrivateSessionWithoutChangingPasswordHash() = runBlocking {
+    val hash = "ab".repeat(32)
+    val id = uniqueId()
+    set(document(creator, id), sessionData(creator) + ("passwordHash" to hash))
+
+    edit(document(creator, id), mapOf("description" to "Updated"))
+
+    assertEquals(hash, readData(outsider, id)["passwordHash"])
+    assertEquals("Updated", readData(outsider, id)["description"])
+  }
+
+  /** Joining and leaving a private session work and keep its password hash. */
+  @Test
+  fun memberCanJoinAndLeavePrivateSessionKeepingPasswordHash() = runBlocking {
+    val hash = "ab".repeat(32)
+    val id = uniqueId()
+    set(document(creator, id), sessionData(creator) + ("passwordHash" to hash))
+
+    update(document(member, id), mapOf("memberIds" to listOf(creator.uid, member.uid)))
+    assertEquals(hash, readData(outsider, id)["passwordHash"])
+    update(document(member, id), mapOf("memberIds" to listOf(creator.uid)))
+    assertEquals(hash, readData(outsider, id)["passwordHash"])
   }
 
   /**

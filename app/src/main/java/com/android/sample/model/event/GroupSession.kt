@@ -17,6 +17,8 @@ import java.time.Instant
  * @property details planned content shared with every [Event] kind.
  * @property createdAt creation time supplied by the caller.
  * @property updatedAt last-edit time, initially [createdAt].
+ * @property passwordHash SHA-256 hex digest of the optional password, or `null` for a public
+ *   session. It is set at creation and never changed afterwards.
  */
 data class GroupSession(
     override val id: String,
@@ -25,8 +27,19 @@ data class GroupSession(
     override val details: EventDetails,
     override val createdAt: Instant,
     override val updatedAt: Instant = createdAt,
+    val passwordHash: String? = null,
 ) : Event {
+  /** True when joining requires a password. */
+  val isPrivate: Boolean
+    get() = passwordHash != null
+
   init {
+    require(passwordHash == null || passwordHash.isNotBlank()) { "Password hash must not be blank" }
+    require(
+        passwordHash == null || passwordHash.length <= EventTextLimits.GROUP_SESSION_PASSWORD_HASH
+    ) {
+      "Password hash must not exceed ${EventTextLimits.GROUP_SESSION_PASSWORD_HASH} characters"
+    }
     require(id.isNotBlank()) { "Group session ID must not be blank" }
     require(createdBy.isNotBlank()) { "Creator ID must not be blank" }
     require(memberIds.all { it.isNotBlank() }) { "Member IDs must not be blank" }

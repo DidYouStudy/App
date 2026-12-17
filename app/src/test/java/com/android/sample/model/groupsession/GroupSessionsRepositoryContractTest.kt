@@ -131,6 +131,26 @@ abstract class GroupSessionsRepositoryContractTest {
     )
   }
 
+  /** A password hash is stored on create, and a creator edit cannot change, add or remove it. */
+  @Test
+  fun saveSession_passwordHashIsImmutableAfterCreation() = runTest {
+    val hash = "ab".repeat(32)
+    val private = session("a").copy(passwordHash = hash)
+    repository.saveSession(creator, private).getOrThrow()
+    assertEquals(private, repository.getSession("a").getOrThrow())
+
+    val edited = private.copy(details = private.details.copy(subject = "Physics"))
+    repository.saveSession(creator, edited.copy(passwordHash = "cd".repeat(32))).getOrThrow()
+    assertEquals(edited, repository.getSession("a").getOrThrow())
+    repository.saveSession(creator, edited.copy(passwordHash = null)).getOrThrow()
+    assertEquals(hash, repository.getSession("a").getOrThrow().passwordHash)
+
+    val public = session("b")
+    repository.saveSession(creator, public).getOrThrow()
+    repository.saveSession(creator, public.copy(passwordHash = hash)).getOrThrow()
+    assertEquals(null, repository.getSession("b").getOrThrow().passwordHash)
+  }
+
   /** A caller cannot create a session for a different creator, and no session is stored. */
   @Test
   fun saveSession_createByDifferentUserIsDenied() = runTest {

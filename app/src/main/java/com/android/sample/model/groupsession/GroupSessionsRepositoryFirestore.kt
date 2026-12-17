@@ -190,7 +190,10 @@ class GroupSessionsRepositoryFirestore(
               GroupSessionFirestoreMapper.UPDATED_AT to FieldValue.serverTimestamp(),
           )
 
-  /** Builds the only fields a creator may edit, with the edit time set by the server. */
+  /**
+   * Builds the only fields a creator may edit, with the edit time set by the server. The password
+   * hash is deliberately absent: it is written once by [createdFields] and never changes.
+   */
   private fun editableFields(session: GroupSession): Map<String, Any?> =
       GroupSessionFirestoreMapper.encode(session).filterKeys { it in EDITABLE_FIELDS } +
           (GroupSessionFirestoreMapper.UPDATED_AT to FieldValue.serverTimestamp())
