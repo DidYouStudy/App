@@ -56,6 +56,7 @@ import com.android.sample.model.session.RingState
 import com.android.sample.ui.eventplanning.EventKind
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
+import com.android.sample.ui.theme.Spacing
 import com.android.sample.ui.theme.color
 import com.android.sample.ui.theme.labelRes
 import com.android.sample.ui.theme.pluralLabelRes
@@ -539,6 +540,27 @@ class DashboardContentTest {
     composeTestRule
         .onNodeWithTag(DashboardContentTestTags.sessionTimelineRail(0))
         .assertDoesNotExist()
+  }
+
+  /** At a 2x font scale the empty day box grows past its minimum height and clips neither text. */
+  @Test
+  fun emptyDayBox_expandsWithoutClippingTextAtLargeFontScale() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    composeTestRule.setContent {
+      val baseDensity = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(density = baseDensity.density, fontScale = 2f)
+      ) {
+        DashboardContent(sessions = emptyList())
+      }
+    }
+
+    assertFullTextVisible(context.getString(R.string.dashboard_no_sessions))
+    assertFullTextVisible(context.getString(R.string.dashboard_no_sessions_hint))
+    // Both texts wrap on several lines at 2x, so the box must exceed its minimum height.
+    composeTestRule
+        .onNodeWithTag(DashboardContentTestTags.EMPTY_DAY)
+        .assertHeightIsAtLeast(Dimens.yourDayEmptyMinHeight + Spacing.extraSmall)
   }
 
   @Test
