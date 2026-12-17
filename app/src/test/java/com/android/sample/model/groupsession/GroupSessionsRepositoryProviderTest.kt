@@ -1,9 +1,11 @@
 // Co-authored-by: GitHub Copilot
+// Co-authored-by: Gemini 4 Neon
 package com.android.sample.model.groupsession
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -74,5 +76,28 @@ class GroupSessionsRepositoryProviderTest {
     GroupSessionsRepositoryProvider.setRepository(null)
 
     assertNotSame(first, GroupSessionsRepositoryProvider.getRepository())
+  }
+
+  /** installIfUnset installs the factory result when unset and leaves an existing one untouched. */
+  @Test
+  fun installIfUnset_installsOnlyWhenNoRepositoryIsSet() {
+    val first = mock(GroupSessionsRepository::class.java)
+    val second = mock(GroupSessionsRepository::class.java)
+    var factoryCalls = 0
+    GroupSessionsRepositoryProvider.setRepository(null)
+
+    GroupSessionsRepositoryProvider.installIfUnset {
+      factoryCalls++
+      first
+    }
+    assertSame(first, GroupSessionsRepositoryProvider.getRepository())
+    assertEquals(1, factoryCalls)
+
+    GroupSessionsRepositoryProvider.installIfUnset {
+      factoryCalls++
+      second
+    }
+    assertSame(first, GroupSessionsRepositoryProvider.getRepository())
+    assertEquals(1, factoryCalls)
   }
 }

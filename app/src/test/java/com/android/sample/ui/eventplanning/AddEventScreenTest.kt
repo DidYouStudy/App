@@ -875,4 +875,48 @@ class AddEventScreenTest {
     assertTrue(eventSaved)
     composeTestRule.onNodeWithTag(FormContentTestTags.TRACK_SUBJECT_DIALOG).assertDoesNotExist()
   }
+
+  /** Clicking the top-bar title on Add Personal Event pre-fills the personal demo preset. */
+  @Test
+  fun clickingTopBarTitle_personal_prefillsDemoFields() {
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      AddEventScreen(
+          initialKind = EventKind.PERSONAL,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+      )
+    }
+
+    composeTestRule.onNodeWithTag(Tags.TOP_BAR_TITLE).performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals("Linear Algebra", viewModel.uiState.value.subject)
+    assertEquals("CO 021", viewModel.uiState.value.location)
+    assertEquals(4, viewModel.uiState.value.tasks.size)
+  }
+
+  /** Clicking the top-bar title on Add Group Session pre-fills the group session demo preset. */
+  @Test
+  fun clickingTopBarTitle_groupSession_prefillsDemoFields() {
+    val viewModel = createViewModel()
+
+    composeTestRule.setContent {
+      AddEventScreen(
+          initialKind = EventKind.GROUP_SESSION,
+          viewModel = viewModel,
+          onBackClick = {},
+          onEventSaved = {},
+      )
+    }
+
+    composeTestRule.onNodeWithTag(Tags.TOP_BAR_TITLE).performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals("Analysis I", viewModel.uiState.value.subject)
+    assertEquals("STCC 0 7326", viewModel.uiState.value.location)
+    assertTrue(viewModel.uiState.value.tasks.isEmpty())
+  }
 }
