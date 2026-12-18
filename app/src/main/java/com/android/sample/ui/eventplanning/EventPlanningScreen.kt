@@ -122,6 +122,7 @@ internal fun EventPlanningScreen(
     onPickStartTimeClick: (() -> Unit)? = null,
     onPickEndTimeClick: (() -> Unit)? = null,
     onPickSubjectClick: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
 ) {
   LaunchedEffect(uiState.error) {
     if (uiState.error != null) {
@@ -156,6 +157,7 @@ internal fun EventPlanningScreen(
       onDeleteClick = onDeleteClick,
       isEditing = isEditing,
       isLoading = isLoading,
+      onTitleClick = onTitleClick,
       modifier = modifier,
   )
 
@@ -277,6 +279,7 @@ fun EventPlanningScreenStateless(
     isLoading: Boolean = false,
     onTypeClick: (() -> Unit)? = null,
     onLocationClear: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
 ) {
   val isValidationError = uiState.error?.isInputValidationError == true
 
@@ -300,6 +303,7 @@ fun EventPlanningScreenStateless(
             backButtonEnabled = !isEditing || uiState.canLeaveEdit,
             backButtonTestTag = Tags.BACK_BUTTON,
             titleTestTag = Tags.TOP_BAR_TITLE,
+            onTitleClick = onTitleClick,
             modifier = Modifier.testTag(Tags.TOP_APP_BAR),
         )
       },

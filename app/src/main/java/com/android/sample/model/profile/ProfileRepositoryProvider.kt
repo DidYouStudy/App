@@ -38,4 +38,12 @@ object ProfileRepositoryProvider {
   fun setRepository(repository: ProfileRepository?) {
     instance = repository
   }
+
+  /** Installs a repository from [factory] only when no repository has been set yet. */
+  @Synchronized
+  fun installIfUnset(factory: () -> ProfileRepository) {
+    if (instance == null) {
+      instance = factory()
+    }
+  }
 }

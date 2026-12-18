@@ -8,6 +8,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -108,6 +111,7 @@ fun MainTopAppBar(
  * @param backButtonDescription Content description for accessibility on the back button.
  * @param backButtonTestTag Test tag applied to the back icon button.
  * @param titleTestTag Test tag applied to the title text.
+ * @param onTitleClick Optional callback invoked when the title text is clicked.
  * @param actions Extra action composables displayed on the right.
  * @param isOffline Whether to display the offline status banner under the top bar.
  */
@@ -121,17 +125,29 @@ fun SecondaryMediumTopAppBar(
     backButtonDescription: String = stringResource(id = R.string.button_go_back),
     backButtonTestTag: String = NavigationTestTags.GO_BACK_BUTTON,
     titleTestTag: String = NavigationTestTags.TOP_BAR_TITLE,
+    onTitleClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     isOffline: Boolean = false,
 ) {
   Column(modifier = modifier) {
     MediumTopAppBar(
         title = {
+          val titleModifier =
+              if (onTitleClick != null) {
+                Modifier.testTag(titleTestTag)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onTitleClick,
+                    )
+              } else {
+                Modifier.testTag(titleTestTag)
+              }
           Text(
               text = title,
               style = MaterialTheme.typography.headlineLarge,
               fontWeight = FontWeight.Bold,
-              modifier = Modifier.testTag(titleTestTag),
+              modifier = titleModifier,
           )
         },
         navigationIcon = {

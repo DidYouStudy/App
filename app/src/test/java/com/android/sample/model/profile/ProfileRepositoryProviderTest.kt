@@ -90,6 +90,29 @@ class ProfileRepositoryProviderTest {
     assertNotSame(cachedDefault, restored)
   }
 
+  /** installIfUnset installs the factory result when unset and leaves an existing one untouched. */
+  @Test
+  fun installIfUnset_installsOnlyWhenNoRepositoryIsSet() {
+    val first = mock(ProfileRepository::class.java)
+    val second = mock(ProfileRepository::class.java)
+    var factoryCalls = 0
+    setInstance(null)
+
+    ProfileRepositoryProvider.installIfUnset {
+      factoryCalls++
+      first
+    }
+    assertSame(first, ProfileRepositoryProvider.getRepository())
+    assertTrue(factoryCalls == 1)
+
+    ProfileRepositoryProvider.installIfUnset {
+      factoryCalls++
+      second
+    }
+    assertSame(first, ProfileRepositoryProvider.getRepository())
+    assertTrue(factoryCalls == 1)
+  }
+
   /** Runs [block] with `FirebaseFirestore.getInstance()` returning a mock, never a real app. */
   private fun withStubbedFirestore(block: (MockedStatic<FirebaseFirestore>) -> Unit) {
     val firestore = mock(FirebaseFirestore::class.java)
