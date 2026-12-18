@@ -3,6 +3,7 @@
 <!-- Co-authored-by: Claude Sonnet 5.5 -->
 <!-- Co-authored-by: OpenAI Codex <noreply@openai.com> -->
 <!-- Co-authored-by: Gemini <noreply@google.com> -->
+<!-- Co-authored-by: Gemini 4 Neon -->
 <resources>
     <string name="app_name">DidYouStudy</string>
     <!-- Cloud Storage values that must match storage.rules; never shown to the user. -->
@@ -10,6 +11,11 @@
     <string name="profile_picture_content_type" translatable="false">image/jpeg</string>
     <string name="button_go_back">Back</string>
     <string name="offline_banner_text">You\'re offline</string>
+    <!-- Shown under a text field that is full; %1$d: most characters the field accepts -->
+    <plurals name="text_limit_reached">
+        <item quantity="one">Maximum of %1$d character reached.</item>
+        <item quantity="other">Maximum of %1$d characters reached.</item>
+    </plurals>
     <string name="not_implemented">(Not implemented)</string>
     <string name="toast_not_implemented">Not implemented yet</string>
     <string name="nav_tab_dashboard">Dashboard</string>
@@ -41,7 +47,8 @@
     <string name="dashboard_tasks_title">Tasks</string>
     <string name="dashboard_your_day">Your day</string>
     <string name="dashboard_your_stats">Your stats</string>
-    <string name="dashboard_no_sessions">No study sessions planned today.</string>
+    <string name="dashboard_no_sessions">No events planned today.</string>
+    <string name="dashboard_no_sessions_hint">Create a new one by clicking the “+” button at the bottom of this page</string>
     <string name="dashboard_stats_placeholder">Study stats appear after your first session.</string>
     <string name="dashboard_stat_average_daily">Average daily study time</string>
     <string name="dashboard_stat_total_sessions">Total</string>
@@ -410,8 +417,8 @@
     <string name="group_session_filter_zone_title">ZONE</string>
     <string name="group_session_filter_room_type_title">ROOM TYPE</string>
     <string name="group_session_filter_availability_title">AVAILABILITY</string>
-    <string name="group_session_filter_type_study">Study</string>
-    <string name="group_session_filter_type_course">Course</string>
+    <string name="group_session_filter_type_study">Study session</string>
+    <string name="group_session_filter_type_lecture">Lecture</string>
     <string name="group_session_filter_type_exercise">Exercise</string>
     <string name="group_session_filter_type_lab">Lab</string>
     <string name="group_session_filter_type_project">Project</string>
@@ -511,7 +518,7 @@
     <!-- %1$s: location room name, %2$s: formatted distance from user -->
     <string name="group_session_location_with_distance">%1$s • %2$s</string>
     <string name="event_type_study_session">Study session</string>
-    <string name="event_type_course">Course</string>
+    <string name="event_type_course">Lecture</string>
     <string name="event_type_exercise_session">Exercise session</string>
     <string name="event_type_lab">Lab</string>
     <string name="event_type_project">Project</string>

@@ -3,6 +3,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Gemini <noreply@google.com>
 // Co-authored-by: Claude Sonnet 5.5
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.sharedComponents
 
 import android.content.res.Configuration
@@ -189,7 +190,18 @@ fun SelectorFieldPill(
   }
 }
 
-/** Expandable multi-line field with the primary stroke and secondary container fill. */
+/**
+ * Expandable multi-line field with the primary stroke and secondary container fill.
+ *
+ * @param value Text shown in the field.
+ * @param onValueChange Called with the new text, already cut to [maxLength].
+ * @param placeholder Hint shown while the field is empty.
+ * @param testTag Test tag applied to the field.
+ * @param modifier Modifier applied to the field.
+ * @param minLines Fewest lines the field shows.
+ * @param maxLength Most characters the field accepts.
+ * @param onCut Called after [onValueChange] with the text that was kept, when an edit did not fit.
+ */
 @Composable
 fun OutlinedInputField(
     value: String,
@@ -199,6 +211,7 @@ fun OutlinedInputField(
     modifier: Modifier = Modifier,
     minLines: Int = 1,
     maxLength: Int = EventTextLimits.DESCRIPTION,
+    onCut: (String) -> Unit = {},
 ) {
   var isFocused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(Dimens.cornerPill)
@@ -207,7 +220,9 @@ fun OutlinedInputField(
   TextField(
       value = value,
       onValueChange = {
-        onValueChange(applyTextLimit(current = value, newValue = it, limit = maxLength))
+        val limited = applyTextLimit(current = value, newValue = it, limit = maxLength)
+        onValueChange(limited)
+        if (limited != it) onCut(limited)
       },
       placeholder = {
         Text(
@@ -297,7 +312,9 @@ fun TaskRowItem(
  * A task is submitted either with the keyboard Done action or by tapping the leading "+" button.
  * Both paths share the same submission logic: the text is only reported when the field is [enabled]
  * and not blank, and the field is cleared afterwards. The "+" button is disabled (and reported as
- * such to accessibility services) while there is nothing to submit; its appearance is unchanged.
+ * such to accessibility services) while there is nothing to submit; its appearance is unchanged. A
+ * [TextLimitMessage] shows under the field once it holds [EventTextLimits.TASK] characters or the
+ * last edit was cut.
  *
  * @param onAddTask Called with non-blank text submitted via the keyboard action or the "+" button.
  * @param testTag Test tag applied to the input field.
@@ -314,6 +331,7 @@ fun AddTaskInputField(
     enabled: Boolean = true,
 ) {
   var text by rememberSaveable { mutableStateOf("") }
+  var wasCut by rememberSaveable { mutableStateOf(false) }
   var isFocused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(Dimens.cornerPill)
   val bringIntoViewRequester = remember { BringIntoViewRequester() }
@@ -325,69 +343,81 @@ fun AddTaskInputField(
     if (canSubmit) {
       onAddTask(text)
       text = ""
+      wasCut = false
     }
   }
 
-  TextField(
-      value = text,
-      onValueChange = {
-        text = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
-      },
-      enabled = enabled,
-      placeholder = {
-        Text(
-            text = stringResource(R.string.event_planning_add_task_placeholder),
-            color =
-                MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                    alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
-                ),
-        )
-      },
-      leadingIcon = {
-        IconButton(
-            onClick = { submitTask() },
-            enabled = canSubmit,
-            modifier = Modifier.testTag(submitButtonTestTag),
-        ) {
-          Icon(
-              imageVector = Icons.Default.Add,
-              contentDescription =
-                  stringResource(R.string.event_planning_add_task_content_description),
-              tint =
-                  if (enabled) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                  } else {
-                    MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                        alpha = AlphaTokens.DISABLED
-                    )
-                  },
+  Column {
+    TextField(
+        value = text,
+        onValueChange = {
+          val limited = applyTextLimit(current = text, newValue = it, limit = EventTextLimits.TASK)
+          // After a cut, moving the cursor can report the same text again: keep the message.
+          if (it != text) wasCut = limited != it
+          text = limited
+        },
+        enabled = enabled,
+        placeholder = {
+          Text(
+              text = stringResource(R.string.event_planning_add_task_placeholder),
+              color =
+                  MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                      alpha = if (enabled) AlphaTokens.PLACEHOLDER else AlphaTokens.DISABLED
+                  ),
           )
-        }
-      },
-      singleLine = true,
-      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-      keyboardActions = KeyboardActions(onDone = { submitTask() }),
-      colors = formTextFieldColors(),
-      shape = shape,
-      modifier =
-          modifier
-              .fillMaxWidth()
-              .bringIntoViewRequester(bringIntoViewRequester)
-              .onFocusChanged { focusState ->
-                isFocused = focusState.isFocused
-                if (focusState.isFocused) {
-                  coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
-                }
-              }
-              .then(
-                  if (isFocused && enabled) {
-                    Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
-                  } else {
-                    Modifier
+        },
+        leadingIcon = {
+          IconButton(
+              onClick = { submitTask() },
+              enabled = canSubmit,
+              modifier = Modifier.testTag(submitButtonTestTag),
+          ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription =
+                    stringResource(R.string.event_planning_add_task_content_description),
+                tint =
+                    if (enabled) {
+                      MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                          alpha = AlphaTokens.DISABLED
+                      )
+                    },
+            )
+          }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submitTask() }),
+        colors = formTextFieldColors(),
+        shape = shape,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .onFocusChanged { focusState ->
+                  isFocused = focusState.isFocused
+                  if (focusState.isFocused) {
+                    coroutineScope.launch { bringIntoViewRequester.bringIntoView() }
                   }
-              )
-              .testTag(testTag),
-  )
+                }
+                .then(
+                    if (isFocused && enabled) {
+                      Modifier.border(Dimens.borderMedium, MaterialTheme.colorScheme.primary, shape)
+                    } else {
+                      Modifier
+                    }
+                )
+                .testTag(testTag),
+    )
+    TextLimitMessage(
+        length = text.length,
+        limit = EventTextLimits.TASK,
+        modifier = Modifier.padding(top = Spacing.extraSmall),
+        wasCut = wasCut,
+    )
+  }
 }
 
 /**
@@ -659,6 +689,7 @@ fun SubjectPickerDialogContent(
     onConfirm: (String) -> Unit,
 ) {
   var searchQuery by rememberSaveable { mutableStateOf("") }
+  var wasCut by rememberSaveable { mutableStateOf(false) }
 
   val filteredSubjects =
       remember(searchQuery, allSubjects) {
@@ -688,18 +719,27 @@ fun SubjectPickerDialogContent(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = {
-              searchQuery =
+              val limited =
                   applyTextLimit(
                       current = searchQuery,
                       newValue = it,
                       limit = EventTextLimits.SUBJECT,
                   )
+              // After a cut, moving the cursor can report the same text again: keep the message.
+              if (it != searchQuery) wasCut = limited != it
+              searchQuery = limited
             },
             placeholder = {
               Text(stringResource(R.string.event_planning_subject_search_placeholder))
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
+        )
+        TextLimitMessage(
+            length = searchQuery.length,
+            limit = EventTextLimits.SUBJECT,
+            modifier = Modifier.padding(top = Spacing.extraSmall),
+            wasCut = wasCut,
         )
 
         Spacer(modifier = Modifier.height(Dimens.cornerMedium))

@@ -240,12 +240,13 @@ fun DidYouStudyApp(
                 )
               },
               onEventCardClick = { eventId, kind ->
-                navController.runIfCurrentEntry(entry) {
-                  navigationActions.navigateIfAllowed(
-                      Screen.EventDetails(eventId, kind),
-                      applicationViewModel::canNavigateTo,
-                  )
-                }
+                navController.openEventDetails(
+                    entry,
+                    navigationActions,
+                    applicationViewModel::canNavigateTo,
+                    eventId,
+                    kind,
+                )
               },
               onMoreStatsClick = { subject ->
                 navController.runIfCurrentEntry(entry) {
@@ -267,6 +268,16 @@ fun DidYouStudyApp(
         SubjectStatsDetailScreen(
             subject = subject,
             onBackClick = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
+            onEventClick = { eventId ->
+              // Statistics are computed from personal events only.
+              navController.openEventDetails(
+                  entry,
+                  navigationActions,
+                  applicationViewModel::canNavigateTo,
+                  eventId,
+                  EventKind.PERSONAL,
+              )
+            },
         )
       }
 
@@ -284,12 +295,13 @@ fun DidYouStudyApp(
                 )
               },
               onEventClick = { eventId, kind ->
-                navController.runIfCurrentEntry(entry) {
-                  navigationActions.navigateIfAllowed(
-                      Screen.EventDetails(eventId, kind),
-                      applicationViewModel::canNavigateTo,
-                  )
-                }
+                navController.openEventDetails(
+                    entry,
+                    navigationActions,
+                    applicationViewModel::canNavigateTo,
+                    eventId,
+                    kind,
+                )
               },
               onAddGroupSessionClick = {
                 navigationActions.navigateIfAllowed(
@@ -495,6 +507,23 @@ internal fun NavGraphBuilder.sessionCommentDestination(
         onNavigateBack = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
         onSaved = { navController.runIfCurrentEntry(entry, navigationActions::goBack) },
     )
+  }
+}
+
+/**
+ * Opens the Event details of [eventId] from the screen of [entry]. Does nothing when [entry] is no
+ * longer current, so a repeated tap opens the screen once, or when [isAllowed] refuses the
+ * destination.
+ */
+private fun NavHostController.openEventDetails(
+    entry: NavBackStackEntry,
+    navigationActions: NavigationActions,
+    isAllowed: (Screen) -> Boolean,
+    eventId: String,
+    kind: EventKind,
+) {
+  runIfCurrentEntry(entry) {
+    navigationActions.navigateIfAllowed(Screen.EventDetails(eventId, kind), isAllowed)
   }
 }
 

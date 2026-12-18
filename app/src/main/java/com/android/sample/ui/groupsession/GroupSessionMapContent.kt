@@ -5,19 +5,18 @@
 package com.android.sample.ui.groupsession
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
-import com.android.sample.R
 import com.android.sample.model.event.EventDetails
 import com.android.sample.model.event.EventType
 import com.android.sample.model.event.GroupSession
 import com.android.sample.model.location.CampusLocationRepositoryProvider
 import com.android.sample.model.location.Location
+import com.android.sample.ui.sharedComponents.PagerIndicator
 import com.android.sample.ui.theme.DidYouStudyTheme
 import com.android.sample.ui.theme.Dimens
 import com.android.sample.ui.theme.Spacing
@@ -43,8 +42,11 @@ import kotlinx.coroutines.runBlocking
 
 /** Test tags of the map content. */
 object GroupSessionMapTestTags {
-  /** The list of session cards shown at the bottom once a pin is tapped. */
+  /** The horizontal carousel of session cards shown at the bottom once a pin is tapped. */
   const val SESSION_LIST = "group_session_map_session_list"
+
+  /** Page indicator dots shown below the carousel when a room has multiple sessions. */
+  const val SESSION_CAROUSEL_INDICATOR = "group_session_map_session_carousel_indicator"
 
   /** The marker representing the user's current location on the map. */
   const val USER_LOCATION_MARKER = "group_session_map_user_location_marker"
@@ -119,7 +121,6 @@ fun GroupSessionMapContent(
   LaunchedEffect(activeSelectedRoom, selected == null) {
     if (activeSelectedRoom != null && selected == null) updateSelectedRoom(null)
   }
-  val maxListHeightFraction = floatResource(R.dimen.map_session_list_max_height_fraction)
   var internalDestinationTrigger by remember { mutableIntStateOf(0) }
   var lastFocusedRoom by remember { mutableStateOf(selected?.room?.name) }
   var internalDestination by remember {
@@ -146,7 +147,7 @@ fun GroupSessionMapContent(
     }
   }
 
-  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+  Box(modifier = modifier.fillMaxSize()) {
     GroupSessionMapView(
         rooms = campusRooms,
         cameraDestination = internalDestination,
@@ -178,9 +179,11 @@ fun GroupSessionMapContent(
         hasLocationPermission = hasLocationPermission,
         campusCenter = campusCenter,
         filterRadiusMeters = filterRadiusMeters,
+        bottomContentPadding =
+            if (selected != null) Dimens.mapSelectedCardBottomPadding else Dimens.noPadding,
     )
     if (selected != null) {
-      SessionCardList(
+      SessionCardCarousel(
           room = selected,
           now = now,
           onJoin = onJoin,
@@ -189,17 +192,20 @@ fun GroupSessionMapContent(
           onLocationClick = onLocationClick,
           onParticipantsClick = onParticipantsClick,
           actionsEnabled = actionsEnabled,
-          modifier =
-              Modifier.align(Alignment.BottomCenter)
-                  .heightIn(max = maxHeight * maxListHeightFraction),
+          modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.large),
       )
     }
   }
 }
 
-/** Sheet at the bottom of the screen listing the cards of a room's sessions. */
+/**
+ * Floating horizontal carousel of a room's session cards overlaid directly on the map.
+ *
+ * Cards render without an outer container surface so the map remains visible around their edges,
+ * and can be swiped horizontally when multiple sessions share the same room.
+ */
 @Composable
-private fun SessionCardList(
+private fun SessionCardCarousel(
     room: RoomSessions,
     now: Instant,
     onJoin: (String) -> Unit,
@@ -210,18 +216,23 @@ private fun SessionCardList(
     onParticipantsClick: (String) -> Unit,
     actionsEnabled: Boolean = true,
 ) {
-  Surface(
-      modifier = modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(topStart = Dimens.cornerLarge, topEnd = Dimens.cornerLarge),
-      color = MaterialTheme.colorScheme.surface,
-      shadowElevation = Spacing.medium,
-  ) {
-    LazyColumn(
-        modifier = Modifier.testTag(GroupSessionMapTestTags.SESSION_LIST),
-        contentPadding = PaddingValues(Spacing.large),
-        verticalArrangement = Arrangement.spacedBy(Spacing.medium),
+  // Keyed by room name so switching to another pin resets the pager to the first session.
+  key(room.room.name) {
+    val pagerState = rememberPagerState(pageCount = { room.items.size })
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.small),
     ) {
-      items(items = room.items, key = { it.session.id }) { item ->
+      HorizontalPager(
+          state = pagerState,
+          key = { page -> room.items[page].session.id },
+          contentPadding = PaddingValues(horizontal = Spacing.large, vertical = Spacing.small),
+          pageSpacing = Spacing.medium,
+          verticalAlignment = Alignment.Bottom,
+          modifier = Modifier.fillMaxWidth().testTag(GroupSessionMapTestTags.SESSION_LIST),
+      ) { page ->
+        val item = room.items[page]
         GroupSessionCard(
             item = item,
             now = now,
@@ -231,6 +242,14 @@ private fun SessionCardList(
             onLocationClick = onLocationClick,
             onParticipantsClick = { onParticipantsClick(item.session.id) },
             actionsEnabled = actionsEnabled,
+            elevation = Dimens.mapSessionCardElevation,
+        )
+      }
+      if (room.items.size > 1) {
+        PagerIndicator(
+            pageCount = room.items.size,
+            currentPage = pagerState.currentPage,
+            modifier = Modifier.testTag(GroupSessionMapTestTags.SESSION_CAROUSEL_INDICATOR),
         )
       }
     }

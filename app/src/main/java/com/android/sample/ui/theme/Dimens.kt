@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Sonnet 5.5
 // Co-authored-by: Codex AI Agent
 // Co-authored-by: GitHub Copilot
 // Co-authored-by: Claude AI Agent
@@ -49,6 +50,7 @@ object Dimens {
   val sessionTimelineLineWidth = 2.dp
   val sessionTimelineDotGap = 2.dp
   val sessionParticipantsPillHeight = 30.dp
+  val yourDayEmptyMinHeight = 80.dp
   val fabClearance = 88.dp
   /** Standard Material 3 floating action button size, used to align sibling floating controls. */
   val fabSize = 56.dp
@@ -172,6 +174,12 @@ object Dimens {
   val mapMarkerDotDiameter = 12.dp
   val mapFilterRadiusStrokeWidth = 1.5.dp
   val mapFilterRadiusCameraPadding = 48.dp
+  /** Elevation for floating session cards displayed over the map. */
+  val mapSessionCardElevation = 8.dp
+  /**
+   * Bottom content padding applied to GoogleMap while a session card is open so pins stay visible.
+   */
+  val mapSelectedCardBottomPadding = 260.dp
   val datePickerInputHeight = 260.dp
   val datePickerCalendarHeight = 512.dp
   val datePickerMaxLandscapeHeight = 120.dp

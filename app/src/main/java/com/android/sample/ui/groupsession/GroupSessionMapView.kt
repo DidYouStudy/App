@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.core.content.res.ResourcesCompat
 import com.android.sample.R
 import com.android.sample.model.location.CampusLocation
@@ -89,6 +91,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   [cameraPositionState] is not supplied; defaults to [defaultCampusCenter] from `map.xml`.
  * @param filterRadiusMeters Active distance filter radius in metres, or null when no distance
  *   filter is applied.
+ * @param bottomContentPadding Bottom content padding applied to [GoogleMap] so the logical center
+ *   shifts upward above bottom overlays (such as the floating session card carousel).
  */
 @Composable
 fun GroupSessionMapView(
@@ -102,6 +106,7 @@ fun GroupSessionMapView(
     hasLocationPermission: Boolean = false,
     campusCenter: Location = defaultCampusCenter(),
     filterRadiusMeters: Int? = null,
+    bottomContentPadding: Dp = Dimens.noPadding,
 ) {
   val activeFilterArea = filterArea(userLocation, filterRadiusMeters)
 
@@ -178,6 +183,7 @@ fun GroupSessionMapView(
         cameraPositionState = cameraPositionState,
         properties = mapProperties,
         uiSettings = uiSettings,
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         onMapClick = { onMapClick() },
     ) {
       activeFilterArea?.let { area -> FilterRadiusOverlay(area = area, onMapClick = onMapClick) }

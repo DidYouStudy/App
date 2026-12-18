@@ -2,10 +2,15 @@
 // Co-authored-by: Gemini AI Agent
 // Co-authored-by: Claude AI Agent
 // Co-authored-by: Gemini <noreply@google.com>
+// Co-authored-by: Gemini 4 Neon
+// Co-authored-by: Claude Opus 5.5
 package com.android.sample.ui.eventplanning
 
 import android.content.Context
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,15 +21,22 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.sample.R
 import com.android.sample.model.event.EventTask
+import com.android.sample.model.event.EventTextLimits
 import com.android.sample.model.event.EventType
 import com.android.sample.model.studylog.StudyLogLimits
 import com.android.sample.ui.eventplanning.EventPlanningScreenTestTags as Tags
 import com.android.sample.ui.sharedComponents.FormContentTestTags
+import com.android.sample.ui.sharedComponents.TextLimitMessageTestTags
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
@@ -64,9 +76,99 @@ class EventFormContentTest {
       )
     }
 
-    composeTestRule.onNodeWithText("500/500").assertIsDisplayed()
+    composeTestRule.onNodeWithText(counter(500)).assertIsDisplayed()
     description.value = "abc"
-    composeTestRule.onNodeWithText("3/500").assertIsDisplayed()
+    composeTestRule.onNodeWithText(counter(3)).assertIsDisplayed()
+  }
+
+  /** The description counter turns to the error color exactly when the field is full. */
+  @Test
+  fun eventFormContentDescriptionCounterIsRedAtTheLimit() {
+    val description = mutableStateOf("a".repeat(499))
+    var normalColor = Color.Unspecified
+    var errorColor = Color.Unspecified
+    composeTestRule.setContent {
+      normalColor = MaterialTheme.colorScheme.onSurfaceVariant
+      errorColor = MaterialTheme.colorScheme.error
+      EventFormContent(
+          uiState =
+              EventPlanningUiState(
+                  eventKind = EventKind.GROUP_SESSION,
+                  description = description.value,
+              ),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = {},
+      )
+    }
+
+    assertEquals(normalColor, textColorOf(counter(499)))
+    description.value = "a".repeat(500)
+    assertEquals(errorColor, textColorOf(counter(500)))
+  }
+
+  /** An emoji refused at 499 characters shows the message and a red counter until the next edit. */
+  @Test
+  fun eventFormContentDescriptionShowsLimitMessageWhenAnEmojiIsCut() {
+    val description = mutableStateOf("a".repeat(499))
+    var normalColor = Color.Unspecified
+    var errorColor = Color.Unspecified
+    composeTestRule.setContent {
+      normalColor = MaterialTheme.colorScheme.onSurfaceVariant
+      errorColor = MaterialTheme.colorScheme.error
+      EventFormContent(
+          uiState =
+              EventPlanningUiState(
+                  eventKind = EventKind.GROUP_SESSION,
+                  description = description.value,
+              ),
+          onTypeChange = {},
+          onDateClick = {},
+          onStartTimeClick = {},
+          onEndTimeClick = {},
+          onSubjectClick = {},
+          onLocationClick = {},
+          onDescriptionChange = { description.value = it },
+      )
+    }
+    val input = composeTestRule.onNodeWithTag(FormContentTestTags.DESCRIPTION_INPUT)
+    // Unmerged, as the clickable form merges its texts.
+    val message =
+        composeTestRule.onNodeWithTag(TextLimitMessageTestTags.MESSAGE, useUnmergedTree = true)
+    message.assertDoesNotExist()
+
+    input.performScrollTo().performTextInputSelection(TextRange(499))
+    input.performTextInput("😀")
+    message.performScrollTo().assertIsDisplayed()
+    assertEquals(errorColor, textColorOf(counter(499)))
+
+    // Moving the cursor does not change the text, so the message stays.
+    input.performTextInputSelection(TextRange(0))
+    message.assertExists()
+
+    input.performTextReplacement("a".repeat(498))
+    message.assertDoesNotExist()
+    assertEquals(normalColor, textColorOf(counter(498)))
+  }
+
+  /** Returns the description counter text for [length], built from its string resource. */
+  private fun counter(length: Int): String =
+      ApplicationProvider.getApplicationContext<Context>()
+          .getString(R.string.event_planning_character_count, length, EventTextLimits.DESCRIPTION)
+
+  /** Returns the color [text] is drawn with; unmerged, as the clickable form merges its texts. */
+  private fun textColorOf(text: String): Color {
+    val layouts = mutableListOf<TextLayoutResult>()
+    composeTestRule.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(
+        SemanticsActions.GetTextLayoutResult
+    ) {
+      it(layouts)
+    }
+    return layouts.single().layoutInput.style.color
   }
 
   /** An over-limit description displays its full length in the shared form counter. */
@@ -89,7 +191,7 @@ class EventFormContentTest {
       )
     }
 
-    composeTestRule.onNodeWithText("600/500", useUnmergedTree = true).assertIsDisplayed()
+    composeTestRule.onNodeWithText(counter(600), useUnmergedTree = true).assertIsDisplayed()
   }
 
   @Test
@@ -147,7 +249,7 @@ class EventFormContentTest {
         .onNodeWithTag(FormContentTestTags.TYPE_LABEL, useUnmergedTree = true)
         .assertTextEquals(context.getString(R.string.event_planning_type_label))
     composeTestRule.onNodeWithTag(Tags.TYPE_SELECTOR).performClick()
-    composeTestRule.onNodeWithText("Course").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Lecture").assertIsDisplayed()
     assertTrue(typeClicked)
 
     composeTestRule
@@ -311,7 +413,7 @@ class EventFormContentTest {
     }
 
     composeTestRule.onNodeWithTag(Tags.TYPE_SELECTOR).performClick()
-    composeTestRule.onNodeWithText("Course").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithText("Lecture").assertIsDisplayed().performClick()
     assertEquals(EventType.COURSE, typeChanged)
   }
 
